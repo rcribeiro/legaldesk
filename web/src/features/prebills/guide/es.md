@@ -322,6 +322,16 @@ Si la prefactura cambia después de tu clic (alguien la retira, la modifica o la
 
 Cuando se emiten varias prefacturas juntas, cada una se emite o se rechaza por sí sola: si una falla por un error del sistema, se intenta dos veces más y, si sigue fallando, queda rechazada (**la emisión falló**) sin usar ningún número, y las demás siguen con normalidad. Vuelve a emitirla más tarde; si falla otra vez, avisa a soporte.
 
+## Enviar a facturar
+
+Cuando la prefactura revisada no necesita borrador, **Enviar a facturar** la deja **Enviada a facturar**: la revisión queda cerrada y facturación emite las facturas directamente, sin borrador. Una prefactura cuyo acuerdo pide borrador antes de la factura solo puede enviarse a borrador.
+
+- **Emitir facturas** abre la misma ventana de los borradores: una factura por pagador, con el importe neto, el vencimiento, la serie y el primer número. La serie es la de facturas de la oficina de facturación: la de moneda extranjera cuando la prefactura no está en reales y la oficina numera esas facturas aparte, la de honorarios cuando numera los honorarios aparte, si no la serie estándar. Las facturas se emiten en segundo plano, todos los pagadores juntos, y la prefactura pasa a **Facturada**, con los números de las facturas en la página.
+- Al emitir, las cuotas de honorario fijo y los períodos de valor mínimo de la prefactura quedan facturados y no vuelven en otra prefactura; lo que reservó del tope general pasa a ser consumo del tope, sin cambiar lo que queda.
+- **Retirar** también lleva una prefactura enviada a facturar a **En ajuste**, con la instrucción de qué ajustar.
+
+El número de una factura es definitivo, y en una serie un número mayor nunca tiene una fecha de emisión anterior. La emisión es con la fecha del día: si el día cambia mientras se emiten las facturas, llevan el nuevo día, pero nunca pasan al mes siguiente; en ese caso la emisión se rechaza, sin usar número, y basta con emitir de nuevo. Una prefactura facturada no se puede anular.
+
 ## Quién puede
 
 - **Ver prefacturas**: abrir la lista y las prefacturas.
@@ -334,5 +344,6 @@ Cuando se emiten varias prefacturas juntas, cada una se emite o se rechaza por s
 - **Delegar revisiones de otros**: delegar asuntos de otros revisores y **Asumir**.
 - **Retirar y devolver prefacturas**: **Devolver al revisor** un asunto concluido, con una instrucción.
 - **Cancelar prefacturas**: separado de la revisión, como en LegalDesk 12.
-- **Enviar prefacturas**: **Enviar a borrador**. **Emitir borradores** y **Anular borradores** emiten los borradores de una prefactura enviada y los anulan para ajustarla; **Retirar y devolver prefacturas** también retira una prefactura enviada, y **Revisar cualquier prefactura** la vuelve a revisión.
+- **Enviar prefacturas**: **Enviar a borrador** y **Enviar a facturar**. **Emitir borradores** y **Anular borradores** emiten los borradores de una prefactura enviada y los anulan para ajustarla; **Retirar y devolver prefacturas** también retira una prefactura enviada, y **Revisar cualquier prefactura** la vuelve a revisión.
+- **Emitir facturas**: emitir las facturas de una prefactura enviada a facturar. Viene en el Faturista y en el Administrador de faturamento.
 - **Ver importes de facturación**: sin ese permiso, la pantalla muestra horas, asuntos y estados, pero ningún importe.

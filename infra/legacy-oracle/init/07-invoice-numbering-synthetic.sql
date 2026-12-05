@@ -13,6 +13,8 @@ CREATE TABLE ssjr.fat_excessao_numfat (orgncodig NUMBER NOT NULL, numero_inicial
 INSERT INTO rcr.fatura (orgncodig, numero, situacao, data_emi, cod_cliente, moeda, fixo) VALUES (2, 7007, 'A', DATE '2025-02-09', '103', 'BRL', 'N');
 INSERT INTO ssjr.fat_excessao_numfat VALUES (2, 9500, 9599);
 INSERT INTO rcr.fatura (orgncodig, numero, situacao, data_emi, cod_cliente, moeda, fixo) VALUES (2, 9550, 'A', DATE '2025-02-10', '103', 'BRL', 'N');
+-- 9551, also by hand, was dated far in the future (a typing error): brought over, reported, never the series' last issue date.
+INSERT INTO rcr.fatura (orgncodig, numero, situacao, data_emi, cod_cliente, moeda, fixo) VALUES (2, 9551, 'A', DATE '2099-01-01', '103', 'BRL', 'N');
 -- 9590-9610 overlaps 9500-9599 (loaded and reported); 9700-9600 ends before it starts (not a range: reported, not loaded).
 INSERT INTO ssjr.fat_excessao_numfat VALUES (2, 9590, 9610);
 INSERT INTO ssjr.fat_excessao_numfat VALUES (2, 9700, 9600);

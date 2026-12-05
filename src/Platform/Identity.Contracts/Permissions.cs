@@ -81,6 +81,12 @@ public static class Permissions
     /// <summary>Issue Draft Invoices from a Pre-bill forwarded for one (invoices.md §3.4). Faturista and Administrador de faturamento.</summary>
     public const string DraftInvoicesIssue = "draft-invoices.issue";
 
+    /// <summary>
+    /// Issue Invoices from a Pre-bill forwarded for one (invoices.md §3.1, §3.4.4); later also from approved Draft Invoices and to regenerate
+    /// documents. Faturista and Administrador de faturamento.
+    /// </summary>
+    public const string InvoicesIssue = "invoices.issue";
+
     /// <summary>Record the Client's approval of a Draft Invoice, and undo it (invoices.md §3.1).</summary>
     public const string DraftInvoicesApprove = "draft-invoices.approve";
 
@@ -277,6 +283,7 @@ public static class Permissions
         new(DraftInvoicesIssue, PermissionArea.Billing),
         new(DraftInvoicesApprove, PermissionArea.Billing),
         new(DraftInvoicesCancel, PermissionArea.Billing),
+        new(InvoicesIssue, PermissionArea.Billing),
         new(InvoiceSeriesManage, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),

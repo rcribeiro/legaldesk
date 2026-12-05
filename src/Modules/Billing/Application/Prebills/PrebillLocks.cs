@@ -79,7 +79,7 @@ internal static class PrebillLocks
         });
 
     /// <summary>
-    /// Oracle only: takes one row of <paramref name="table"/> (<c>PREBILL</c> or <c>ISSUANCE</c>) by its id, waiting at most 5 s. A wait
+    /// Oracle only: takes one row of <paramref name="table"/> (<c>PREBILL</c>, <c>ISSUANCE</c> or <c>ISSUE_REQUEST</c>) by its id, waiting at most 5 s. A wait
     /// that times out throws the provider's ORA-30006; callers inside <see cref="GuardAsync"/> get <see cref="PrebillBusyException"/>,
     /// others (the issue job's resume stamp) let it be a technical failure on purpose.
     /// </summary>
@@ -94,6 +94,7 @@ internal static class PrebillLocks
         {
             "PREBILL" => "SELECT ID FROM PREBILL WHERE ID = {0} FOR UPDATE WAIT 5",
             "ISSUANCE" => "SELECT ID FROM ISSUANCE WHERE ID = {0} FOR UPDATE WAIT 5",
+            "ISSUE_REQUEST" => "SELECT ID FROM ISSUE_REQUEST WHERE ID = {0} FOR UPDATE WAIT 5",
             _ => throw new ArgumentOutOfRangeException(nameof(table), table, "No row lock is defined for this table."),
         };
         await db.Database.ExecuteSqlRawAsync(sql, [id], ct);

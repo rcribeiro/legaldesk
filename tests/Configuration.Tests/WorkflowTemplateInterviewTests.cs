@@ -100,12 +100,12 @@ public sealed class WorkflowTemplateInterviewTests
     {
         var plan = Interview.Plan(Answers("lawyers", "matter-lawyers", "optional", "partners", "no"), Catalog);
         Assert.Equal(WorkflowTemplateCatalog.SmallFirm, plan.TemplateKey);
-        // Q3's dispensa and Q4's invoice keys wait for their PRs; what ships today: the lawyer reviews only their Matters and doesn't issue.
+        // Q3's dispensa and Q4's other invoice keys wait for their PRs; what ships today: the lawyer reviews only their Matters and doesn't issue.
         Assert.Equal(
             [("reviews", BuiltInProfiles.Lawyer, "-prebills.review-edit"),
-             ("issues", BuiltInProfiles.Lawyer, "-draft-invoices.approve -draft-invoices.cancel -draft-invoices.issue")],
+             ("issues", BuiltInProfiles.Lawyer, "-draft-invoices.approve -draft-invoices.cancel -draft-invoices.issue -invoices.issue")],
             plan.Adjustments.Select(a => (a.Question, a.Profile, string.Join(' ', a.Add.Select(k => "+" + k).Concat(a.Remove.Select(k => "-" + k))))));
-        Assert.Equal(4, plan.Permissions);
+        Assert.Equal(5, plan.Permissions);
         var template = Catalog.Find(plan.TemplateKey!)!.WithAdjustments(plan.Adjustments);
         Assert.Contains((BuiltInProfiles.Lawyer, Permissions.DraftInvoicesIssue), template.InterviewItems);
         Assert.Contains(Permissions.PrebillsForward, template.Grants[BuiltInProfiles.Lawyer]);
@@ -121,6 +121,7 @@ public sealed class WorkflowTemplateInterviewTests
     {
         [1] = "7759846644B2C6591CD8DE4878CD243EADB3BC9BAD918CB294F555796611AB2B",
         [2] = "C32F255372E6DB3A1E66D996C14AF85EA6EDE815B2C55EDCD9B9EA0E7082CE82", // #313: Edit Total shipped
+        [3] = "D7709ECEFCE11FBEF519B343F6BE7F9E677CF928017F40C7BC41BC515DE9FE69", // invoices.md step 4b: invoices.issue shipped
     };
 
     [Fact]

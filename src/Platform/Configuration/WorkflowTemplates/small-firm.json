@@ -1,7 +1,7 @@
 {
   "$schema": "./workflow-template.schema.json",
   "key": "small-firm",
-  "version": 2,
+  "version": 3,
   "name": {
     "pt-BR": "Escritório enxuto",
     "en": "Small firm",
@@ -120,7 +120,6 @@
     "expenses.transfer": "expenses.md plan",
     "expenses.closed-matter": "expenses.md plan",
     "expense-types.manage": "expenses.md plan",
-    "invoices.issue": "invoices.md plan step 4",
     "invoices.send": "invoices.md plan step 6",
     "invoices.reissue": "invoices.md plan step 7",
     "invoices.cancel": "invoices.md plan step 7",

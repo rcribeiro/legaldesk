@@ -322,6 +322,16 @@ Se a pré-fatura mudar depois do seu clique (alguém a recolher, alterar ou enca
 
 Quando várias pré-faturas são emitidas juntas, cada uma é emitida ou recusada sozinha: se uma falhar por um erro do sistema, ela é tentada mais duas vezes e, se ainda falhar, fica recusada (**a emissão falhou**), sem usar número, e as outras seguem normalmente. Emita-a de novo depois; se falhar outra vez, avise o suporte.
 
+## Encaminhar para faturar
+
+Quando a pré-fatura revisada não precisa de minuta, **Encaminhar para faturar** a deixa **Encaminhada para faturar**: a revisão fica fechada e quem fatura emite as faturas direto, sem minuta. Uma pré-fatura cuja regra pede minuta antes da fatura só pode ser encaminhada para minuta.
+
+- **Emitir faturas** abre a mesma janela das minutas: uma fatura por pagador, com o valor líquido, o vencimento, a série e o primeiro número. A série é a de faturas do escritório faturador: a de moeda estrangeira quando a pré-fatura não está em reais e o escritório numera essas faturas à parte, a de honorários quando ele numera honorários à parte, senão a série padrão. As faturas são emitidas em segundo plano, todos os pagadores juntos, e a pré-fatura passa a **Faturada**, com os números das faturas na página.
+- Ao emitir, as parcelas de honorário fixo e os períodos de valor mínimo da pré-fatura ficam faturados e não voltam em outra pré-fatura; o que ela reservou do limite geral passa a ser consumo do limite, sem mudar o que resta.
+- **Recolher** também leva uma pré-fatura encaminhada para faturar a **Em ajuste**, com a instrução do que ajustar.
+
+O número de uma fatura é definitivo, e numa série um número maior nunca tem data de emissão anterior. A emissão é com a data do dia: se o dia virar enquanto as faturas são emitidas, elas levam o novo dia, mas nunca passam para o mês seguinte; nesse caso a emissão é recusada, sem usar número, e basta emitir de novo. Uma pré-fatura faturada não pode ser cancelada.
+
 ## Quem pode
 
 - **Ver pré-faturas**: abrir a lista e as pré-faturas.
@@ -334,5 +344,6 @@ Quando várias pré-faturas são emitidas juntas, cada uma é emitida ou recusad
 - **Delegar revisão de outros**: delegar casos de outros revisores e **Assumir**.
 - **Recolher e devolver pré-faturas**: **Devolver ao revisor** um caso concluído, com uma instrução.
 - **Cancelar pré-faturas**: separado da revisão, como no LegalDesk 12.
-- **Encaminhar pré-faturas**: **Encaminhar para minuta**. **Emitir minutas** e **Cancelar minutas** emitem as minutas de uma pré-fatura encaminhada e as cancelam para ajustá-la; **Recolher e devolver pré-faturas** também recolhe uma pré-fatura encaminhada, e **Revisar qualquer pré-fatura** a retorna à revisão.
+- **Encaminhar pré-faturas**: **Encaminhar para minuta** e **Encaminhar para faturar**. **Emitir minutas** e **Cancelar minutas** emitem as minutas de uma pré-fatura encaminhada e as cancelam para ajustá-la; **Recolher e devolver pré-faturas** também recolhe uma pré-fatura encaminhada, e **Revisar qualquer pré-fatura** a retorna à revisão.
+- **Emitir faturas**: emitir as faturas de uma pré-fatura encaminhada para faturar. Vem no Faturista e no Administrador de faturamento.
 - **Ver valores de faturamento**: sem essa permissão, a tela mostra horas, casos e situações, mas nenhum valor.

@@ -33,7 +33,8 @@ internal static class DraftInvoiceHarness
         var issuer = scope.ServiceProvider.GetServices<LegalDesk.Platform.Jobs.Contracts.IJobHandler>().OfType<DraftInvoiceIssuer>().Single();
         var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
         var unit = await db.IssueRequestUnits.AsNoTracking().SingleAsync(u => u.RequestId == requestId, TestContext.Current.CancellationToken);
-        return await issuer.RunUnitAsync(requestId, "diego.billing", unit, attempt, TestContext.Current.CancellationToken);
+        var document = await db.IssueRequests.AsNoTracking().Where(r => r.Id == requestId).Select(r => r.Document).SingleAsync(TestContext.Current.CancellationToken);
+        return await issuer.RunUnitAsync(requestId, "diego.billing", document, unit, attempt, TestContext.Current.CancellationToken);
     }
 
     /// <summary>A Client's Person with an address, to be a Payor.</summary>
@@ -100,8 +101,8 @@ internal static class DraftInvoiceHarness
             .ExecuteUpdateAsync(u => u.SetProperty(a => a.BillingOfficeId, (Guid?)office), s.Ct);
     }
 
-    /// <summary>One single-Payor arrangement per name, its Pre-bill generated, concluded and forwarded for draft invoice.</summary>
-    internal static async Task<List<Guid>> ForwardedAsync(Setup s, HttpClient who, string[] names)
+    /// <summary>One single-Payor arrangement per name, its Pre-bill generated, concluded and forwarded for <paramref name="document"/>.</summary>
+    internal static async Task<List<Guid>> ForwardedAsync(Setup s, HttpClient who, string[] names, string document = "draft")
     {
         var arrangements = new List<string>();
         foreach (var name in names)
@@ -113,17 +114,17 @@ internal static class DraftInvoiceHarness
         foreach (var p in prebills)
         {
             await ConcludeAllAsync(s, p);
-            await PostAsync(who, $"/api/prebills/{p}/forward", new { version = await VersionAsync(s, p) }, HttpStatusCode.OK);
+            await PostAsync(who, $"/api/prebills/{p}/forward", new { version = await VersionAsync(s, p), document }, HttpStatusCode.OK);
         }
 
         return prebills;
     }
 
     /// <summary>Posts the issue of one Pre-bill at its current version; returns the request's id (<c>/api/invoice-jobs/{id}</c>).</summary>
-    internal static async Task<string> IssueAsync(HttpClient who, Guid prebill)
+    internal static async Task<string> IssueAsync(HttpClient who, Guid prebill, string document = "draft")
     {
         var version = (int)(await IssueViewAsync(who, prebill))["version"]!;
-        return (string)(await PostAsync(who, $"/api/prebills/{prebill}/issue", new { version }, HttpStatusCode.Accepted))["jobId"]!;
+        return (string)(await PostAsync(who, $"/api/prebills/{prebill}/issue", new { version, document }, HttpStatusCode.Accepted))["jobId"]!;
     }
 
     internal static async Task<JsonObject> IssueViewAsync(HttpClient who, Guid prebill) =>
@@ -302,10 +303,11 @@ internal static class DraftInvoiceHarness
         var ct = TestContext.Current.CancellationToken;
         var checkpoints = new TestCheckpoints();
         var clock = new FixedClock(Now);
+        var databaseClock = new TestDatabaseClock(clock);
         var baseFactory = new ApiFactory(database);
         var factory = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(services => services
             .AddSingleton(TestJob.Options).AddSingleton(new PrebillReviewOptions()).AddSingleton<TimeProvider>(clock)
-            .AddSingleton<IIssueCheckpoints>(checkpoints)));
+            .AddSingleton<IIssueCheckpoints>(checkpoints).AddSingleton<IDatabaseClock>(databaseClock)));
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
@@ -342,7 +344,10 @@ internal static class DraftInvoiceHarness
         var holding = (string)holdingClient["person"]!["id"]!;
         await api.PostAsJsonAsync("/api/invoice-series", new { officeId = office, document = "Draft", kind = "Standard", firstNumber = 731 }, ct).OkAsync(ct, HttpStatusCode.Created);
         var activity = await Id(api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct);
-        return new Setup(baseFactory, factory, api, tenant, office, table, (string)client["id"]!, (string)client["person"]!["id"]!, holding, worker, activity, checkpoints, clock);
+        return new Setup(baseFactory, factory, api, tenant, office, table, (string)client["id"]!, (string)client["person"]!["id"]!, holding, worker, activity, checkpoints, clock)
+        {
+            DatabaseClock = databaseClock,
+        };
     }
 
     private static int cpfSeed;
@@ -378,12 +383,32 @@ internal static class DraftInvoiceHarness
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
+    /// <summary>
+    /// The database's clock as the issue job reads it (invoices.md §3.4.4): the test clock, since tests date the application in the future
+    /// of the real database; <see cref="Behind"/> puts it earlier to try the bound.
+    /// </summary>
+    internal sealed class TestDatabaseClock(FixedClock clock) : IDatabaseClock
+    {
+        private long behind;
+
+        public TimeSpan Behind
+        {
+            get => TimeSpan.FromTicks(Interlocked.Read(ref behind));
+            set => Interlocked.Exchange(ref behind, value.Ticks);
+        }
+
+        public Task<DateTimeOffset> NowAsync(LegalDesk.Modules.Billing.Infrastructure.BillingDbContext db, CancellationToken ct) => Task.FromResult(clock.Now - Behind);
+    }
+
     internal sealed record Setup(
         ApiFactory Base, WebApplicationFactory<Program> Factory, HttpClient Admin, string Tenant, string Office, string Table, string Client,
         string ClientPerson, string HoldingPerson, string Worker, string Activity, TestCheckpoints Checkpoints, FixedClock Clock) : IAsyncDisposable
     {
         /// <summary>The October day of a test's first time entry (Monday 5 by default); a shared Tenant gives each test its own days.</summary>
         public int FirstDay { get; init; } = 5;
+
+        /// <summary>The database clock the issue job bounds dates with.</summary>
+        public TestDatabaseClock DatabaseClock { get; init; } = null!;
 
         /// <summary>The running test's token: a Setup shared by a class outlives any one test.</summary>
         public CancellationToken Ct => TestContext.Current.CancellationToken;

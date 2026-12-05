@@ -12,6 +12,8 @@ export function reviewedLabel(m: ReviewMessages, state: PrebillState): string | 
   if (state === "Issuing") return m.stateIssuing;
   if (state === "DraftIssued") return m.stateDraftIssued;
   if (state === "Adjusting") return m.stateAdjusting;
+  if (state === "ForwardedInvoice") return m.stateForwardedInvoice;
+  if (state === "Invoiced") return m.stateInvoiced;
   return null;
 }
 

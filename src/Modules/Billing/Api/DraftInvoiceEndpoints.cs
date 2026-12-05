@@ -1,6 +1,7 @@
 using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Application.Invoices;
 using LegalDesk.Modules.Billing.Application.Prebills;
+using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -22,8 +23,10 @@ internal static class DraftInvoiceEndpoints
         prebills.MapGet("/{id:guid}/issue", async (Guid id, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
             await service.PrebillAsync(id, await ActorAsync(http), ct) is { } view ? Results.Ok(view) : Results.NotFound())
             .RequireAuthorization().AddEndpointFilter(PrebillEndpoints.Visible);
-        prebills.MapPost("/{id:guid}/forward", async (Guid id, DraftVersionRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
-            await Busy(async () => StateHttp(await service.ForwardAsync(id, request.Version ?? 0, await ActorAsync(http), ct))))
+        prebills.MapPost("/{id:guid}/forward", async (Guid id, ForwardRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            Document(request.Document) is not { } document
+                ? Results.UnprocessableEntity(new { message = "Release it for a draft invoice or an invoice.", problems = new[] { new { path = "document", code = "invalid", message = "Use draft or invoice." } } })
+                : await Busy(async () => StateHttp(await service.ForwardAsync(id, request.Version ?? 0, document, await ActorAsync(http), ct))))
             .RequirePermission(Permissions.PrebillsForward);
         prebills.MapPost("/{id:guid}/recall", async (Guid id, DraftInstructionRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
             await Busy(async () => StateHttp(await service.RecallAsync(id, request.Version ?? 0, request.Instruction, await ActorAsync(http), ct))))
@@ -36,13 +39,14 @@ internal static class DraftInvoiceEndpoints
             .RequirePermission(Permissions.DraftInvoicesCancel);
         prebills.MapPost("/{id:guid}/issue/preview", async (Guid id, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
             await service.PreviewAsync(id, await ActorAsync(http), ct) is { } preview ? Results.Ok(preview) : Results.NotFound())
-            .RequirePermission(Permissions.DraftInvoicesIssue);
+            .RequirePermission(Permissions.DraftInvoicesIssue, Permissions.InvoicesIssue);
+        // The document decides the Permission (§3.13): draft-invoices.issue or invoices.issue; the route admits either, the handler checks.
         prebills.MapPost("/{id:guid}/issue", async (Guid id, IssueRequestBody request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
-            IssueHttp(await service.IssueAsync([id], request.Version, request.DueDates, await ActorAsync(http), ct)))
-            .RequirePermission(Permissions.DraftInvoicesIssue);
+            await IssueAsync(request.Document, http, (document, actor) => service.IssueAsync(document, [id], request.Version, request.DueDates, actor, ct)))
+            .RequirePermission(Permissions.DraftInvoicesIssue, Permissions.InvoicesIssue);
         prebills.MapPost("/issue", async (BulkIssueBody request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
-            IssueHttp(await service.IssueAsync(request.PrebillIds ?? [], null, null, await ActorAsync(http), ct)))
-            .RequirePermission(Permissions.DraftInvoicesIssue);
+            await IssueAsync(request.Document, http, (document, actor) => service.IssueAsync(document, request.PrebillIds ?? [], null, null, actor, ct)))
+            .RequirePermission(Permissions.DraftInvoicesIssue, Permissions.InvoicesIssue);
 
         endpoints.MapGet("/api/invoice-jobs/{id:guid}", async (Guid id, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
             await service.RequestAsync(id, await ActorAsync(http), ct) is { } view ? Results.Ok(view) : Results.NotFound())
@@ -72,6 +76,27 @@ internal static class DraftInvoiceEndpoints
     }
 
     private static async Task<Actor> ActorAsync(HttpContext http) => new(http.User.Identity?.Name ?? "unknown", (await http.AccessAsync()).Permissions);
+
+    /// <summary><c>draft</c> (the default, as before step 4b) or <c>invoice</c>; anything else is null.</summary>
+    private static SeriesDocument? Document(string? value) => value?.ToLowerInvariant() switch
+    {
+        null or "" or "draft" => SeriesDocument.Draft,
+        "invoice" => SeriesDocument.Invoice,
+        _ => null,
+    };
+
+    private static async Task<IResult> IssueAsync(string? document, HttpContext http, Func<SeriesDocument, Actor, Task<Outcome<IssueRequestView>>> issue)
+    {
+        if (Document(document) is not { } kind)
+        {
+            return Results.UnprocessableEntity(new { message = "Issue draft invoices or invoices.", problems = new[] { new { path = "document", code = "invalid", message = "Use draft or invoice." } } });
+        }
+
+        var actor = await ActorAsync(http);
+        return actor.Can(DraftInvoiceService.IssuePermission(kind))
+            ? IssueHttp(await issue(kind, actor))
+            : Results.Json(new { message = "Your profile doesn't allow issuing these documents.", code = "forbidden" }, statusCode: StatusCodes.Status403Forbidden);
+    }
 
     /// <summary>A lock that waited longer than 5 s: 409 <c>busy</c>, nothing saved (prebill-review §3.8.8 "Timeouts").</summary>
     private static async Task<IResult> Busy(Func<Task<IResult>> act)
@@ -114,6 +139,8 @@ internal sealed record DraftReasonRequest(int? Version, string? Reason);
 
 internal sealed record DraftApproveRequest(int? Version, string? ApproverName, string? Note);
 
-internal sealed record IssueRequestBody(int? Version, Dictionary<int, DateOnly>? DueDates);
+internal sealed record ForwardRequest(int? Version, string? Document);
 
-internal sealed record BulkIssueBody(IReadOnlyList<Guid>? PrebillIds);
+internal sealed record IssueRequestBody(int? Version, Dictionary<int, DateOnly>? DueDates, string? Document);
+
+internal sealed record BulkIssueBody(IReadOnlyList<Guid>? PrebillIds, string? Document);

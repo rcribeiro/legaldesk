@@ -79,7 +79,7 @@ public static class WorkflowTemplatePlanner
         ("review", [Permissions.PrebillsReviewOwn, Permissions.PrebillsReviewEdit]),
         ("forward", [Permissions.PrebillsForward]),
         ("issue-drafts", [Permissions.DraftInvoicesIssue]),
-        ("issue-invoices", ["invoices.issue"]),
+        ("issue-invoices", [Permissions.InvoicesIssue]),
     ];
 
     public static WorkflowTemplatePreview Preview(WorkflowTemplate template, WorkflowTemplate centralized, PlannerInput input)

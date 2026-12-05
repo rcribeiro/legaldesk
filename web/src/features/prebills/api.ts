@@ -12,11 +12,16 @@ export type PrebillState =
   | "ForwardedDraft"
   | "Issuing"
   | "DraftIssued"
-  | "Adjusting";
+  | "Adjusting"
+  | "ForwardedInvoice"
+  | "Invoiced";
 
-/** Can be canceled (docs/specs/invoices.md §3.4.2): still in review, released for a draft invoice and not issued, or returned for changes. */
+/**
+ * Can be canceled (docs/specs/invoices.md §3.4.2, §3.4.4): still in review, released for a draft invoice or an invoice and not issued,
+ * or returned for changes.
+ */
 export function isCancellablePrebill(state: PrebillState): boolean {
-  return isOpenPrebill(state) || state === "ForwardedDraft" || state === "Adjusting";
+  return isOpenPrebill(state) || state === "ForwardedDraft" || state === "ForwardedInvoice" || state === "Adjusting";
 }
 
 /** Still under review: generated, not canceled (a rolled-up *Revisada* Pre-bill goes back to review when a section reopens). */

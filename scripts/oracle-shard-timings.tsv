@@ -40,7 +40,7 @@ DatasetScopeParityCoverageTests	0
 DemoSeedTests	293
 DemoVolumeTests	0
 DraftInvoiceApiTests	490
-DraftInvoiceIssueRunTests	210
+DraftInvoiceIssueRunTests	330
 DurationConformanceTests	0
 EbillingApiTests	264
 EditTotalMathTests	2
@@ -58,6 +58,7 @@ IndicatorsApiTests	243
 IndicatorsPreloadTests	100
 IntegrityApiTests	50
 IntentionalDivergenceCatalogueTests	50
+InvoiceApiTests	240
 InvoiceContactPersonApiTests	159
 InvoiceContactsApiTests	290
 InvoiceSeriesApiTests	25

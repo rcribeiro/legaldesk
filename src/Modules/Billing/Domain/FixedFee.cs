@@ -266,6 +266,16 @@ public sealed class FixedFeeInstalment : IVersioned
         Touch(user, now);
     }
 
+    /// <summary>Its Pre-bill was invoiced (invoices.md §3.4 step 6; SISJURI <c>FAT_CONDVENCIMENTOS.SITUACAO = 'F'</c>): locked for good.</summary>
+    internal void MarkBilled(string user, DateTimeOffset now)
+    {
+        if (Status == InstalmentStatus.OnPrebill)
+        {
+            Status = InstalmentStatus.Billed;
+            Touch(user, now);
+        }
+    }
+
     /// <param name="restore">The Pre-bill wrote a corrected value (its line has the trace): the value the instalment held before it is
     /// given back, a migrated one included; null leaves the stored value as it is.</param>
     public void Release(string user, DateTimeOffset now, (decimal? Before, bool Wrote)? restore = null)

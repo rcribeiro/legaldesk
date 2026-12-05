@@ -122,6 +122,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:reserved-range-overlap": "Faixas reservadas que se sobrepõem",
     "divergence:reserved-range-overlap.help":
       "Esta faixa reservada (escritório/início/fim ao lado) se sobrepõe a outra da mesma série. Ela foi trazida; os números em comum são pulados uma vez só. Se quiser, remova a sobra em Administração › Séries de faturas.",
+    "divergence:legacy-invoice-future-dated": "Faturas com data de emissão futura",
+    "divergence:legacy-invoice-future-dated.help":
+      "Este escritório (código ao lado) tem faturas no sistema anterior com data de emissão depois do dia da migração. Elas foram trazidas como estão, mas não contam como a última data da série: as primeiras faturas emitidas aqui levam a data do dia. Confira a data dessas faturas no sistema anterior.",
     "entity:fixed-fee-instalment": "Parcelas de honorário fixo",
     "entity:legacy-prebill": "Pré-faturas do sistema anterior",
     "entity:work-group": "Grupos de trabalho",
@@ -644,6 +647,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:reserved-range-overlap": "Overlapping reserved ranges",
     "divergence:reserved-range-overlap.help":
       "This reserved range (office/first/last beside) overlaps another one of the same series. It was brought over; the shared numbers are skipped only once. If you like, remove the extra one under Administration › Invoice number series.",
+    "divergence:legacy-invoice-future-dated": "Invoices with a future issue date",
+    "divergence:legacy-invoice-future-dated.help":
+      "This office (code beside) has invoices in the previous system with an issue date after the day of the migration. They were brought over as they are, but they don't count as the series' latest date: the first invoices issued here take that day's date. Check those invoices' dates in the previous system.",
     "entity:fixed-fee-instalment": "Flat fee installments",
     "entity:legacy-prebill": "Previous system's prebills",
     "entity:work-group": "Work groups",
@@ -1171,6 +1177,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:reserved-range-overlap": "Rangos reservados que se superponen",
     "divergence:reserved-range-overlap.help":
       "Este rango reservado (oficina/inicio/fin al lado) se superpone con otro de la misma serie. Se trajo; los números en común se saltan una sola vez. Si quieres, quita el sobrante en Administración › Series de facturas.",
+    "divergence:legacy-invoice-future-dated": "Facturas con fecha de emisión futura",
+    "divergence:legacy-invoice-future-dated.help":
+      "Esta oficina (código al lado) tiene facturas en el sistema anterior con fecha de emisión posterior al día de la migración. Se trajeron tal como están, pero no cuentan como la última fecha de la serie: las primeras facturas emitidas aquí llevan la fecha del día. Revisa la fecha de esas facturas en el sistema anterior.",
     "entity:fixed-fee-instalment": "Cuotas de honorario fijo",
     "entity:legacy-prebill": "Prefacturas del sistema anterior",
     "entity:work-group": "Grupos de trabajo",

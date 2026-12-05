@@ -173,6 +173,16 @@ public sealed class BillingPeriod
         UpdatedAt = now;
     }
 
+    /// <summary>Its Pre-bill was invoiced (invoices.md §3.4 step 6; billing-methods-m3.md §3.3): <i>Billed</i>, never offered again.</summary>
+    internal void MarkBilled(DateTimeOffset now)
+    {
+        if (State == BillingPeriodState.OnPrebill)
+        {
+            State = BillingPeriodState.Billed;
+            UpdatedAt = now;
+        }
+    }
+
     internal void Reopen(DateTimeOffset now)
     {
         State = BillingPeriodState.Open;
@@ -207,6 +217,12 @@ public enum CapLedgerKind
 
     /// <summary>A Pre-bill under the per-invoice cap drew from the carried balance (negative). The Pre-load brings SISJURI's balance as a Carry with a legacy key; its consumed amount goes into <see cref="CapTerms.OpeningConsumed"/>.</summary>
     Draw,
+
+    /// <summary>
+    /// The Pre-bill was invoiced: its net reservation became consumption (invoices.md §3.4 step 6; billing-methods-m3.md §7 question 4,
+    /// decided (a)). Informational: it moves neither the reserved amount nor the remaining, which already count it.
+    /// </summary>
+    Consume,
 }
 
 /// <summary>

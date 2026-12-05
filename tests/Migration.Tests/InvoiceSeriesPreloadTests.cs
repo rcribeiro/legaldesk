@@ -37,6 +37,7 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Contains(entity.Warnings, w => w.Code == "foreign-expenses-band-not-mapped" && w.LegacyId == "2");
         Assert.Contains(entity.Warnings, w => w.Code == "reserved-range-invalid" && w.LegacyId == "2/9700/9600");
         Assert.Single(entity.Warnings, w => w.Code == "reserved-range-overlap" && w.LegacyId == "2/9590/9610");
+        Assert.Single(entity.Warnings, w => w.Code == "legacy-invoice-future-dated" && w.LegacyId == "2");
 
         // Office 2's series only (07-invoice-numbering-synthetic.sql): other synthetic files number office 1 for their own steps.
         async Task<List<InvoiceNumberingSeries>> SeriesAsync()
@@ -61,6 +62,11 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal((900_000L, 1_399_999L, 900_120L, 900_121L), (foreign.FirstNumber, foreign.LastNumber!.Value, foreign.HighestIssued!.Value, foreign.NextNumber));
         Assert.Empty(foreign.Reserved);
         Assert.Equal((812L, 813L), (draft.HighestIssued!.Value, draft.NextNumber)); // 900 is a proof copy
+        // The latest day each band issued on, never the future-dated 9551 (2099): the platform's first Invoice is never dated before it.
+        Assert.Equal(new DateOnly(2025, 2, 10), standard.LastIssueDate);
+        Assert.Equal(new DateOnly(2025, 2, 11), foreign.LastIssueDate);
+        Assert.Null(expenses.LastIssueDate);
+        Assert.Null(draft.LastIssueDate); // RCR.FATURAMINUTA keeps no issue date the step reads
         Assert.All(series, s => Assert.NotNull(s.LegacyKey));
 
         // A Tenant Admin moved the standard series up and lowered its ceiling (with its history line, as the service writes it); a
