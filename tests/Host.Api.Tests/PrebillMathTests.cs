@@ -95,6 +95,14 @@ public sealed class PrebillMathTests
 
         // An amount with more than two decimals is rounded to the cent first, so the spread always ends.
         Assert.Equal(new[] { 33.34m, 33.33m, 33.33m }, Allocation.Spread(100.004m, [1m, 1m, 1m]));
+
+        // Ties go to the earliest parts however many there are (a sort that kept no order would scatter the cents): 1,00 over 40 equal
+        // parts rounds to 0,03 each, Σ 1,20; the −0,20 comes back from the first 20.
+        Assert.Equal([.. Enumerable.Repeat(0.02m, 20), .. Enumerable.Repeat(0.03m, 20)], Allocation.Spread(1m, [.. Enumerable.Repeat(1m, 40)]));
+
+        // Never past zero with bases of both signs too (credits): −0,01 over [−1, −1, 0] rounds to −0,01 + −0,01 + 0, Σ −0,02; the +0,01
+        // goes first to the largest base, the 0, where it would make a positive part of a negative amount: it skips it for the next.
+        Assert.Equal(new[] { 0m, -0.01m, 0m }, Allocation.Spread(-0.01m, [-1m, -1m, 0m]));
     }
 
     /// <summary>Spread never crosses zero and always adds up, over 20,000 seeded random cases with tiny amounts and many parts.</summary>
@@ -411,6 +419,30 @@ public sealed class PrebillMathTests
         var itemised = PrebillPayorSplit.Itemised(1000.01m, [], totals);
         Assert.Equal([500.00m, 500.01m], itemised.Select(x => x.Gross));
         Assert.All(itemised, x => Assert.Empty(x.Discounts));
+    }
+
+    /// <summary>
+    /// The Issuance's itemised discounts (invoices.md §3.2) come in print order (position), whatever order they were read in; a Payor's
+    /// own line of 0,00 is left out, and the own line of a Payor not asked about goes to nobody.
+    /// </summary>
+    [Fact]
+    public void Itemised_discounts_follow_the_print_order_and_skip_zero_and_unknown_own_lines()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var prebillId = Guid.NewGuid();
+        var matter = Guid.NewGuid();
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), unknown = Guid.NewGuid();
+        var totals = PrebillPayorTotal.Of(prebillId,
+            [new PrebillDraftPayorAmount(a, 1, matter, "Fees", 60m, 0m), new PrebillDraftPayorAmount(b, 2, matter, "Fees", 40m, 0m)],
+            new Dictionary<Guid, SnapshotPayor> { [a] = new(Guid.NewGuid(), 60m, null), [b] = new(Guid.NewGuid(), 40m, null) }, now).ToList();
+        PrebillDiscount Line(Guid? payor, decimal amount, int position) => PrebillDiscount.Create(prebillId, new PrebillDraftDiscount(
+            matter, payor, payor is null ? "arrangement" : "payor", null, "Desconto", null, 100m, amount, true, position), now);
+        var first = Line(null, 5m, 1);
+        var second = Line(null, 10m, 2);
+
+        var itemised = PrebillPayorSplit.Itemised(100m, [second, Line(b, 0m, 3), first, Line(unknown, 7m, 4)], totals);
+        Assert.Equal([(first, 3.00m), (second, 6.00m)], itemised[0].Discounts);
+        Assert.Equal([(first, 2.00m), (second, 4.00m)], itemised[1].Discounts);
     }
 
     private static PrebillMathInput RandomInput(Random random)

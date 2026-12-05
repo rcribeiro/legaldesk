@@ -1,0 +1,44 @@
+# Scoped mutation testing of the pure money code (docs/testing/mutation.md): Stryker.NET mutates only the files listed in
+# tests/mutation/*.json and runs only the pure test classes named there. No Docker, no database (LEGALDESK_TEST_DATABASE=none).
+# Monthly and on demand; it reports, it does not gate (thresholds.break is 0). Same as `make mutation` locally.
+name: Mutation
+
+on:
+  schedule:
+    - cron: "0 6 1 * *" # the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  NUGET_PACKAGES: ${{ github.workspace }}/.cache/nuget
+
+jobs:
+  mutation:
+    name: Mutation testing (money code)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Stryker.NET
+        run: bash scripts/mutation.sh
+
+      - name: Reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report
+          path: artifacts/mutation/*/reports
+          if-no-files-found: warn
+          retention-days: 30

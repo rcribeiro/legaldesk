@@ -1,0 +1,15 @@
+{
+  "stryker-config": {
+    "project": "TimeExpense.Contracts.csproj",
+    "test-projects": ["../../../tests/Host.Api.Tests/Host.Api.Tests.csproj"],
+    "test-runner": "mtp",
+    "test-case-filter": "FullyQualifiedName~LegalDesk.Host.Api.Tests.DurationConformanceTests.",
+    "mutate": ["**/Durations.cs"],
+    "ignore-mutations": ["string"],
+    "coverage-analysis": "perTest",
+    "concurrency": 2,
+    "additional-timeout": 5000,
+    "reporters": ["html", "json", "progress"],
+    "thresholds": { "high": 90, "low": 75, "break": 0 }
+  }
+}

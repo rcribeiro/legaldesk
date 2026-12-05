@@ -1,0 +1,23 @@
+{
+  "stryker-config": {
+    "project": "Billing.csproj",
+    "test-projects": ["../../../tests/Host.Api.Tests/Host.Api.Tests.csproj"],
+    "test-runner": "mtp",
+    "test-case-filter": "FullyQualifiedName~LegalDesk.Host.Api.Tests.ValuationConformanceTests.|FullyQualifiedName~LegalDesk.Host.Api.Tests.PrebillMathTests.|FullyQualifiedName~LegalDesk.Host.Api.Tests.EditTotalMathTests.|FullyQualifiedName~LegalDesk.Host.Api.Tests.InvoiceSeriesConformanceTests.|FullyQualifiedName~LegalDesk.Host.Api.Tests.PaymentTermsConformanceTests.|FullyQualifiedName~LegalDesk.Host.Api.Tests.PrebillLayersTests.|FullyQualifiedName~LegalDesk.Host.Api.Tests.ExcessFeeTests.|FullyQualifiedName~LegalDesk.Host.Api.Tests.MinimumFeeTests.|FullyQualifiedName~LegalDesk.Host.Api.Tests.PayorLineSharesConformanceTests.",
+    "mutate": [
+      "**/Domain/ValuationEngine.cs",
+      "**/Domain/PrebillMath.cs",
+      "**/Domain/PrebillPayorSplit.cs",
+      "**/Domain/PayorLineShares.cs",
+      "**/Domain/PaymentTerms.cs",
+      "**/Domain/EditTotalMath.cs",
+      "**/Domain/InvoiceNumbering.cs"
+    ],
+    "ignore-mutations": ["string"],
+    "coverage-analysis": "perTest",
+    "concurrency": 2,
+    "additional-timeout": 5000,
+    "reporters": ["html", "json", "progress"],
+    "thresholds": { "high": 90, "low": 75, "break": 0 }
+  }
+}
