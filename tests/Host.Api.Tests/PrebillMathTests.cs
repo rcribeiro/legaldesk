@@ -578,6 +578,135 @@ public sealed class PrebillMathTests
         }
     }
 
+    /// <summary>
+    /// Monetary Correction's anniversaries (billing-methods-m3b.md §3.3; §5 example 1, base 15/01/2026, quarterly): the amount changes
+    /// only in the base month plus a multiple of the periodicity, days are ignored, a periodicity null or 0 never corrects, and a
+    /// correction needs the values from the base month to the month before the last anniversary.
+    /// </summary>
+    [Fact]
+    public void Correction_changes_only_at_anniversaries_and_needs_the_months_before_the_last()
+    {
+        var baseDay = new DateOnly(2026, 1, 15);
+        Assert.Null(Correction.LastAnniversary(baseDay, new(2026, 3, 31), 3));
+        Assert.Equal(new DateOnly(2026, 4, 1), Correction.LastAnniversary(baseDay, new(2026, 4, 30), 3));
+        Assert.Equal(new DateOnly(2026, 4, 1), Correction.LastAnniversary(baseDay, new(2026, 6, 30), 3));
+        Assert.Equal(new DateOnly(2026, 7, 1), Correction.LastAnniversary(baseDay, new(2026, 7, 1), 3));
+        Assert.Equal(new DateOnly(2027, 1, 1), Correction.LastAnniversary(baseDay, new(2027, 3, 1), 12));
+        Assert.Equal(new DateOnly(2026, 2, 1), Correction.LastAnniversary(baseDay, new(2026, 2, 1), 1));
+        Assert.Null(Correction.LastAnniversary(baseDay, new(2026, 1, 31), 1));
+        Assert.Null(Correction.LastAnniversary(baseDay, new(2025, 12, 1), 1));
+        Assert.Null(Correction.LastAnniversary(baseDay, new(2027, 1, 1), null));
+        Assert.Null(Correction.LastAnniversary(baseDay, new(2027, 1, 1), 0));
+
+        Assert.Equal(((DateOnly, DateOnly)?)(new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 1)), Correction.NeededMonths(baseDay, new(2026, 5, 31), 3));
+        Assert.Null(Correction.NeededMonths(baseDay, new(2026, 3, 31), 3));
+    }
+
+    /// <summary>
+    /// The "Memória da correção" a corrected line keeps (billing-methods-m3b.md §3.3; §5 example 1 at the anniversary): the kind, the
+    /// index, the base and its month, the target month, the periodicity, each month used with its value (the month before each corrected
+    /// month), the factor to 10 decimals and the corrected amount.
+    /// </summary>
+    [Fact]
+    public void A_correction_trace_names_every_month_and_value_it_used()
+    {
+        var series = new LegalDesk.Platform.Indicators.Contracts.IndexSeries(Guid.Empty, "IGPM-F", "IGP-M (fictício)",
+            LegalDesk.Platform.Indicators.Contracts.CorrectionIndexKind.MonthlyPercent,
+            new Dictionary<DateOnly, decimal> { [new(2026, 1, 1)] = 0.5m, [new(2026, 2, 1)] = 0.4m, [new(2026, 3, 1)] = 0.3m, [new(2026, 4, 1)] = 0.2m });
+        var trace = Correction.Apply(10000m, new(2026, 1, 15), new(2026, 4, 30), 3, series).Trace!;
+        Assert.Equal((Correction.IndexKind, "IGPM-F", 10000m, new DateOnly(2026, 1, 1), new DateOnly(2026, 4, 1), (int?)3), (trace.Kind, trace.Index, trace.Base, trace.BaseMonth, trace.TargetMonth, trace.PeriodicityMonths));
+        Assert.Equal([new CorrectionMonth(new(2026, 1, 1), 0.5m), new CorrectionMonth(new(2026, 2, 1), 0.4m), new CorrectionMonth(new(2026, 3, 1), 0.3m)], trace.Months);
+        Assert.Equal((1.0120470600m, 10120.47m), (trace.Factor, trace.Corrected));
+        Assert.Equal("index", Correction.IndexKind);
+
+        // Before the first anniversary: nothing corrected, no month used, factor 1.
+        var none = Correction.Apply(10000m, new(2026, 1, 15), new(2026, 3, 31), 3, series).Trace!;
+        Assert.Equal((10000.00m, 1m, 0), (none.Corrected, none.Factor, none.Months.Count));
+
+        // A missing value is listed, never taken as 0 % (Billing Issue missing-correction-index).
+        var gap = series with { Values = series.Values.Where(v => v.Key != new DateOnly(2026, 2, 1)).ToDictionary() };
+        var missing = Correction.Apply(10000m, new(2026, 1, 15), new(2026, 4, 30), 3, gap);
+        Assert.True(missing.Missing);
+        Assert.Equal([new DateOnly(2026, 2, 1)], missing.MissingMonths);
+        Assert.Throws<ArgumentNullException>(() => Correction.Apply(10000m, new(2026, 1, 15), new(2026, 4, 30), 3, null!));
+    }
+
+    /// <summary>
+    /// Correction by an Exchange Rate pair (billing-methods-m3b.md §3.3, SISJURI FAT_CORRECAOTABCONV; §5 example 4): base × rate at the
+    /// target / rate at the base, the factor kept to 10 decimals half away from zero, the amount rounded once from the exact ratio.
+    /// </summary>
+    [Fact]
+    public void Correction_by_a_rate_pair_keeps_both_rates_and_rounds_once()
+    {
+        var trace = Correction.ApplyRate(10000m, new(2026, 3, 1), new(2026, 6, 1), "USD/BRL", 5.0000m, 5.2500m);
+        Assert.Equal((Correction.RateKind, "USD/BRL", 10000m, new DateOnly(2026, 3, 1), new DateOnly(2026, 6, 1), (int?)null, 0),
+            (trace.Kind, trace.Index, trace.Base, trace.BaseMonth, trace.TargetMonth, trace.PeriodicityMonths, trace.Months.Count));
+        Assert.Equal((1.05m, 10500.00m, (decimal?)5.0000m, (decimal?)5.2500m), (trace.Factor, trace.Corrected, trace.RateAtBase, trace.RateAtTarget));
+        Assert.Equal("conversionTable", Correction.RateKind);
+
+        // 2 / 3: factor 0,6666666667 (10 decimals, away from zero); 10.000,00 × 2 / 3 = 6.666,666… → 6.666,67.
+        var third = Correction.ApplyRate(10000m, new(2026, 3, 1), new(2026, 6, 1), "USD/BRL", 3m, 2m);
+        Assert.Equal((0.6666666667m, 6666.67m), (third.Factor, third.Corrected));
+
+        // A rate is above zero: a zero or negative rate at the base is refused, never divided by.
+        Assert.Throws<ArgumentOutOfRangeException>(() => Correction.ApplyRate(10000m, new(2026, 3, 1), new(2026, 6, 1), "USD/BRL", 0m, 5m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Correction.ApplyRate(10000m, new(2026, 3, 1), new(2026, 6, 1), "USD/BRL", -1m, 5m));
+    }
+
+    /// <summary>
+    /// A rate as the Pre-bill keeps it (billing-methods-m3b.md §3.4, <c>numeric(18,10)</c>): 10 decimals, half away from zero, so an
+    /// inverted rate is what is stored and what is computed with.
+    /// </summary>
+    [Fact]
+    public void A_rate_is_kept_to_10_decimals_half_away_from_zero()
+    {
+        Assert.Equal(0.3333333333m, PrebillConversion.Factor(1m / 3m));
+        Assert.Equal(0.6666666667m, PrebillConversion.Factor(2m / 3m));
+        Assert.Equal(0.0000000001m, PrebillConversion.Factor(0.00000000005m));
+        Assert.Equal(-0.0000000001m, PrebillConversion.Factor(-0.00000000005m));
+        Assert.Equal(5.1234m, PrebillConversion.Factor(5.1234m));
+        Assert.Equal(10, PrebillConversion.RateScale);
+
+        // A rate as emission freezes it: the one found, kept to 10 decimals, with where and when it was found (§3.4 "Frozen on the Pre-bill").
+        var rateId = Guid.NewGuid();
+        var found = new LegalDesk.Platform.Indicators.Contracts.ExchangeRateFound(1m / 5.1234m, new(2027, 3, 5),
+            LegalDesk.Platform.Indicators.Contracts.ExchangeRateSource.Ptax, "Fechamento", true, 2, rateId);
+        var frozen = FrozenRate.Of(new LegalDesk.Platform.Indicators.Contracts.RateLookup("BRL", "USD", new(2027, 3, 8), found));
+        Assert.Equal(new FrozenRate("BRL", "USD", 0.1951828864m, new(2027, 3, 8), new(2027, 3, 5), "Ptax", "Fechamento", true, 2, rateId), frozen);
+        Assert.Throws<ArgumentException>(() => FrozenRate.Of(new LegalDesk.Platform.Indicators.Contracts.RateLookup("BRL", "USD", new(2027, 3, 8), null)));
+    }
+
+    /// <summary>
+    /// The caps' conversion when only some exist, and the round trip's "never more than there was" (billing-methods-m3b.md §3.4 "Caps"):
+    /// an absent cap stays absent; one currency changes nothing; a reservation or a draw converted back never passes the remaining or the
+    /// Carried Balance, even when a cent rounds up on the way back.
+    /// </summary>
+    [Fact]
+    public void Caps_convert_only_what_exists_and_never_return_more_than_there_was()
+    {
+        var onlyCarried = PrebillConversion.Cap(new MathCap(null, 60m, null, true), 5.1234m);
+        Assert.Equal(new MathCap(null, 307.40m, null, true), onlyCarried);
+        var same = new MathCap(300m, 60.004m, 1000m, false);
+        Assert.Equal(same, PrebillConversion.Cap(same, 1m));
+
+        // Remaining 0,01 at 0,4 is 0,00 in the Pre-bill's currency; a reservation of 0,01 would come back as Round(0,025) = 0,03: capped at 0,01.
+        var tiny = new MathCap(null, 0.01m, 0.01m, false);
+        Assert.Equal((0.01m, 0m, 0.01m), PrebillConversion.CapMoves(new CapOutcome(1m, 1m, 0.01m, 0m, 0.01m, []), tiny, 0.4m));
+
+        // A partial draw: Round(100,00 / 5,1234) = 19,52 of USD 60,00; a partial reservation: Round(1.000,00 / 5,1234) = 195,18.
+        var cap = new MathCap(null, 60m, 1000m, false);
+        Assert.Equal((195.18m, 0m, 19.52m), PrebillConversion.CapMoves(new CapOutcome(2000m, 1100m, 1000m, 0m, 100m, []), cap, 5.1234m));
+
+        // The round-trip cent (§3.4 "no round-trip cent"): USD 0,06 at 0,4 is R$ 0,02, and R$ 0,02 / 0,4 = USD 0,05. Fees cut to the
+        // whole remaining reserve USD 0,06 exactly, and a draw of the whole Carried Balance draws USD 0,06 exactly.
+        var sixCents = new MathCap(null, 0.06m, 0.06m, false);
+        Assert.Equal((0.06m, 0m, 0.06m), PrebillConversion.CapMoves(new CapOutcome(5m, 0.04m, 0.02m, 0m, 0.02m, []), sixCents, 0.4m));
+
+        // No overall cap: nothing is reserved, whatever the outcome says; an overdrawn remaining (below zero) reserves nothing.
+        Assert.Equal((0m, 0m, 0m), PrebillConversion.CapMoves(new CapOutcome(10m, 10m, 10m, 0m, 0m, []), cap with { Remaining = null }, 5m));
+        Assert.Equal((0m, 0m, 0m), PrebillConversion.CapMoves(new CapOutcome(10m, 10m, 10m, 0m, 0m, []), cap with { Remaining = -50m }, 5m));
+    }
+
     private static string M(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
     private static string[] Strings(JsonNode? node) => node!.AsArray().Select(x => (string)x!).ToArray();

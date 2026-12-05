@@ -11,13 +11,17 @@
       "**/Domain/PayorLineShares.cs",
       "**/Domain/PaymentTerms.cs",
       "**/Domain/EditTotalMath.cs",
-      "**/Domain/InvoiceNumbering.cs"
+      "**/Domain/InvoiceNumbering.cs",
+      "**/Domain/MinimumFee.cs",
+      "**/Domain/PrebillLayers.cs",
+      "**/Domain/Correction.cs",
+      "**/Domain/PrebillConversion.cs"
     ],
     "ignore-mutations": ["string"],
     "coverage-analysis": "perTest",
     "concurrency": 2,
     "additional-timeout": 5000,
     "reporters": ["html", "json", "progress"],
-    "thresholds": { "high": 90, "low": 75, "break": 0 }
+    "thresholds": { "high": 90, "low": 85, "break": 85 }
   }
 }

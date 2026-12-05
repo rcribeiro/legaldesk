@@ -110,6 +110,205 @@ public sealed class PrebillLayersTests
         Assert.NotEqual(a.Hash(), (a with { RoundingPeriod = Months[0] }).Hash());
     }
 
+    /// <summary>
+    /// A rounding group is one Matter, billed-as Professional, rate, Invoice Category, currency and factor (PE §3.6 step 1): two groups
+    /// that differ only in their Invoice Category are two rows of the unique index, so their keys' texts differ.
+    /// </summary>
+    [Fact]
+    public void Group_key_hash_tells_Invoice_Categories_apart()
+    {
+        var a = new PrebillGroupKey(Guid.NewGuid(), Guid.NewGuid(), 150m, null, "BRL", 1m, Months[0], null);
+        var b = a with { InvoiceCategoryId = Guid.NewGuid() };
+        Assert.NotEqual(a.Hash(), b.Hash());
+        Assert.NotEqual(b.Hash(), (b with { InvoiceCategoryId = Guid.NewGuid() }).Hash());
+    }
+
+    /// <summary>
+    /// The stored groups kept by difference (prebill-review.md §3.8.2 step 4): a group left with no line is gone, and an act whose
+    /// "before" isn't in the stored groups is refused rather than leaving a group with fewer than no lines.
+    /// </summary>
+    [Fact]
+    public void Group_deltas_remove_empty_groups_and_refuse_a_before_that_was_never_stored()
+    {
+        var key = new PrebillGroupKey(Guid.NewGuid(), Guid.NewGuid(), 400m, null, "BRL", 1m, Months[0], null);
+        var groups = new Dictionary<PrebillGroupKey, StoredGroup> { [key] = new(key, 2, 120, 800m) };
+        PrebillGroups.Apply(groups, [new GroupDelta(key, -1, -60, -400m)]);
+        Assert.Equal(new StoredGroup(key, 1, 60, 400m), groups[key]);
+        PrebillGroups.Apply(groups, [new GroupDelta(key, -1, -60, -400m)]);
+        Assert.Empty(groups);
+        Assert.Throws<InvalidOperationException>(() => PrebillGroups.Apply(groups, [new GroupDelta(key, -1, -60, -400m)]));
+    }
+
+    /// <summary>
+    /// A group's amount over its months (prebill-review.md §3.1 <c>prebill_group.amount</c>): Round(Σ × factor) of the whole group, spread
+    /// by the months' exact sums with the leftover-cent rule, ties to the earliest month (BA §3 step 7): 0,005 + 0,005 rounds to 0,01,
+    /// which goes to September.
+    /// </summary>
+    [Fact]
+    public void A_group_amount_spreads_over_its_months_with_ties_to_the_earliest()
+    {
+        var september = new PrebillGroupKey(Guid.NewGuid(), Guid.NewGuid(), 0.3m, null, "BRL", 1m, Months[0], null);
+        var october = september with { Month = Months[1] };
+        var amounts = PrebillGroups.Amounts([new StoredGroup(october, 1, 1, 0.005m), new StoredGroup(september, 1, 1, 0.005m)]);
+        Assert.Equal((0.01m, 0m), (amounts[september], amounts[october]));
+    }
+
+    /// <summary>The period a day's time is rounded in (billing-methods-m3.md §3.3): the period holding the day, first and last day included.</summary>
+    [Fact]
+    public void A_day_belongs_to_the_period_that_holds_it()
+    {
+        var terms = PeriodTermsOf(false, [
+            new PeriodTerm(Guid.NewGuid(), new(2027, 1, 1), new(2027, 3, 31), false),
+            new PeriodTerm(Guid.NewGuid(), new(2027, 4, 1), new(2027, 6, 30), false)]);
+        Assert.Equal(new DateOnly(2027, 1, 1), terms.RoundingPeriodOf(new(2027, 1, 1)));
+        Assert.Equal(new DateOnly(2027, 1, 1), terms.RoundingPeriodOf(new(2027, 3, 31)));
+        Assert.Equal(new DateOnly(2027, 4, 1), terms.RoundingPeriodOf(new(2027, 4, 1)));
+        Assert.Equal(new DateOnly(2027, 4, 1), terms.RoundingPeriodOf(new(2027, 6, 30)));
+        Assert.Null(terms.RoundingPeriodOf(new(2026, 12, 31)));
+        Assert.Null(terms.RoundingPeriodOf(new(2027, 7, 1)));
+    }
+
+    /// <summary>
+    /// Each period's adjustment (billing-methods-m3.md §3.3 as built; m3b §3.3 and §5 example 1). A corrected minimum is the period's own
+    /// base, not the terms': 10.120,47 against 8.000,00 of hours is a complement of 2.120,47. A period with no hours bills its minimum on
+    /// the lead Matter. A late period bills only the difference its late entries make, never below zero, and is left out without any.
+    /// </summary>
+    [Fact]
+    public void Period_adjustments_follow_the_period_base_the_lead_Matter_and_late_differences()
+    {
+        var (m1, m2, cf) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (q1, q2, q3) = (new DateOnly(2027, 1, 1), new DateOnly(2027, 4, 1), new DateOnly(2027, 7, 1));
+        StoredGroup Hours(Guid matter, DateOnly period, decimal value, int minutes) =>
+            new(new PrebillGroupKey(matter, cf, 400m, null, "BRL", 1m, period, period), 1, minutes, value);
+
+        var corrected = new PeriodTerm(Guid.NewGuid(), q1, new(2027, 3, 31), false, Base: 10120.47m);
+        var empty = new PeriodTerm(Guid.NewGuid(), q2, new(2027, 6, 30), false);
+        var lateWithEntries = new PeriodTerm(Guid.NewGuid(), q3, new(2027, 9, 30), true, BeforeHours: 8000m, BeforeMinutes: 1200, BeforeBilled: 10000m);
+        var lateWithout = new PeriodTerm(Guid.NewGuid(), new(2026, 10, 1), new(2026, 12, 31), true, BeforeHours: 9000m, BeforeMinutes: 1350, BeforeBilled: 10000m);
+        var terms = PeriodTermsOf(false, [corrected, empty, lateWithEntries, lateWithout], m2);
+        var outcomes = PeriodAdjustments.Compute(terms, [m1, m2], [Hours(m1, q1, 8000m, 1200), Hours(m1, q3, 3000m, 450)]);
+
+        Assert.Equal([corrected.Id, empty.Id, lateWithEntries.Id], outcomes.Select(o => o.Period.Id));
+        Assert.Equal((10120.47m, 2120.47m), (outcomes[0].Computed.Billed, outcomes[0].Adjustment));
+        Assert.Equal([(m1, 2120.47m)], outcomes[0].Parts);
+        Assert.Equal([(m2, 10000m)], outcomes[1].Parts);
+
+        // 8.000,00 billed at 10.000,00 before; 3.000,00 late → 11.000,00 now: the late entries bill 1.000,00, so the adjustment is −2.000,00.
+        Assert.Equal((11000m, -2000m), (outcomes[2].Computed.Billed, outcomes[2].Adjustment));
+
+        // 1.000,00 late on a period that billed its minimum with 8.000,00 of hours: still 10.000,00, so the late entries bill 0,00.
+        var under = PeriodAdjustments.Compute(terms with { Periods = [lateWithEntries] }, [m1, m2], [Hours(m1, q3, 1000m, 150)]);
+        Assert.Equal(-1000m, under.Single().Adjustment);
+    }
+
+    /// <summary>
+    /// The adjustment line's text (billing-methods-m3.md §3.2-3.3; m3b §3.3 "Memória da correção"): the period, what it bills and its
+    /// terms, with the hours in cents; the correction trace only on the period's first line, never repeated on each Matter's share.
+    /// </summary>
+    [Fact]
+    public void Adjustment_lines_describe_the_period_and_carry_the_correction_once()
+    {
+        var (m1, m2) = (Guid.NewGuid(), Guid.NewGuid());
+        var trace = new CorrectionTrace(Correction.IndexKind, "IPCA-F", 10000m, new(2026, 1, 1), new(2027, 1, 1), 12, [], 1.0490702075m, 10490.70m);
+        var period = new PeriodTerm(Guid.NewGuid(), new(2027, 1, 1), new(2027, 3, 31), false, Base: 10490.70m, Correction: trace);
+        var terms = PeriodTermsOf(false, [period]);
+        var computed = MinimumFee.Compute(terms.Minimum!, 10490.70m, 8000m, 1200);
+        var outcome = new PeriodOutcome(period, computed, computed.Adjustment, [(m1, 1245.35m), (m2, 1245.35m)]);
+
+        var details = PeriodAdjustments.Details(terms, outcome);
+        Assert.Equal(2, details.Count);
+        var first = System.Text.Json.Nodes.JsonNode.Parse(details[0])!;
+        Assert.Equal(("2027-01-01/2027-03-31", "Plain", 10490.70m, "8000.00"),
+            ((string)first["period"]!, (string)first["variant"]!, (decimal)first["minimum"]!, first["hours"]!.ToJsonString()));
+        Assert.Equal(("index", "IPCA-F", 10490.70m), ((string)first["correction"]!["kind"]!, (string)first["correction"]!["index"]!, (decimal)first["correction"]!["corrected"]!));
+        Assert.Null(System.Text.Json.Nodes.JsonNode.Parse(details[1])!["correction"]);
+        Assert.Equal((string)first["period"]!, (string)System.Text.Json.Nodes.JsonNode.Parse(details[1])!["period"]!);
+
+        // Without a correction every line reads the same; without parts there is no line.
+        var plain = outcome with { Period = period with { Correction = null } };
+        Assert.Equal(PeriodAdjustments.Details(terms, plain)[0], PeriodAdjustments.Details(terms, plain)[1]);
+        Assert.Empty(PeriodAdjustments.Details(terms, outcome with { Parts = [] }));
+
+        // Misto: the allowance and the excess (example 2: 60 h included, 66 h worth 33.000,00 → 3.000,00).
+        var uncorrected = period with { Base = null, Correction = null };
+        var mixed = PeriodTermsOf(true, [uncorrected]);
+        var excess = ExcessFee.Compute(mixed.Excess!, 33000m, 3960);
+        var text = System.Text.Json.Nodes.JsonNode.Parse(PeriodAdjustments.Detail(mixed, new PeriodOutcome(uncorrected, excess, excess.Adjustment, [(m1, excess.Adjustment)])))!;
+        Assert.Equal(("Hours", 3000m, 60m), ((string)text["allowanceKind"]!, (decimal)text["excess"]!, (decimal)text["allowanceHours"]!));
+        Assert.Null(text["variant"]);
+        Assert.Null(text["correction"]);
+    }
+
+    /// <summary>
+    /// The stored terms are the money function's input less the lines (prebill-review.md §3.8): the recompute from them and the stored
+    /// groups gives what emission computed. Instalments keep their reference month, null where the input had none.
+    /// </summary>
+    [Fact]
+    public void Stored_terms_recompute_what_emission_computed()
+    {
+        var (a, b, cf, payor) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        // Matter A: 1.000,00 of time, instalments 500,00 and 300,00, its own 10 % → gross 1.800,00, net 1.620,00. Matter B: 400,00.
+        var input = new PrebillMathInput(
+            [
+                new MathMatter(a, "1", [new MathTimeLine(cf, 200m, null, "BRL", 1m, 1000m, Months[0])], [500m, 300m], 10m, InstalmentMonths: [Months[0]]),
+                new MathMatter(b, "2", [new MathTimeLine(cf, 200m, null, "BRL", 1m, 400m, Months[0])], []),
+            ],
+            [], [new MathPayor(payor, 100m)]);
+        var terms = PrebillMathTerms.Of(input, null);
+        Assert.Equal([new InstalmentAmount(a, 500m, Months[0]), new InstalmentAmount(a, 300m, null)], terms.Instalments);
+        Assert.Equal([(a, "1", (decimal?)10m), (b, "2", null)], terms.Matters.Select(m => (m.MatterId, m.Code, m.DiscountPercent)));
+
+        var groups = PrebillGroups.Aggregate([
+            new GroupedLine(new PrebillGroupKey(a, cf, 200m, null, "BRL", 1m, Months[0], null), 300, 1000m),
+            new GroupedLine(new PrebillGroupKey(b, cf, 200m, null, "BRL", 1m, Months[0], null), 120, 400m)]);
+        var recomputed = PrebillLayers.Compute(PrebillMathTerms.FromJson(terms.ToJson()), groups).Math;
+        Assert.Equal(new PrebillTotals(2200m, 180m, 2020m), recomputed.Totals);
+        Assert.Equal(PrebillMath.Compute(input).Matters, recomputed.Matters);
+
+        // A section alone (terms that don't span Matters, §3.8.4), from terms with no instalments at all.
+        var alone = PrebillLayers.Compute(terms with { Instalments = null }, groups, new HashSet<Guid> { b }).Math;
+        Assert.Equal([new MatterAmounts(b, 400m, 0m, 400m, 0m, 400m)], alone.Matters);
+        Assert.Throws<ArgumentNullException>(() => PrebillMathTerms.Of(null!, null));
+    }
+
+    /// <summary>
+    /// The recompute refuses what would bill the wrong amount (prebill-review.md §3.8.4): one section alone when the terms spread over
+    /// every Matter, a group of a Matter that isn't a section, and a period adjustment on a lead Matter with no section.
+    /// </summary>
+    [Fact]
+    public void The_recompute_refuses_inconsistent_layers()
+    {
+        var (a, outsider, cf) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var terms = new PrebillMathTerms([new TermsMatter(a, "1")], [], [new MathPayor(Guid.NewGuid(), 100m)]);
+        var group = new StoredGroup(new PrebillGroupKey(a, cf, 200m, null, "BRL", 1m, Months[0], null), 1, 60, 200m);
+
+        Assert.Throws<InvalidOperationException>(() => PrebillLayers.Compute(terms with { Cap = new MathCap(null, 0m, 100m, false) }, [group], new HashSet<Guid> { a }));
+        Assert.Throws<InvalidOperationException>(() => PrebillLayers.Compute(terms, [group with { Key = group.Key with { MatterId = outsider } }]));
+        var minimum = terms with { Periods = PeriodTermsOf(false, [new PeriodTerm(Guid.NewGuid(), new(2026, 9, 1), new(2026, 9, 30), false)], outsider) };
+        Assert.Throws<InvalidOperationException>(() => PrebillLayers.Compute(minimum, []));
+        Assert.Throws<ArgumentNullException>(() => PrebillLayers.Compute(null!, []));
+    }
+
+    /// <summary>
+    /// A discount line as stored (prebill-emission.md §3.1 "Discount line"): an arrangement discount prints its label in the invoice
+    /// language and is itemised or not as the arrangement says.
+    /// </summary>
+    [Fact]
+    public void Discount_rows_print_the_arrangement_label_and_itemisation()
+    {
+        var (matter, discountId) = (Guid.NewGuid(), Guid.NewGuid());
+        var terms = new PrebillMathTerms([new TermsMatter(matter, "1")], [], [], Labels: [new DiscountLabel(discountId.ToString(), "Desconto de parceria", false)]);
+        var labels = PrebillDiscountRows.Labels(terms);
+        var line = new DiscountLine(matter, null, DiscountSource.Arrangement, discountId.ToString(), DiscountKind.Percentage, 10m, 1000m, 100m, 2, Months[0]);
+        Assert.Equal(new PrebillDraftDiscount(matter, null, "arrangement", discountId, "Desconto de parceria", 10m, 1000m, 100m, false, 2, Months[0]),
+            PrebillDiscountRows.Draft(line, labels));
+        Assert.Empty(PrebillDiscountRows.Labels(terms with { Labels = null }));
+    }
+
+    private static PeriodTerms PeriodTermsOf(bool mixed, IReadOnlyList<PeriodTerm> periods, Guid lead = default) =>
+        new(mixed, mixed ? null : new MinimumTerms { Variant = MinimumVariant.Plain }, 10000m,
+            mixed ? new ExcessTerms { FrequencyMonths = 3, AllowanceKind = AllowanceKind.Hours, AllowanceHours = 60m } : null, lead, periods);
+
     /// <summary>A Pre-bill's state as the layers keep it: groups, sections with their lines, Payor rows and totals, Pre-bill totals.</summary>
     private sealed class Store
     {

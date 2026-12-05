@@ -1,0 +1,4 @@
+# Code left out of mutation (docs/testing/mutation.md, "Left out of the score"): one per line, the file (relative to the project) and,
+# after a tab, the start of the member's declaration. scripts/mutation-spans.mjs finds the member's span in the current source at run
+# time (Stryker's spans are character offsets, so a fixed one would drift), and the run fails if a declaration is no longer found.
+Domain/PrebillMath.cs	internal static decimal[] Bounded(

@@ -12,7 +12,7 @@ Two configurations in `tests/mutation/`, one per project under test (Stryker mut
 
 | Config | Project | Files mutated | Tests run |
 | --- | --- | --- | --- |
-| `billing.json` | `src/Modules/Billing` | `Domain/ValuationEngine.cs`, `PrebillMath.cs` (Allocation and the pre-bill math), `PrebillPayorSplit.cs`, `PayorLineShares.cs`, `PaymentTerms.cs`, `EditTotalMath.cs`, `InvoiceNumbering.cs` | `ValuationConformanceTests`, `PrebillMathTests`, `EditTotalMathTests`, `InvoiceSeriesConformanceTests`, `PaymentTermsConformanceTests`, `PrebillLayersTests`, `ExcessFeeTests`, `MinimumFeeTests`, `PayorLineSharesConformanceTests` |
+| `billing.json` | `src/Modules/Billing` | `Domain/ValuationEngine.cs` (rates), `PrebillMath.cs` (Allocation and the Pre-bill money function), `PrebillPayorSplit.cs`, `PayorLineShares.cs` (splits), `PaymentTerms.cs`, `EditTotalMath.cs`, `InvoiceNumbering.cs`, `MinimumFee.cs` (Valor mínimo and the Misto excess), `PrebillLayers.cs` (rounding groups, Minimum and Excess Period adjustments, the recompute from stored groups), `Correction.cs` (Monetary Correction), `PrebillConversion.cs` (currency conversion) | `ValuationConformanceTests`, `PrebillMathTests`, `EditTotalMathTests`, `InvoiceSeriesConformanceTests`, `PaymentTermsConformanceTests`, `PrebillLayersTests`, `ExcessFeeTests`, `MinimumFeeTests`, `PayorLineSharesConformanceTests` |
 | `durations.json` | `src/Modules/TimeExpense.Contracts` | `Durations.cs` | `DurationConformanceTests` |
 
 Stryker only mutates a project the test project references directly, so `tests/Host.Api.Tests` references Billing and
@@ -26,19 +26,22 @@ String mutations are ignored (log and error messages). Only synthetic data: the 
 
 ## Running it
 
-- Locally: `make mutation` (both configs) or `make mutation CONFIG=billing`. On the dev container (2 test sessions) `billing`
-  takes about 17 minutes and `durations` about 2. It is a heavy .NET job: run it alone, under the
-  shared dotnet lock on the shared laptop, and delete `bin/obj` afterwards.
-- In CI: the **Mutation** workflow (`.github/workflows/mutation.yml`) runs monthly and on demand (Actions › Mutation › Run
-  workflow). It only reports; it never fails a build on the score.
+- Locally: `make mutation` (both configs) or `make mutation CONFIG=billing`. `make mutation` takes the shared dotnet lock itself
+  (`flock` on `/tmp/claude-<uid>/legaldesk-dotnet.slot`, `DOTNET_SLOT=` to override; agents on the shared laptop run one heavy
+  .NET job at a time), so don't wrap it in another `flock` on the same file: it would wait for itself. It shuts the build
+  servers down afterwards; delete `bin/obj` yourself. Run time: see [Baseline](#baseline).
+- In CI: the **Mutation** workflow (`.github/workflows/mutation.yml`) runs every week, Sunday at 23:00 BRT (Monday 02:00 UTC),
+  and on demand (Actions › Mutation › Run workflow); a manual run started during the scheduled one waits for it (`concurrency`).
+  It never runs on a pull request or a push. Each config's `thresholds.break` sits a little below its baseline: a score under
+  it fails the run, and GitHub notifies the owner of the failed scheduled run. The per-file scores are on the run's summary page.
 
 Reports go to `artifacts/mutation/<config>/reports/` (git-ignored): `mutation-report.html` and `mutation-report.json`. In CI,
 download the `mutation-report` artifact.
 
 ## Reading the report
 
-Open `mutation-report.html`. Each file shows its **mutation score** (killed and timed-out mutants over all mutants that tests
-cover) and each mutant inline, coloured by status:
+Open `mutation-report.html`. Each file shows its **mutation score** (killed and timed-out mutants over those plus the
+survived and not-covered ones; ignored and compile-error mutants don't count), the figure the thresholds and the summary use, and each mutant inline, coloured by status:
 
 - **Killed** / **Timeout**: a test caught it. Good.
 - **Survived**: no test failed. Read the mutation. If it changes money, rounding, a boundary, the remainder of a spread or an
@@ -50,9 +53,31 @@ cover) and each mutant inline, coloured by status:
 
 A survivor that shows a real bug is reported to the module's owner with a minimal repro; it is not fixed in a test-only PR.
 
+## Left out of the score
+
+Two kinds of code in the mutated files get no score, so a reader knows what the figures cover:
+
+- **Methods Stryker can't mutate.** When one mutation in a method doesn't compile, Stryker's *safe mode* drops every mutation of that
+  method and lists them as compile errors, which the score ignores. C# rejects a pattern variable used after its `is { } x && …`
+  once the `&&` is mutated to `||` (CS0165, "use of unassigned local variable"), so these methods are not mutation-tested at all:
+  `PrebillMath.Compute` (the money function itself, about 370 mutations), `PeriodAdjustments.Compute` (`PrebillLayers.cs`, about 80) and,
+  outside the money files, several services. `PrebillMath.cs`'s score therefore covers `Allocation.Spread`, the caps and the small
+  helpers; `PrebillLayers.cs`'s covers everything but `PeriodAdjustments.Compute`, whose arithmetic (`MinimumFee`, `ExcessFee`) is scored
+  in its own file. The money function is still tested: the shared cases of `tests/conformance/prebill-math.json` and the property tests
+  of `PrebillMathTests` and `PrebillLayersTests`. Making it mutable means rewriting those patterns in production code, which a test-only
+  change doesn't do.
+- **Unreachable defensive code, excluded on purpose** (`tests/mutation/billing.exclude`): `PrebillMath.Bounded`, the step that keeps a
+  cap cut from taking a Matter or month below zero. Its clamp and redistribution never run: a cut is never more than the bases' sum,
+  and an exhaustive search over every cut of 2 to 4 bases from 0,01 to 0,08 (and of mixed-sign month bases from −0,06 to 0,08, the case
+  a negative Valor mínimo adjustment dated a month with less time makes) never pushed a part past its base. Left in, its 26 mutants
+  that can only survive would hide a real drop in the rest of the file. What it does on reachable input is `Allocation.Spread`, scored
+  above, through the cap tests. `scripts/mutation-spans.mjs` turns each line of the `.exclude` file into a `mutate` exclusion from the
+  current source at run time (Stryker's spans are character offsets, which a fixed value would let drift), and fails the run when the
+  declaration is no longer found.
+
 ## Known survivors
 
-Survivors that remain on purpose, so a monthly reader doesn't chase them again (5 Dec 2026 baseline):
+Survivors that remain on purpose, so a weekly reader doesn't chase them again (5 Dec 2026 baseline):
 
 - **Equivalent**: `Durations` (`minutes < 0` for `<= 0`: 0 rounds to 0; the half test `> 60`: minutes × 100 is never an exact
   half of 60); `Allocation.Spread` (the `remainder == 0` early return, the `remainder > 0` sign, the second `parts[i] + cent` of

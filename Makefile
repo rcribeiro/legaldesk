@@ -42,6 +42,10 @@ TEST_NO_BUILD :=
 BUILD_SERVERS_DOWN = true
 endif
 DOTNET = $(TOOL) env $(DEV_ENV) dotnet
+# The shared dotnet lock (agents on one laptop run one heavy .NET job at a time): long jobs such as `make mutation` wait for it.
+# Override with DOTNET_SLOT=; CI has no lock.
+DOTNET_SLOT ?= /tmp/claude-$(LOCAL_UID)/legaldesk-dotnet.slot
+SLOT = $(if $(CI),,$(if $(shell command -v flock 2>/dev/null),mkdir -p $(dir $(DOTNET_SLOT)) && flock $(DOTNET_SLOT)))
 # The docs generators (db-diagram, docs-index) need only Node: use the host's when it has one, else the dev container's.
 NODE = $(if $(shell command -v node 2>/dev/null),node,$(TOOL) node)
 
@@ -121,7 +125,7 @@ test-oracle-shard: ## One Oracle shard as CI runs it: SHARD=1..8 (Host.Api.Tests
 	$(TOOL) env $(DEV_ENV) bash scripts/test-oracle-shard.sh $(SHARD); rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 
 mutation: ## Mutation testing of the pure money code (Stryker.NET; docs/testing/mutation.md): make mutation [CONFIG=billing|durations]
-	$(TOOL) env $(DEV_ENV) bash scripts/mutation.sh $(CONFIG); rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
+	$(if $(SLOT),$(SLOT) )$(TOOL) env $(DEV_ENV) bash scripts/mutation.sh $(CONFIG); rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 
 test-performance: ## Matter search on a synthetic Tenant at volume: make test-performance SIZE=pilot|large|limit [DB=oracle] (weekly in CI)
 	$(TOOL) env $(DEV_ENV) LEGALDESK_TEST_PERFORMANCE=1 LEGALDESK_PERF_SIZE=$(or $(SIZE),pilot) LEGALDESK_TEST_DATABASE=$(or $(DB),postgresql) \
