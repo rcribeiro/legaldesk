@@ -496,7 +496,7 @@ internal sealed partial class PrebillService
             var view = PayorView(t, names, amounts);
             return new PrebillSectionPayorRow(view.Position, view.PayorId, view.PersonId, view.Name, view.Share, view.OwnDiscountPercent,
                 amounts ? gross : null, amounts ? discounts : null, amounts ? gross - discounts : null,
-                own[t.PayorId].Select(l => DiscountView(l, amounts)).ToList());
+                own[t.PayorId].Select(l => DiscountView(l, amounts)).ToList(), t.BillingOfficeId);
         }).ToList();
         return (new PrebillSectionPayorPage(rows, hasMore ? PositionCursor.Of(page[^1].PayorPosition) : null, PayorsPage), lines);
     }
@@ -650,9 +650,13 @@ public sealed record PrebillExchangeRateView(
 
 public sealed record PrebillPayorPage(IReadOnlyList<PrebillPayorView> Items, string? Next, int PageSize);
 
+/// <summary>
+/// A Payor's part of one section, with the office that numbers and dates its documents (frozen at generation, invoices.md §3.3; null only on
+/// rows from before 2026-12-04 whose Pre-bill had no office). An office is not an amount: shown to every User who sees the Pre-bill.
+/// </summary>
 public sealed record PrebillSectionPayorRow(
     int Position, Guid PayorId, Guid? PersonId, string? Name, decimal? Share, decimal? OwnDiscountPercent, decimal? Gross, decimal? Discounts, decimal? Net,
-    IReadOnlyList<PrebillDiscountView> DiscountLines);
+    IReadOnlyList<PrebillDiscountView> DiscountLines, Guid? BillingOfficeId = null);
 
 public sealed record PrebillSectionPayorPage(IReadOnlyList<PrebillSectionPayorRow> Items, string? Next, int PageSize);
 

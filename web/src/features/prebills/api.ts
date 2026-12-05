@@ -240,7 +240,38 @@ export type PrebillSectionRow = {
 export type Page<T> = { items: T[]; next: string | null; pageSize: number };
 
 /** A section's part for one Payor, computed by the server when asked (never stored, never summed in the browser). */
-export type PrebillSectionPayor = PrebillPayor & { discountLines: PrebillDiscount[] };
+export type PrebillSectionPayor = PrebillPayor & {
+  discountLines: PrebillDiscount[];
+  /** The office that numbers and dates this Payor's documents, frozen at generation (its own, else the arrangement's). */
+  billingOfficeId?: string | null;
+};
+
+/** One field a line's history row changed (`GET …/lines/{lineId}/history`); a time null followed the Worked Time. */
+export type LineHistoryChange = {
+  field: string;
+  before: string | number | boolean | null;
+  after: string | number | boolean | null;
+  /** The names of the ids it holds (billed-as, Activity Type, Matter). */
+  beforeLabel: string | null;
+  afterLabel: string | null;
+};
+
+/** One step of a line's history, newest first (prebill-review-ux-v2 §2.4): who changed what, from what to what, on which Pre-bill. */
+export type LineHistoryRow = {
+  kind: "Quality" | "Billing" | "Prebill";
+  action: string;
+  status: string;
+  reasons: string | null;
+  text: string | null;
+  changedBy: string;
+  /** Who changed it, when they are a Professional; otherwise show `changedBy` (the sign-in name). */
+  changedByName?: string | null;
+  changedAt: string;
+  prebillNumber: number | null;
+  /** The act it came from (`edit-total`, `undo`, `prebill-conclude:N`), when not a plain edit. */
+  source: string | null;
+  changes: LineHistoryChange[];
+};
 
 export type PrebillSectionDetail = {
   section: PrebillSectionRow;

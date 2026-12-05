@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
 import { useApiClient, type ApiResult } from "@/api/http";
@@ -89,6 +90,9 @@ import {
 } from "./line-edits";
 import { nextRead, pagesInView, pagesToKeepNear, pageKey, splitRead } from "./line-pages";
 import { CorrectionMemory } from "./correction-memory";
+import { LinePanel } from "./detail-panel";
+import { useWidth } from "./use-width";
+import { panelMessages } from "./panel-messages";
 import { prebillMessages, type PrebillMessages } from "./messages";
 import { useGet } from "./use-get";
 
@@ -119,6 +123,21 @@ export type GridEditing = {
     why: (scope: "line" | "selection", lines: readonly PrebillLine[]) => string | undefined;
     open: (scope: "line" | "selection", lines: readonly PrebillLine[]) => void;
   };
+};
+
+/**
+ * The detail panel beside the grid (docs/specs/prebill-review-ux-v2.md §2.4): whether it is open, how to toggle it (the Detalhes button
+ * and the `I` key), and the element the grid fills with the focused line's Lançamento tab (null while another tab shows). While it sits
+ * beside the grid (`docked`), the grid's columns give way until they fit the width left (`fitColumns`), so it never scrolls sideways.
+ */
+export type GridPanel = {
+  open: boolean;
+  /** Beside the grid (not a dialog over it): the columns give way to it. */
+  docked: boolean;
+  onToggle: () => void;
+  host: HTMLElement | null;
+  /** Why the User can't write this section's line instructions (undefined: they can). */
+  instructionsWhy: string | undefined;
 };
 
 /**
@@ -177,6 +196,7 @@ export function LinesGrid({
   categories,
   version,
   editing,
+  panel,
 }: {
   prebillId: string;
   scope: GridScope;
@@ -189,6 +209,7 @@ export function LinesGrid({
   /** Changes after an edit: the totals row is read again. */
   version: unknown;
   editing?: GridEditing;
+  panel?: GridPanel;
 }) {
   const api = useApiClient();
   const preferences = usePreferences();
@@ -199,7 +220,11 @@ export function LinesGrid({
   const { m: g } = useI18n(gridLineMessages);
   const { m: gm } = useI18n(gridMessages);
   const { m: cm, format: cformat } = useI18n(changeMessages);
+  const { m: pm } = useI18n(panelMessages);
   const grid = useRef<DataGridHandle>(null);
+  // The grid's own width, so its columns give way to the detail panel by what is really left (§2.4), not by the screen's width.
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const gridWidth = useWidth(root);
   const view = useGridView(GRID_KIND, OPTIONAL);
   const shortDate = useMemo(() => {
     const f = new Intl.DateTimeFormat(intlLocaleFor(locale, navigator.languages ?? [navigator.language]), {
@@ -929,46 +954,50 @@ export function LinesGrid({
   }
 
   // The columns: the 14 of §3 (Taxa and Valor only with amounts; the checkbox only where the User may act), then the optional ones
-  // the User turned on.
-  const columns = buildColumns({
-    g,
-    m,
-    e,
-    format,
-    date: shortDate,
-    longDate: date,
-    money,
-    number,
-    hours,
-    amounts,
-    currency,
-    categories,
-    shown: view.shown,
-    selectable: canEdit,
-    matterCode: (position) =>
-      scope.kind === "all" ? (scope.sections.find((s) => s.position === position)?.code ?? "") : scope.code,
-    offsetOf: (index) => {
-      const slot = slotAt(index);
-      return slot?.kind === "row" ? slot.offset : 0;
-    },
-    selection: {
-      has: (id) => selected.has(id),
-      toggle: toggleSelected,
-      disabled: !canEdit,
-    },
-    editable: (line) => canEdit && line.kind === "Time",
-    edit: renderCell,
-    was: wasOf,
-    marks: (line) => (
-      <LineChangesMenu
-        line={line}
-        formats={formats}
-        editing={editing ? editing.ctx : null}
-        busy={busy}
-        onRestore={(fields) => void restore([line], fields)}
-      />
-    ),
-  });
+  // the User turned on. With the panel beside the grid they give way, step by step, until they fit the grid's measured width (§2.4).
+  const columnsAt = (fit: number) =>
+    buildColumns({
+      g,
+      m,
+      e,
+      format,
+      date: shortDate,
+      longDate: date,
+      money,
+      number,
+      hours,
+      amounts,
+      currency,
+      categories,
+      shown: fit >= 1 ? NONE : view.shown,
+      fit,
+      selectable: canEdit,
+      matterCode: (position) =>
+        scope.kind === "all" ? (scope.sections.find((s) => s.position === position)?.code ?? "") : scope.code,
+      offsetOf: (index) => {
+        const slot = slotAt(index);
+        return slot?.kind === "row" ? slot.offset : 0;
+      },
+      selection: {
+        has: (id) => selected.has(id),
+        toggle: toggleSelected,
+        disabled: !canEdit,
+      },
+      editable: (line) => canEdit && line.kind === "Time",
+      edit: renderCell,
+      was: wasOf,
+      marks: (line) => (
+        <LineChangesMenu
+          line={line}
+          formats={formats}
+          editing={editing ? editing.ctx : null}
+          busy={busy}
+          onRestore={(fields) => void restore([line], fields)}
+        />
+      ),
+    });
+  const { columns, fit } = fitColumns(columnsAt, panel?.open === true && panel.docked ? gridWidth : null);
+  const narrow = fit > 0;
   const col = Math.min(focus.col, columns.length - 1);
   const focusOn = { row: focus.row, col };
   const columnId = columns[col]?.id;
@@ -1103,6 +1132,9 @@ export function LinesGrid({
     if (key === "?" && singleKeys) {
       event.preventDefault();
       setHelp((h) => !h);
+    } else if ((key === "i" || key === "I") && singleKeys && panel && !ctrl && !event.altKey) {
+      event.preventDefault();
+      panel.onToggle();
     } else if (key === "Escape") {
       setSelected(new Map());
       setHelp(false);
@@ -1200,8 +1232,9 @@ export function LinesGrid({
           </span>
         ),
         narrative: (
-          <span className="w-full text-right font-normal text-muted-foreground" title={g.totalsHint}>
-            {g.totalsHint}
+          <span className="w-full truncate text-right font-normal text-muted-foreground" title={g.totalsHint}>
+            {/* With the panel beside the grid the Descrição column narrows: the short label fits it, the full one is the tooltip. */}
+            {fit >= 3 ? g.totalsHintShort : g.totalsHint}
           </span>
         ),
         billable: <span data-testid="grid-totals-billable">{hours(summaryData.minutes)}</span>,
@@ -1255,7 +1288,7 @@ export function LinesGrid({
     : (["move", "cells", "help"] as const);
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5" ref={setRoot}>
       {confirmDialog}
       <div className="flex shrink-0 flex-wrap items-center gap-2" data-tour="lines-toolbar">
         {editing && sectionWhy && (
@@ -1386,6 +1419,27 @@ export function LinesGrid({
           </div>
         )}
         <div className="ml-auto flex items-center gap-1">
+          {narrow && (
+            <span className="sr-only" data-testid="lines-narrow">
+              {pm.narrowColumns}
+            </span>
+          )}
+          {panel && (
+            <Button
+              variant={panel.open ? "secondary" : "ghost"}
+              size="sm"
+              aria-pressed={panel.open}
+              aria-controls="workspace-detail-panel"
+              aria-label={pm.toggle}
+              title={narrow ? `${pm.toggleHint}. ${pm.narrowColumns}` : pm.toggleHint}
+              onClick={panel.onToggle}
+              data-testid="lines-details"
+              data-tour="lines-details"
+            >
+              <Icon name="view_sidebar" size="sm" /> <span className="hidden xl:inline">{pm.toggle}</span>
+              <kbd className="hidden text-[10px] text-muted-foreground xl:inline">I</kbd>
+            </Button>
+          )}
           <DensityMenu density={view.density} onChange={view.setDensity} tour="lines-density" />
           <ColumnsMenu
             columns={OPTIONAL.filter((c) => amounts || c !== "originalValue").map((c) => ({
@@ -1503,8 +1557,57 @@ export function LinesGrid({
           {e.reload}
         </Button>
       )}
+      {panel?.open &&
+        panel.host &&
+        editing &&
+        createPortal(
+          <LinePanel
+            prebillId={prebillId}
+            matterId={editing.matterId}
+            line={focused ?? null}
+            formats={formats}
+            editing={editing.ctx}
+            busy={busy}
+            amounts={amounts}
+            currency={currency}
+            hours={hours}
+            date={date}
+            category={(id) => (id ? (categories.get(id)?.name ?? "—") : "—")}
+            instructionsWhy={panel.instructionsWhy}
+            onRestore={(fields) => focused && void restore([latest.current.get(focused.id) ?? focused], fields)}
+            onNarrative={(text) =>
+              focused
+                ? commitValue(latest.current.get(focused.id) ?? focused, "narrative", { narrative: text })
+                : Promise.resolve({ ok: false, quiet: true, message: "" })
+            }
+          />,
+          panel.host,
+        )}
     </div>
   );
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** The grid's border and its vertical scrollbar, which the columns never get. */
+const GRID_CHROME = 18;
+
+/**
+ * The columns that fit `width` (null: no limit, the panel is closed or over the grid): the fewest steps of `fit` (see ColumnContext)
+ * whose columns' widths add up to no more than the width. Below the last step's width the grid scrolls, which only a very narrow
+ * workspace reaches (the page opens the panel as a dialog then).
+ */
+function fitColumns<T extends { width: number }>(
+  at: (fit: number) => T[],
+  width: number | null,
+): { columns: T[]; fit: number } {
+  let columns = at(0);
+  if (width === null || width <= 0) return { columns, fit: 0 };
+  for (let fit = 0; fit <= 4; fit++) {
+    columns = fit === 0 ? columns : at(fit);
+    if (columns.reduce((sum, c) => sum + c.width, 0) + GRID_CHROME <= width) return { columns, fit };
+  }
+  return { columns, fit: 4 };
 }
 
 /** The justification of a cut, asked under its cell (§4.2, `timeExpense.justifyBillableCuts`): Enter saves both, Esc drops the cut. */
@@ -1599,6 +1702,11 @@ type ColumnContext = {
   currency: string;
   categories: ReadonlyMap<string, Category>;
   shown: ReadonlySet<string>;
+  /**
+   * How far the columns give way to the detail panel (§2.4; 0 with it closed): 1 hides the optional ones, 2 Cat. and Taxa too, 3 Trab.
+   * and Situação too (the panel shows them for the focused line; a non-billable line stays struck through), 4 narrows the text columns.
+   */
+  fit: number;
   selectable: boolean;
   matterCode: (position: number) => string;
   offsetOf: (index: number) => number;
@@ -1690,7 +1798,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       id: "billedAs",
       header: g["col.billedAs"],
       title: g["col.billedAs.title"],
-      width: 118,
+      width: c.fit >= 4 ? 96 : 118,
       flex: 1,
       cellClassName: (line) => editableClass(line),
       cell: (line, index) => {
@@ -1717,7 +1825,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
           : (line.billedAs ?? undefined),
       changed: (line) => c.was(line, "billedAs"),
     },
-    {
+    c.fit < 2 && {
       id: "cat",
       header: g["col.cat"],
       title: g["col.cat.title"],
@@ -1728,7 +1836,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
     {
       id: "activity",
       header: g["col.activity"],
-      width: 118,
+      width: c.fit >= 4 ? 96 : 118,
       flex: 1,
       cellClassName: (line) => editableClass(line),
       cell: (line, index) =>
@@ -1746,7 +1854,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
     {
       id: "narrative",
       header: g["col.narrative"],
-      width: 170,
+      width: c.fit >= 4 ? 120 : 170,
       flex: 2,
       wrap: true,
       cellClassName: (line) => editableClass(line, struck(line)),
@@ -1770,7 +1878,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       cellTitle: (line) => (line.kind === "Time" ? (line.narrative ?? undefined) : undefined),
       changed: (line) => c.was(line, "narrative"),
     },
-    {
+    c.fit < 3 && {
       id: "worked",
       header: g["col.worked"],
       title: g["col.worked.title"],
@@ -1814,15 +1922,16 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
         c.edit(line, index, "productive", <span data-testid="line-productive">{time(line.productiveMinutes)}</span>),
       changed: (line) => c.was(line, "productive"),
     },
-    c.amounts && {
-      id: "rate",
-      header: g["col.rate"],
-      title: g["col.rate.title"],
-      width: 62,
-      align: "end",
-      cell: (line) => (line.rate === null ? "" : number(line.rate, 2)),
-      cellTitle: (line) => (line.rate === null ? undefined : money(line.rate, lineCurrency(line))),
-    },
+    c.amounts &&
+      c.fit < 2 && {
+        id: "rate",
+        header: g["col.rate"],
+        title: g["col.rate.title"],
+        width: 62,
+        align: "end",
+        cell: (line) => (line.rate === null ? "" : number(line.rate, 2)),
+        cellTitle: (line) => (line.rate === null ? undefined : money(line.rate, lineCurrency(line))),
+      },
     c.amounts && {
       id: "value",
       header: g["col.value"],
@@ -1849,7 +1958,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       },
       changed: (line) => c.was(line, "value"),
     },
-    {
+    c.fit < 3 && {
       id: "situation",
       header: g["col.situation"],
       width: 72,

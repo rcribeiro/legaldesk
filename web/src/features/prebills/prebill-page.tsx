@@ -66,6 +66,9 @@ import { ProfessionalsTab } from "./professionals-tab";
 import { reviewMessages } from "./review-messages";
 import { prebillTone, reviewedLabel, type ActDone } from "./review";
 import { SectionBar } from "./section-bar";
+import { DetailPanel, type PanelTab } from "./detail-panel";
+import { useWidth } from "./use-width";
+import { panelMessages } from "./panel-messages";
 import { SectionDetails } from "./section-details";
 import { useGet } from "./use-get";
 import { useSectionNav } from "./use-section-nav";
@@ -77,6 +80,31 @@ const SORTS: readonly NavSort[] = ["code", "net", "lines", "edited"];
 
 /** The User Preference that turns the auto-advance off (docs/specs/prebill-review-ux-v2.md §13.3: on unless "off"). */
 export const AUTO_ADVANCE_PREFERENCE = "prebills.auto-advance";
+
+/** The User Preference that remembers the detail panel open ("on") or closed ("off"); unset: open on screens of 1500 px or more (§2). */
+export const DETAIL_PANEL_PREFERENCE = "prebills.detail-panel";
+
+/** At or above this width the panel is open by default (§2). */
+const WIDE = "(min-width: 1500px)";
+
+/**
+ * The panel sits beside the grid only when the workspace leaves the grid this much next to it (its 320 px included): the core columns
+ * at their narrowest (lines-grid `fitColumns`). Narrower, it opens as a dialog over the workspace, for this visit only.
+ */
+const DOCKED_MIN = 320 + 700;
+
+/** Whether the screen is at least 1500 px wide, followed as the window is resized. */
+function useWide(): boolean {
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia?.(WIDE).matches === true);
+  useEffect(() => {
+    const query = window.matchMedia?.(WIDE);
+    if (!query) return;
+    const onChange = () => setWide(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  return wide;
+}
 
 /** The acts after which the workspace opens the User's next section by itself (§5.3). */
 const ADVANCING: readonly SectionAction[] = [
@@ -118,6 +146,7 @@ export function PrebillPage() {
   const { m: w } = useI18n(workspaceMessages);
   const { m: gl } = useI18n(gridLineMessages);
   const { m: et } = useI18n(editTotalMessages);
+  const { m: pm } = useI18n(panelMessages);
   const [reload, setReload] = useState(0);
   // Edit Total and its undo change lines the grid holds: a new grid reads them again.
   const [gridEpoch, setGridEpoch] = useState(0);
@@ -151,11 +180,27 @@ export function PrebillPage() {
   const [dialog, setDialog] = useState<"cancel" | "regenerate" | "retry" | null>(null);
   const [regenerateKey] = useState(() => crypto.randomUUID());
   const [retry, setRetry] = useState<string | null>(null);
-  const [navHidden, setNavHidden] = useState(false);
+  // null: the navigator follows the panel (folded while the detail panel sits beside the grid, so the grid keeps its width);
+  // true/false once the User hides or shows it ([ or the menu button).
+  const [navChoice, setNavChoice] = useState<boolean | null>(null);
   const [navDrawer, setNavDrawer] = useState(false);
-  // The section's details start closed on every section.
-  const [detailsFor, setDetailsFor] = useState<string | null>(null);
-  const detailsOpen = detailsFor !== null && detailsFor === matterId;
+  // The detail panel (§2.4). Beside the grid when the workspace is wide enough: remembered per User, and unset, open on screens of
+  // 1500 px or more. Otherwise a dialog over the workspace, opened for this visit only, so a choice made on a wide screen never covers
+  // a small one. Its Lançamento tab is filled by the grid (a portal).
+  const wide = useWide();
+  const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
+  const workspaceWidth = useWidth(workspace);
+  const docked = workspaceWidth >= DOCKED_MIN;
+  const panelPreference = preferences.values[DETAIL_PANEL_PREFERENCE];
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const panelOpen = docked ? panelPreference === "on" || (panelPreference !== "off" && wide) : sheetOpen;
+  const [panelTab, setPanelTab] = useState<PanelTab>("line");
+  const [lineHost, setLineHost] = useState<HTMLDivElement | null>(null);
+  const navHidden = navChoice ?? (panelOpen && docked);
+  const togglePanel = () => {
+    if (docked) preferences.set(DETAIL_PANEL_PREFERENCE, panelOpen ? "off" : "on");
+    else setSheetOpen(!panelOpen);
+  };
   const autoAdvance = preferences.values[AUTO_ADVANCE_PREFERENCE] !== "off";
   const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
   const drawerOpener = useRef<HTMLButtonElement>(null);
@@ -255,7 +300,7 @@ export function PrebillPage() {
         if (target.closest("[role=dialog]") && !target.closest("#workspace-nav-drawer")) return;
         e.preventDefault();
         if (window.matchMedia?.("(min-width: 1024px)").matches === false) toggleDrawer(!navDrawer);
-        else setNavHidden((h) => !h);
+        else setNavChoice(!navHidden);
       }
     }
     window.addEventListener("keydown", onKeys, true);
@@ -336,6 +381,13 @@ export function PrebillPage() {
   const hours = (minutes: number) => formatDecimalHours(minutes, locale);
   const me = nav?.me ?? null;
   const shared = { prebill, amount, hours, me };
+  /** The User is the open section's reviewer, on their turn: they write its instructions (prebill-review §3.7). */
+  const sectionReviewer = (d: PrebillSectionDetail) =>
+    d.section.review !== null &&
+    isOpenSection(d.section.review.state) &&
+    reviewOwn &&
+    me !== null &&
+    d.section.review.reviewerId === me;
   const tabLabel: Record<Tab, string> = {
     review: w.tabReview,
     professionals: m.tabProfessionals,
@@ -671,7 +723,7 @@ export function PrebillPage() {
             variant="ghost"
             size="sm"
             className="mb-1 hidden lg:inline-flex"
-            onClick={() => setNavHidden((h) => !h)}
+            onClick={() => setNavChoice(!navHidden)}
             aria-pressed={!navHidden}
             title={navHidden ? w.toggleNavShow : w.toggleNavHide}
             aria-label={navHidden ? w.toggleNavShow : w.toggleNavHide}
@@ -830,7 +882,7 @@ export function PrebillPage() {
 
       <IssuePanel prebill={prebill} version={reload} onChanged={() => setReload((n) => n + 1)} />
 
-      <div className="flex min-h-0 flex-1" data-workspace>
+      <div className="flex min-h-0 flex-1" data-workspace ref={setWorkspace}>
         {!navHidden && (
           <aside className="hidden min-h-0 w-64 shrink-0 flex-col border-r lg:flex" data-testid="workspace-nav">
             {navigator}
@@ -995,35 +1047,7 @@ export function PrebillPage() {
                 </p>
               )}
               {/* The grid is the one region that scrolls, with its header and totals row stuck to it and its pager in the
-                  footer (one scroll level). The details, when opened, sit above it in a box of their own; the side panel of
-                  build step 6 takes them over. */}
-              <div className="flex shrink-0">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-expanded={detailsOpen}
-                  aria-controls="section-details"
-                  onClick={() => setDetailsFor(detailsOpen ? null : matterId)}
-                  data-testid="section-details-toggle"
-                  data-tour="section-details-toggle"
-                >
-                  <Icon name={detailsOpen ? "expand_less" : "expand_more"} size="sm" /> {w.details}
-                </Button>
-              </div>
-              {detailsOpen && (
-                <DataRegion id="section-details" className="max-h-[40%] flex-none shrink-0">
-                  <SectionDetails
-                    prebill={prebill}
-                    detail={detail}
-                    sectionReviewer={
-                      isOpenSection(detail.section.review.state) &&
-                      reviewOwn &&
-                      me !== null &&
-                      detail.section.review.reviewerId === me
-                    }
-                  />
-                </DataRegion>
-              )}
+                  footer (one scroll level). The section's details live in the panel on the right (§2.4). */}
               <section aria-label={m.linesTitle} className="flex min-h-0 flex-1 flex-col" data-tour="section-lines">
                 <LinesGrid
                   key={`${prebill.id}-${detail.section.position}-${gridEpoch}`}
@@ -1062,6 +1086,18 @@ export function PrebillPage() {
                       if (sections) navState.patch((n) => patchNavTotals(n, sections));
                       else setNavVersion((v) => v + 1);
                     },
+                  }}
+                  panel={{
+                    open: panelOpen,
+                    docked,
+                    onToggle: togglePanel,
+                    host: panelTab === "line" ? lineHost : null,
+                    instructionsWhy:
+                      prebill.state !== "InReview"
+                        ? im.closed
+                        : reviewAny || sectionReviewer(detail)
+                          ? undefined
+                          : pm.noInstructionWrite,
                   }}
                 />
               </section>
@@ -1231,6 +1267,23 @@ export function PrebillPage() {
             </DataRegion>
           )}
         </div>
+        {tab === "review" && detail && detail.section.review && panelOpen && (
+          <DetailPanel
+            modal={!docked}
+            tab={panelTab}
+            onTab={setPanelTab}
+            onClose={togglePanel}
+            lineHost={setLineHost}
+            caseContent={
+              <SectionDetails
+                prebill={prebill}
+                detail={detail}
+                editedLines={held.find((row) => row.matterId === detail.section.matterId)?.editedLines ?? null}
+                sectionReviewer={sectionReviewer(detail)}
+              />
+            }
+          />
+        )}
       </div>
 
       {editTotal && (

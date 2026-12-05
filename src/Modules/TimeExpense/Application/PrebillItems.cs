@@ -15,7 +15,9 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// Reads and writes are set-based: pages by keyset over <c>(matter_id, worked_on, id)</c>, served by the <c>(matter_id, worked_on)</c>
 /// index, Matters OR-ed 100 at a time; links and unlinks in IN lists of 500 (Oracle's limit is 1,000).
 /// </summary>
-internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings) : IPrebillItems
+internal sealed class PrebillItems(
+    TimeExpenseDbContext db, LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings, LegalDesk.Modules.Legal.Contracts.IPersonDirectory persons)
+    : IPrebillItems
 {
     public const int MattersPerQuery = 100;
     public const int MaxPageSize = 5_000;
@@ -348,6 +350,75 @@ internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.C
             var (before, after) = MinutesChange(r.Changes);
             return new PrebillActEntry(r.TimeEntryId, before, after, later.Contains(r.TimeEntryId));
         })];
+    }
+
+    public async Task<PrebillEntryHistory> HistoryAsync(Guid entryId, PrebillHistoryCursor? after, int pageSize, CancellationToken ct)
+    {
+        pageSize = Math.Clamp(pageSize, 1, PrebillEntryHistory.MaxPage);
+        var query = db.TimeEntryApprovalChanges.AsNoTracking().Where(c => c.TimeEntryId == entryId);
+        if (after is { } a)
+        {
+            query = query.Where(c => c.ChangedAt < a.At || (c.ChangedAt == a.At && c.Id.CompareTo(a.Id) < 0));
+        }
+
+        var rows = await query.OrderByDescending(c => c.ChangedAt).ThenByDescending(c => c.Id).Take(pageSize + 1)
+            .Select(c => new { c.Id, c.Kind, c.Action, c.Status, c.Reasons, c.Text, c.ChangedBy, c.ChangedAt, c.Changes })
+            .ToListAsync(ct);
+        var more = rows.Count > pageSize;
+        var page = rows.Take(pageSize).Select(r =>
+            new PrebillEntryHistoryRow(r.Id, r.Kind.ToString(), r.Action, r.Status.ToString(), r.Reasons, r.Text, r.ChangedBy, r.ChangedAt, r.Changes)).ToList();
+
+        // The Activity Types the page names (before or after a change of type): their names, one query only when there is one.
+        var typeIds = page.SelectMany(r => IdsOf(r.Changes, PrebillRestoreFields.ActivityType)).Distinct().ToList();
+        var names = typeIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.ActivityTypes.AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+
+        // Who the page names, in one query: the billed-as Professionals of its changes and the Professionals of the Users who made
+        // them (by sign-in name); then their Persons' names (Legal), one query, only for those without a display name.
+        var professionalIds = page.SelectMany(r => IdsOf(r.Changes, PrebillRestoreFields.BilledAs)).Distinct().ToList();
+        var logins = page.Select(r => Professional.NormalizeLogin(r.ChangedBy)).OfType<string>().Distinct().ToList();
+        var found = await db.Professionals.AsNoTracking()
+            .Where(p => professionalIds.Contains(p.Id) || (p.Login != null && logins.Contains(p.Login)))
+            .Select(p => new { p.Id, p.Login, p.Initials, p.DisplayName, p.PersonId }).ToListAsync(ct);
+        var unnamed = found.Where(p => p.DisplayName == null).Select(p => p.PersonId).Distinct().ToList();
+        var people = unnamed.Count == 0 ? new Dictionary<Guid, LegalDesk.Modules.Legal.Contracts.PersonSummary>() : await persons.GetAsync(unnamed, ct);
+        string NameOf(Guid personId, string? displayName, string initials) => displayName ?? people.GetValueOrDefault(personId)?.Name ?? initials;
+        var professionalNames = found.Where(p => professionalIds.Contains(p.Id))
+            .ToDictionary(p => p.Id, p => $"{p.Initials} · {NameOf(p.PersonId, p.DisplayName, p.Initials)}");
+        var userNames = found.Where(p => p.Login != null && logins.Contains(p.Login))
+            .GroupBy(p => p.Login!).ToDictionary(g => g.Key, g => NameOf(g.First().PersonId, g.First().DisplayName, g.First().Initials), StringComparer.Ordinal);
+        return new PrebillEntryHistory(page, more, names, professionalNames, userNames);
+    }
+
+    /// <summary>The ids a history row's change of <paramref name="field"/> names, before and after.</summary>
+    private static IEnumerable<Guid> IdsOf(string? changes, string field)
+    {
+        if (changes is null)
+        {
+            yield break;
+        }
+
+        using var json = System.Text.Json.JsonDocument.Parse(changes);
+        var found = new List<Guid>(2);
+        foreach (var change in json.RootElement.EnumerateArray())
+        {
+            if (change.TryGetProperty("field", out var f) && f.GetString() == field)
+            {
+                foreach (var side in new[] { "before", "after" })
+                {
+                    if (change.TryGetProperty(side, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String && v.TryGetGuid(out var id))
+                    {
+                        found.Add(id);
+                    }
+                }
+            }
+        }
+
+        foreach (var id in found)
+        {
+            yield return id;
+        }
     }
 
     /// <summary>The Pre-bill number a <see cref="ReviewKind.Prebill"/> history row names (its <c>prebill</c> change); null when none.</summary>
