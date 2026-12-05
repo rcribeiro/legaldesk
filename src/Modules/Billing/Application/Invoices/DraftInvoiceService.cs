@@ -220,7 +220,8 @@ internal sealed class DraftInvoiceService(
     /// (state and version: 409 at once) and may carry typed due dates per Payor position; a bulk request is checked by each unit.
     /// </summary>
     public async Task<Outcome<IssueRequestView>> IssueAsync(
-        SeriesDocument document, IReadOnlyList<Guid> prebillIds, int? version, IReadOnlyDictionary<int, DateOnly>? dueDates, Actor actor, CancellationToken ct)
+        SeriesDocument document, IReadOnlyList<Guid> prebillIds, int? version, IReadOnlyDictionary<int, DateOnly>? dueDates, Actor actor, CancellationToken ct,
+        bool fromDrafts = false)
     {
         var ids = prebillIds.Distinct().ToList();
         if (ids.Count == 0 || ids.Count > IssueRequest.MaxPrebills)
@@ -259,7 +260,18 @@ internal sealed class DraftInvoiceService(
                 return Outcome<IssueRequestView>.Conflict();
             }
 
-            if (one.State != PrebillStates.ForwardedFor(document))
+            if (fromDrafts && one.State != PrebillState.DraftIssued)
+            {
+                return RefusedIssue("invalid-state", "Only a prebill whose draft invoices were issued can have its invoices issued from them.");
+            }
+
+            if (fromDrafts && (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired)
+                && await db.DraftInvoices.AsNoTracking().AnyAsync(d => d.PrebillId == one.Id && d.State == DraftInvoiceState.AwaitingApproval, ct))
+            {
+                return RefusedIssue(DraftInvoiceIssuer.DraftNotApproved, "Every draft invoice of this prebill must be approved before its invoices are issued.");
+            }
+
+            if (!fromDrafts && one.State != PrebillStates.ForwardedFor(document))
             {
                 return document == SeriesDocument.Invoice
                     ? RefusedIssue("invalid-state", "Only a prebill released for an invoice can have its invoices issued.")
@@ -273,13 +285,43 @@ internal sealed class DraftInvoiceService(
             }
         }
 
-        var request = IssueRequest.Create(document, ids.Count, actor.Login, clock.Now);
+        var request = IssueRequest.Create(document, ids.Count, actor.Login, clock.Now, fromDrafts);
         db.IssueRequests.Add(request);
         // Each unit keeps the version its Pre-bill had now: the job refuses it stale if the Pre-bill changes while the request waits.
         var versions = found.ToDictionary(p => p.Id, p => p.Version);
         db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, versions[id], typed)));
         await SaveWithJobsAsync([request], actor, ct);
         return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct))!);
+    }
+
+    /// <summary>
+    /// <i>Emitir fatura</i> from approved Draft Invoices (§3.4, plan step 4d): the Pre-bills of the Draft ids the User sees (or the
+    /// Pre-bills given), each issued as one unit from <i>Minuta emitida</i>, its Invoices reusing its Drafts' amounts. One Pre-bill is
+    /// checked here (state, version, approval); a bulk request by each unit, and every unit again under the Drafts' locks at its commit.
+    /// </summary>
+    public async Task<Outcome<IssueRequestView>> IssueFromDraftsAsync(
+        IReadOnlyList<Guid>? prebillIds, IReadOnlyList<Guid>? draftIds, int? version, IReadOnlyDictionary<int, DateOnly>? dueDates, Actor actor, CancellationToken ct)
+    {
+        var ids = (prebillIds ?? []).ToList();
+        if (draftIds is { Count: > 0 })
+        {
+            var asked = draftIds.Distinct().ToList();
+            if (asked.Count > IssueRequest.MaxPrebills)
+            {
+                return Outcome<IssueRequestView>.Invalid("draftIds", "count", $"Issue between 1 and {IssueRequest.MaxPrebills} draft invoices at a time.");
+            }
+
+            var visible = await VisibleAsync(actor, ct);
+            var prebills = await visible.Where(d => asked.Contains(d.Id)).Select(d => d.PrebillId).Distinct().ToListAsync(ct);
+            if (prebills.Count == 0)
+            {
+                return Outcome<IssueRequestView>.Missing();
+            }
+
+            ids.AddRange(prebills);
+        }
+
+        return await IssueAsync(SeriesDocument.Invoice, ids, version, dueDates, actor, ct, fromDrafts: true);
     }
 
     /// <summary>
@@ -681,7 +723,10 @@ internal sealed class DraftInvoiceService(
             draft.PayorPosition, draft.PersonId, draft.PayorName, draft.BillingAttorneyId, draft.IssueDate, draft.DueDate, draft.ApprovalDue, draft.Currency,
             amounts ? draft.Gross : null, amounts ? draft.Discounts : null, amounts ? draft.Net : null, draft.PayorCurrency, amounts ? draft.PayorRate : null,
             amounts ? draft.NetPayorCurrency : null, Addressee(draft.Addressee), draft.ApprovedBy, draft.ApprovedAt, draft.ApproverName, draft.ApprovalNote,
-            draft.CanceledBy, draft.CanceledAt, draft.CancelReason, rates, siblings, matterCount, draft.CreatedBy, draft.CreatedAt, draft.Version);
+            draft.CanceledBy, draft.CanceledAt, draft.CancelReason, rates, siblings, matterCount, draft.CreatedBy, draft.CreatedAt, draft.Version)
+        {
+            InvoiceId = draft.InvoiceId,
+        };
     }
 
     /// <summary>The Draft's Matters with this Payor's amounts and discount lines (the Issuance, keyset on Matter position, 50 a page).</summary>
@@ -1008,7 +1053,11 @@ public sealed record DraftInvoiceView(
     Guid PayorId, int PayorPosition, Guid PersonId, string? PayorName, Guid? BillingAttorneyId, DateOnly IssueDate, DateOnly DueDate, DateOnly? ApprovalDue,
     string Currency, decimal? Gross, decimal? Discounts, decimal? Net, string? PayorCurrency, decimal? PayorRate, decimal? NetPayorCurrency, JsonNode? Addressee,
     string? ApprovedBy, DateTimeOffset? ApprovedAt, string? ApproverName, string? ApprovalNote, string? CanceledBy, DateTimeOffset? CanceledAt, string? CancelReason,
-    IReadOnlyList<IssuanceRateView> Rates, int Documents, int Matters, string CreatedBy, DateTimeOffset CreatedAt, int Version);
+    IReadOnlyList<IssuanceRateView> Rates, int Documents, int Matters, string CreatedBy, DateTimeOffset CreatedAt, int Version)
+{
+    /// <summary>The Invoice issued from it (<i>Faturada</i>, plan step 4d).</summary>
+    public Guid? InvoiceId { get; init; }
+}
 
 public sealed record DraftDiscountRow(string Label, string Source, decimal? Percent, decimal? Amount);
 

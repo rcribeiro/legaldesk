@@ -29,6 +29,19 @@ Quando o cliente aprovar, abra a minuta e escolha **Registrar aprovação**. Voc
 
 Uma minuta nunca é aprovada sozinha: ela espera alguém registrar a aprovação do cliente.
 
+## Emitir as faturas
+
+Com as minutas aprovadas, abra uma delas e escolha **Emitir fatura**. As minutas da mesma pré-fatura viram faturas **juntas**, uma por minuta:
+
+- cada fatura leva **os mesmos valores** da minuta e os dados do pagador como estavam nela;
+- o número vem da série de **faturas** do escritório (diferente da sequência das minutas), e a data é a do dia da emissão;
+- o vencimento é recalculado a partir da nova data, pela mesma condição de pagamento; as cotações são as da minuta;
+- as minutas passam a **Faturada**, e a página de cada uma mostra **Ver fatura**.
+
+Na lista de minutas, marque as minutas aguardando aprovação ou aprovadas (até 500 por vez) e escolha **Emitir faturas**: cada pré-fatura marcada tem as suas minutas emitidas juntas, em segundo plano.
+
+Se o escritório exige a aprovação da minuta pelo cliente (configuração **Exigir aprovação da minuta pelo cliente**), todas as minutas da pré-fatura precisam estar **Aprovadas**; uma aprovação desfeita antes de a emissão terminar faz a emissão ser recusada, sem usar número, e a pré-fatura volta a **Minuta emitida**. Sem essa exigência, as minutas que aguardam aprovação também viram faturas. Uma pré-fatura tem no máximo uma fatura emitida por pagador.
+
 ## Cancelar minutas e ajustar
 
 Se o cliente pedir mudanças, abra a pré-fatura e escolha **Cancelar minutas e ajustar**. **Todas** as minutas daquela pré-fatura são canceladas (os números ficam guardados) e a pré-fatura passa a **Em ajuste**, com a sua instrução. Depois, **Retornar à revisão** a reabre para ser ajustada, encaminhada de novo e ter novas minutas emitidas, com novos números.

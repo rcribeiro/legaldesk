@@ -47,6 +47,15 @@ public sealed class Issuance
     /// <summary>The Exchange Rates were looked up again at issue (prebill-review §3.10; plan step 3b). False: the Pre-bill's frozen rates.</summary>
     public bool RatesUpdated { get; private set; }
 
+    /// <summary>
+    /// Invoices from approved Draft Invoices with the rates kept (invoices.md §3.4, plan step 4d): the Drafts' Issuance, whose amount,
+    /// discount and rate rows these Invoices reuse; this Issuance then has none of its own. Null for every other Issuance.
+    /// </summary>
+    public Guid? AmountsIssuanceId { get; private set; }
+
+    /// <summary>The Issuance whose rows hold this one's amounts: its own, or the Drafts' it reuses.</summary>
+    public Guid AmountsId => AmountsIssuanceId ?? Id;
+
     /// <summary>Why it failed (a refusal code such as <c>no-series</c>); null unless <see cref="IssuanceState.Failed"/>.</summary>
     public string? FailureCode { get; private set; }
 
@@ -66,18 +75,20 @@ public sealed class Issuance
     /// <summary>The instant <see cref="IssueDate"/> is the day of: the due dates are computed from it.</summary>
     public DateTimeOffset DatedAt => RedatedAt ?? CreatedAt;
 
-    internal static Issuance Start(Guid prebillId, Guid requestId, SeriesDocument document, DateOnly issueDate, string user, DateTimeOffset now, int runAttempt = 0) => new()
-    {
-        Id = Guid.CreateVersion7(now),
-        PrebillId = prebillId,
-        RequestId = requestId,
-        Document = document,
-        State = IssuanceState.Preparing,
-        IssueDate = issueDate,
-        CreatedBy = user,
-        CreatedAt = now,
-        RunAttempt = runAttempt,
-    };
+    internal static Issuance Start(
+        Guid prebillId, Guid requestId, SeriesDocument document, DateOnly issueDate, string user, DateTimeOffset now, int runAttempt = 0, Guid? amountsFrom = null) => new()
+        {
+            Id = Guid.CreateVersion7(now),
+            PrebillId = prebillId,
+            RequestId = requestId,
+            Document = document,
+            AmountsIssuanceId = amountsFrom,
+            State = IssuanceState.Preparing,
+            IssueDate = issueDate,
+            CreatedBy = user,
+            CreatedAt = now,
+            RunAttempt = runAttempt,
+        };
 
     /// <summary>
     /// The commit found the day changed since the start (a unit across midnight, or resumed the next day): the Issuance takes the day
@@ -318,6 +329,10 @@ public sealed class DraftInvoice : IVersioned
     public string? CanceledBy { get; private set; }
     public DateTimeOffset? CanceledAt { get; private set; }
     public string? CancelReason { get; private set; }
+
+    /// <summary>The Invoice issued from it (<i>Faturada</i>, plan step 4d); null before.</summary>
+    public Guid? InvoiceId { get; private set; }
+
     public string CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public int Version { get; private set; }
@@ -380,6 +395,17 @@ public sealed class DraftInvoice : IVersioned
         ApprovedAt = null;
     }
 
+    /// <summary>
+    /// <b>Emitir fatura</b> committed (plan step 4d): <i>Faturada</i>, pointing to the Invoice that replaced it. Approved, or awaiting
+    /// approval when the Tenant does not require it (the commit checked which under the Draft's lock).
+    /// </summary>
+    internal void Invoiced(Guid invoiceId)
+    {
+        Require(DraftInvoiceState.AwaitingApproval, DraftInvoiceState.Approved);
+        State = DraftInvoiceState.Invoiced;
+        InvoiceId = invoiceId;
+    }
+
     /// <summary>With its Pre-bill (<i>Cancelar minuta e ajustar pré-fatura</i>, O2): its number, amounts and data are kept.</summary>
     internal void Cancel(string reason, string user, DateTimeOffset now)
     {
@@ -414,6 +440,9 @@ public enum InvoiceEventKind
     Approved,
     ApprovalUndone,
     Canceled,
+
+    /// <summary>A Draft Invoice replaced by its Payor's Invoice (plan step 4d).</summary>
+    Invoiced,
 }
 
 /// <summary>One change of a Draft Invoice or Invoice, append-only (<c>invoice_event</c>, invoices.md §3.16).</summary>
@@ -499,10 +528,14 @@ public sealed class IssueRequest
     /// <summary>Why the job ended early (<c>timeout</c>, <c>canceled</c>); null otherwise.</summary>
     public string? EndCode { get; private set; }
 
-    internal static IssueRequest Create(SeriesDocument document, int total, string user, DateTimeOffset now) => new()
+    /// <summary>Invoices from the Pre-bills' approved Draft Invoices (plan step 4d): each unit issues from <i>Minuta emitida</i>.</summary>
+    public bool FromDrafts { get; private set; }
+
+    internal static IssueRequest Create(SeriesDocument document, int total, string user, DateTimeOffset now, bool fromDrafts = false) => new()
     {
         Id = Guid.CreateVersion7(now),
         Document = document,
+        FromDrafts = fromDrafts,
         State = IssueRequestState.Queued,
         Total = total,
         RequestedBy = user,

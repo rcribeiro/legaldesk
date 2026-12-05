@@ -240,15 +240,22 @@ public sealed class Prebill : IVersioned
         AdjustInstruction = null;
     }
 
-    /// <summary>Issue step 1: <i>Encaminhada para minuta</i> or <i>para faturar</i> → <i>Emitindo</i>.</summary>
-    internal void StartIssue(SeriesDocument document)
+    /// <summary>
+    /// Issue step 1: <i>Encaminhada para minuta</i> or <i>para faturar</i> → <i>Emitindo</i>; Invoices from approved Draft Invoices
+    /// (invoices.md §3.4, plan step 4d) from <i>Minuta emitida</i>.
+    /// </summary>
+    internal void StartIssue(SeriesDocument document, bool fromDrafts = false)
     {
-        Require(PrebillStates.ForwardedFor(document));
+        Require(fromDrafts ? PrebillState.DraftIssued : PrebillStates.ForwardedFor(document));
         State = PrebillState.Issuing;
     }
 
-    /// <summary>A refused or failed issue unit: <i>Emitindo</i> → back to the forwarded state it issued from, nothing issued.</summary>
-    internal void IssueFailed(SeriesDocument document) => State = PrebillStates.ForwardedFor(document);
+    /// <summary>
+    /// A refused or failed issue unit: <i>Emitindo</i> → back to the state it issued from (<i>Minuta emitida</i> for Invoices from Draft
+    /// Invoices), nothing issued.
+    /// </summary>
+    internal void IssueFailed(SeriesDocument document, bool fromDrafts = false) =>
+        State = fromDrafts ? PrebillState.DraftIssued : PrebillStates.ForwardedFor(document);
 
     /// <summary>Issue step 6 committed: <i>Emitindo</i> → <i>Minuta emitida</i>.</summary>
     internal void DraftsIssued()

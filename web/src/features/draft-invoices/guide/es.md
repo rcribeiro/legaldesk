@@ -29,6 +29,19 @@ Cuando el cliente apruebe, abre el borrador y elige **Registrar aprobación**. P
 
 Un borrador nunca se aprueba solo: espera a que alguien registre la aprobación del cliente.
 
+## Emitir las facturas
+
+Con los borradores aprobados, abre uno de ellos y elige **Emitir factura**. Los borradores de la misma prefactura se convierten en facturas **juntos**, una por borrador:
+
+- cada factura lleva **los mismos importes** del borrador y los datos del pagador como estaban en él;
+- el número viene de la serie de **facturas** de la oficina (distinta de la secuencia de los borradores), y la fecha es la del día de la emisión;
+- el vencimiento se recalcula desde la nueva fecha, con la misma condición de pago; los tipos de cambio son los del borrador;
+- los borradores pasan a **Facturado**, y la página de cada uno muestra **Ver factura**.
+
+En la lista de borradores, marca los borradores pendientes de aprobación o aprobados (hasta 500 a la vez) y elige **Emitir facturas**: cada prefactura marcada tiene sus borradores emitidos juntos, en segundo plano.
+
+Si la firma exige la aprobación del borrador por el cliente (configuración **Exigir la aprobación del borrador por el cliente**), todos los borradores de la prefactura deben estar **Aprobados**; una aprobación deshecha antes de que termine la emisión hace que la emisión se rechace, sin usar número, y la prefactura vuelve a **Borrador emitido**. Sin esa exigencia, los borradores pendientes de aprobación también se convierten en facturas. Una prefactura tiene como máximo una factura emitida por pagador.
+
 ## Anular borradores y ajustar
 
 Si el cliente pide cambios, abre la prefactura y elige **Anular borradores y ajustar**. **Todos** los borradores de esa prefactura quedan anulados (sus números se conservan) y la prefactura pasa a **En ajuste** con tu instrucción. Luego, **Volver a revisión** la reabre para ajustarla, enviarla de nuevo y emitir nuevos borradores con nuevos números.

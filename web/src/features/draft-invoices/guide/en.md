@@ -29,6 +29,19 @@ When the client approves, open the draft and choose **Record approval**. You can
 
 A draft is never approved automatically: it waits for someone to record the client's approval.
 
+## Issue the invoices
+
+Once the draft invoices are approved, open one of them and choose **Issue invoice**. The draft invoices of the same prebill become invoices **together**, one per draft invoice:
+
+- each invoice has **the same amounts** as its draft invoice and the payor details as they were on it;
+- the number comes from the office's **invoice** series (not the draft invoice sequence), and the date is the day of the issue;
+- the due date is recalculated from the new date, under the same payment terms; the exchange rates are the draft invoice's;
+- the draft invoices become **Billed**, and each one's page shows **View invoice**.
+
+In the list of draft invoices, check the draft invoices awaiting approval or approved (up to 500 at a time) and choose **Issue invoices**: each checked prebill has its draft invoices issued together, in the background.
+
+If the firm requires client approval of the draft invoice (setting **Require client approval of the draft invoice**), every draft invoice of the prebill must be **Approved**; an approval undone before the issue finishes makes the issue be refused, without using a number, and the prebill goes back to **Draft invoice issued**. Without that requirement, draft invoices awaiting approval become invoices too. A prebill has at most one issued invoice per payor.
+
 ## Cancel draft invoices and adjust
 
 If the client asks for changes, open the pre-bill and choose **Cancel drafts and adjust**. **Every** draft of that pre-bill is canceled (their numbers are kept) and the pre-bill goes to **Returned for changes** with your instruction. Then **Return to review** reopens it to be changed, released again and issued again with new numbers.

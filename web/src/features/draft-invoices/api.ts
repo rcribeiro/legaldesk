@@ -39,6 +39,8 @@ export type DraftInvoicePage = {
 };
 
 export type DraftInvoice = Omit<DraftInvoiceRow, "net" | "netPayorCurrency" | "approvedAt"> & {
+  /** The Invoice issued from it (plan step 4d), once *Faturada*. */
+  invoiceId?: string | null;
   payorId: string;
   personId: string;
   billingAttorneyId: string | null;

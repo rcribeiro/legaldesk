@@ -1,0 +1,73 @@
+{
+  "description": "A Payor's share of each line of a Matter and Item Kind (docs/specs/invoices.md §3.2 \"Lines\", PayorLineShares): each line Money.Round(g × value / Σ value), the remainder line (largest value, ties to the earliest day, then id) takes g minus the others. Synthetic values only.",
+  "cases": [
+    {
+      "name": "even split, no remainder",
+      "gross": "100.00",
+      "lines": [
+        { "id": "00000000-0000-0000-0000-000000000001", "day": "2026-10-05", "value": "400.00" },
+        { "id": "00000000-0000-0000-0000-000000000002", "day": "2026-10-06", "value": "400.00" }
+      ],
+      "expected": ["50.00", "50.00"]
+    },
+    {
+      "name": "negative remainder goes to the earliest of two equal lines",
+      "gross": "50.01",
+      "lines": [
+        { "id": "00000000-0000-0000-0000-000000000001", "day": "2026-10-05", "value": "200.00" },
+        { "id": "00000000-0000-0000-0000-000000000002", "day": "2026-10-06", "value": "200.00" }
+      ],
+      "expected": ["25.00", "25.01"]
+    },
+    {
+      "name": "tie on the largest value and the day breaks by id",
+      "gross": "10.00",
+      "lines": [
+        { "id": "00000000-0000-0000-0000-000000000009", "day": "2026-10-05", "value": "1.00" },
+        { "id": "00000000-0000-0000-0000-000000000003", "day": "2026-10-05", "value": "1.00" },
+        { "id": "00000000-0000-0000-0000-000000000004", "day": "2026-10-05", "value": "1.00" }
+      ],
+      "expected": ["3.33", "3.34", "3.33"]
+    },
+    {
+      "name": "the largest line takes the remainder",
+      "gross": "100.00",
+      "lines": [
+        { "id": "00000000-0000-0000-0000-000000000001", "day": "2026-10-05", "value": "1.00" },
+        { "id": "00000000-0000-0000-0000-000000000002", "day": "2026-10-06", "value": "1.00" },
+        { "id": "00000000-0000-0000-0000-000000000003", "day": "2026-10-07", "value": "1.00" },
+        { "id": "00000000-0000-0000-0000-000000000004", "day": "2026-10-08", "value": "2.00" }
+      ],
+      "expected": ["20.00", "20.00", "20.00", "40.00"]
+    },
+    {
+      "name": "a minimum adjustment line in the Matter's gross",
+      "gross": "600.00",
+      "lines": [
+        { "id": "00000000-0000-0000-0000-000000000001", "day": "2026-10-05", "value": "120.00" },
+        { "id": "00000000-0000-0000-0000-000000000002", "day": "2026-10-06", "value": "80.00" },
+        { "id": "00000000-0000-0000-0000-000000000003", "day": "2026-10-31", "value": "800.00" }
+      ],
+      "expected": ["72.00", "48.00", "480.00"]
+    },
+    {
+      "name": "a third of a cent each way",
+      "gross": "0.10",
+      "lines": [
+        { "id": "00000000-0000-0000-0000-000000000001", "day": "2026-10-05", "value": "1.00" },
+        { "id": "00000000-0000-0000-0000-000000000002", "day": "2026-10-05", "value": "1.00" },
+        { "id": "00000000-0000-0000-0000-000000000003", "day": "2026-10-05", "value": "1.00" }
+      ],
+      "expected": ["0.04", "0.03", "0.03"]
+    },
+    {
+      "name": "lines whose values add up to zero give the whole gross to the remainder line",
+      "gross": "30.00",
+      "lines": [
+        { "id": "00000000-0000-0000-0000-000000000001", "day": "2026-10-05", "value": "0.00" },
+        { "id": "00000000-0000-0000-0000-000000000002", "day": "2026-10-06", "value": "0.00" }
+      ],
+      "expected": ["30.00", "0.00"]
+    }
+  ]
+}

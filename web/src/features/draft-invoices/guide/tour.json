@@ -58,6 +58,20 @@
           }
         },
         {
+          "target": "[data-tour='drafts-issue-bar']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Emitir faturas",
+            "en": "Issue invoices",
+            "es": "Emitir facturas"
+          },
+          "body": {
+            "pt-BR": "Marque minutas aguardando aprovação ou aprovadas e emita as faturas das suas pré-faturas de uma vez.",
+            "en": "Check draft invoices awaiting approval or approved and issue the invoices of their prebills at once.",
+            "es": "Marca borradores pendientes de aprobación o aprobados y emite las facturas de sus prefacturas de una vez."
+          }
+        },
+        {
           "target": "[data-tour='drafts-list']",
           "title": {
             "pt-BR": "Minutas",
@@ -115,6 +129,20 @@
             "pt-BR": "Registre a aprovação do cliente, ou desfaça uma aprovação registrada por engano.",
             "en": "Record the client's approval, or undo one recorded by mistake.",
             "es": "Registra la aprobación del cliente, o deshaz una registrada por error."
+          }
+        },
+        {
+          "target": "[data-tour='draft-issue-invoice']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Emitir fatura",
+            "en": "Issue invoice",
+            "es": "Emitir factura"
+          },
+          "body": {
+            "pt-BR": "Com as minutas aprovadas, as minutas desta pré-fatura viram faturas juntas, com os mesmos valores, numeradas na série de faturas.",
+            "en": "Once approved, this prebill's draft invoices become invoices together, with the same amounts, numbered in the invoice series.",
+            "es": "Con los borradores aprobados, los borradores de esta prefactura se convierten en facturas juntos, con los mismos importes, numerados en la serie de facturas."
           }
         },
         {
