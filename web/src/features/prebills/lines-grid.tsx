@@ -16,6 +16,8 @@ import {
 } from "@/components/grid/data-grid";
 import { GroupLayout, type CellFocus } from "@/components/grid/grid-model";
 import { GridPager } from "@/components/grid/grid-pager";
+import type { SortKey } from "@/components/list/list-query";
+import { SortButton } from "@/components/list/sort-filter";
 import { ColumnsMenu, DensityMenu } from "@/components/grid/grid-view";
 import { useGridView } from "@/components/grid/use-grid-view";
 import { gridMessages } from "@/components/grid/messages";
@@ -91,7 +93,7 @@ import {
   type ReviewEditResult,
   type WhyNot,
 } from "./line-edits";
-import { nextRead, pagesInView, pagesToKeepNear, pageKey, splitRead } from "./line-pages";
+import { nextRead, pagesInView, pagesToKeepNear, pageKey, splitRead, viewRead } from "./line-pages";
 import { CorrectionMemory } from "./correction-memory";
 import { LinePanel } from "./detail-panel";
 import { useWidth } from "./use-width";
@@ -200,6 +202,9 @@ export function LinesGrid({
   version,
   editing,
   panel,
+  lineView,
+  sorting,
+  onFilterKey,
 }: {
   prebillId: string;
   scope: GridScope;
@@ -213,6 +218,16 @@ export function LinesGrid({
   version: unknown;
   editing?: GridEditing;
   panel?: GridPanel;
+  /**
+   * The entries' filter and view sort (§6, §11; step 8b1) as API parameters: `filter` the conditions (`f=…&join=or`), `sort` the
+   * section's view sort (`sort=…`, one section only). With a filter the totals row, the pager and the layout count only the matching
+   * lines (the filtered summary), and the pages are read in order by their cursors (no jump by place).
+   */
+  lineView?: { filter: string; sort: string };
+  /** The sortable headers (Data, Trab., Revis., Valor, Situação): the view sort and, in Todos os casos, why it is off. */
+  sorting?: { keys: SortKey[]; onSort: (keys: SortKey[]) => void; disabledReason?: string };
+  /** `F` (single-key shortcuts on): opens the entries' filter. */
+  onFilterKey?: () => void;
 }) {
   const api = useApiClient();
   const preferences = usePreferences();
@@ -248,10 +263,13 @@ export function LinesGrid({
     () => (scope.kind === "all" ? scope.sections.map((s) => s.position) : [scope.position]),
     [scope],
   );
+  const filterApi = lineView?.filter ?? "";
+  const viewApi = [lineView?.filter, lineView?.sort].filter(Boolean).join("&");
+  const filtered = filterApi !== "";
   const summary = useGet<LinesSummary>(
     scope.kind === "all" && scope.sections.length === 0
       ? null
-      : summaryPath(prebillId, scope.kind === "all" && scope.everything ? null : sections),
+      : withQuery(summaryPath(prebillId, scope.kind === "all" && scope.everything ? null : sections), filterApi),
     version,
   );
   const rowsOf = useMemo(() => {
@@ -259,7 +277,8 @@ export function LinesGrid({
     if (summary.status === "ok") for (const s of summary.data.sections) map.set(s.position, s.rows);
     return map;
   }, [summary]);
-  const sizesKey = scope.kind === "section" ? String(scope.rows) : sections.map((p) => rowsOf.get(p) ?? 0).join(",");
+  const sizesKey =
+    scope.kind === "section" && !filtered ? String(scope.rows) : sections.map((p) => rowsOf.get(p) ?? 0).join(",");
   const layout = useMemo(() => new GroupLayout(sizesKey.split(",").map(Number), grouped), [sizesKey, grouped]);
   const groupOfPosition = useMemo(() => new Map(sections.map((p, i) => [p, i])), [sections]);
 
@@ -337,17 +356,19 @@ export function LinesGrid({
   const wanted = pagesInView(layout, sections, range.first, range.last);
   useEffect(() => {
     if (error || loading.current.size > 0) return;
-    const read = nextRead(
-      wanted,
-      (key) => pages.has(key),
-      (position) => rowsOf.get(position) ?? 0,
-    );
+    const read = viewApi
+      ? viewRead(wanted, (key) => pages.has(key), cursors)
+      : nextRead(
+          wanted,
+          (key) => pages.has(key),
+          (position) => rowsOf.get(position) ?? 0,
+        );
     if (!read) return;
     const keys = read.kind === "section" ? [read.page.key] : read.pages.map((p) => p.key);
     for (const key of keys) loading.current.add(key);
     const path =
       read.kind === "section"
-        ? `matterPosition=${read.page.position}&pageSize=${LINES_PAGE}${pageQuery(read.page.page, cursors.get(String(read.page.position)) ?? new Map<number, string>())}`
+        ? `matterPosition=${read.page.position}&pageSize=${LINES_PAGE}${pageQuery(read.page.page, cursors.get(String(read.page.position)) ?? new Map<number, string>())}${viewApi ? `&${viewApi}` : ""}`
         : `fromPosition=${read.position}&pageSize=${read.pageSize}`;
     void api.get<PrebillLinePage>(`/api/prebills/${prebillId}/lines?${path}`).then((r) => {
       for (const key of keys) loading.current.delete(key);
@@ -494,7 +515,7 @@ export function LinesGrid({
       if (!lines.some((l) => ids.has(l.id))) continue;
       const [position, page] = key.split(":").map(Number) as [number, number];
       const r = await api.get<PrebillLinePage>(
-        `/api/prebills/${prebillId}/lines?matterPosition=${position}&pageSize=${LINES_PAGE}${pageQuery(page, cursors.get(String(position)) ?? new Map())}`,
+        `/api/prebills/${prebillId}/lines?matterPosition=${position}&pageSize=${LINES_PAGE}${pageQuery(page, cursors.get(String(position)) ?? new Map())}${viewApi ? `&${viewApi}` : ""}`,
       );
       if (!r.ok) continue;
       for (const l of r.data.items) {
@@ -1088,6 +1109,20 @@ export function LinesGrid({
   // the User turned on. With the panel beside the grid they give way, step by step, until they fit the grid's measured width (§2.4).
   const columnsAt = (fit: number) =>
     buildColumns({
+      sortHeader: sorting
+        ? (column, header, label) => (
+            <SortButton
+              field={GRID_SORT[column]!}
+              label={label}
+              sort={sorting.keys}
+              onSort={sorting.onSort}
+              disabledReason={sorting.disabledReason}
+              className="font-semibold"
+              text={header}
+              quiet
+            />
+          )
+        : undefined,
       g,
       m,
       e,
@@ -1263,6 +1298,9 @@ export function LinesGrid({
     if (key === "?" && singleKeys) {
       event.preventDefault();
       setHelp((h) => !h);
+    } else if ((key === "f" || key === "F") && singleKeys && onFilterKey && !ctrl && !event.altKey) {
+      event.preventDefault();
+      onFilterKey();
     } else if ((key === "i" || key === "I") && singleKeys && panel && !ctrl && !event.altKey) {
       event.preventDefault();
       panel.onToggle();
@@ -1390,12 +1428,35 @@ export function LinesGrid({
         ),
       };
 
-  const loadingRows = grouped && summary.status !== "ok";
+  const loadingRows = (grouped || filtered) && summary.status !== "ok";
   if (scope.kind === "all" && scope.sections.length === 0) {
     return <p className="text-sm text-muted-foreground">{g.allLinesEmpty}</p>;
   }
   if (scope.kind === "section" && scope.rows === 0)
     return <p className="text-sm text-muted-foreground">{m.linesEmpty}</p>;
+  // Under a filter the matching lines decide the layout: said in words while they are counted, when none match, when the count
+  // took too long, or when the filter in the address is one the server refuses.
+  if (filtered && summary.status !== "ok") {
+    return (
+      <p role="status" className="text-sm text-muted-foreground" data-testid="lines-filter-state">
+        {summary.status === "error" ? (summary.httpStatus === 400 ? g.filterRefused : m.linesError) : g.filterCounting}
+      </p>
+    );
+  }
+  if (filtered && summaryData?.unavailable) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground" data-testid="lines-filter-state">
+        {g.filterUnavailable}
+      </p>
+    );
+  }
+  if (filtered && summaryData?.rows === 0) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground" data-testid="lines-filter-empty">
+        {g.filterEmpty}
+      </p>
+    );
+  }
   if (error || (grouped && summary.status === "error")) {
     return (
       <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
@@ -1418,8 +1479,21 @@ export function LinesGrid({
     editing ? (busy ? undefined : reasonOf(whyNot(action, targets, editing.ctx), action)) : undefined;
   const focusedSlot = slotAt(focus.row);
   const shortcuts = canEdit
-    ? (["move", "cells", "edit", "type", "commit", "select", "fill", "reviewed", "billable", "cancel", "help"] as const)
-    : (["move", "cells", "help"] as const);
+    ? ([
+        "move",
+        "cells",
+        "edit",
+        "type",
+        "commit",
+        "select",
+        "fill",
+        "reviewed",
+        "billable",
+        "filter",
+        "cancel",
+        "help",
+      ] as const)
+    : (["move", "cells", "filter", "help"] as const);
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5" ref={setRoot}>
@@ -1979,6 +2053,20 @@ function ActButton({
 }
 
 /** `value` once it has stayed the same for `ms` (a live region that speaks when the selection rests). */
+/** The grid's sortable columns and the view-sort field each sorts by (line-filter.ts `LINE_SORTS`). */
+const GRID_SORT: Record<string, string> = {
+  day: "day",
+  worked: "workedHours",
+  billable: "billableHours",
+  value: "value",
+  situation: "state",
+};
+
+/** `path` with more query parameters (`extra`, already encoded), or as it is when there are none. */
+function withQuery(path: string, extra: string): string {
+  return extra ? `${path}${path.includes("?") ? "&" : "?"}${extra}` : path;
+}
+
 function useSettledValue(value: string, ms: number): string {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
@@ -1989,6 +2077,8 @@ function useSettledValue(value: string, ms: number): string {
 }
 
 type ColumnContext = {
+  /** A sortable column's header as a sort button (a section's view sort, step 8b1); absent: plain headers. */
+  sortHeader?: (column: string, header: ReactNode, label: string) => ReactNode;
   g: GridLineMessages;
   m: PrebillMessages;
   e: EditMessages;
@@ -2087,7 +2177,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
     },
     {
       id: "day",
-      header: g["col.day"],
+      header: c.sortHeader?.("day", g["col.day"], g["col.day"]) ?? g["col.day"],
       width: 62,
       cellClassName: (line) => editableClass(line),
       cell: (line, index) => c.edit(line, index, "day", c.date(line.day)),
@@ -2180,7 +2270,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
     },
     c.fit < 3 && {
       id: "worked",
-      header: g["col.worked"],
+      header: c.sortHeader?.("worked", g["col.worked"], g["col.worked.title"]) ?? g["col.worked"],
       title: g["col.worked.title"],
       width: 50,
       align: "end",
@@ -2188,7 +2278,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
     },
     {
       id: "billable",
-      header: g["col.billable"],
+      header: c.sortHeader?.("billable", g["col.billable"], g["col.billable.title"]) ?? g["col.billable"],
       title: g["col.billable.title"],
       width: 58,
       align: "end",
@@ -2234,7 +2324,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       },
     c.amounts && {
       id: "value",
-      header: g["col.value"],
+      header: c.sortHeader?.("value", g["col.value"], g["col.value"]) ?? g["col.value"],
       width: 80,
       align: "end",
       cellClassName: struck,
@@ -2260,7 +2350,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
     },
     c.fit < 3 && {
       id: "situation",
-      header: g["col.situation"],
+      header: c.sortHeader?.("situation", g["col.situation"], g["col.situation"]) ?? g["col.situation"],
       width: 72,
       cell: (line) =>
         line.state === "NonBillable" ? (

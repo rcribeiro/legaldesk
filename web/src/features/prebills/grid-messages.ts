@@ -49,6 +49,13 @@ export const gridLineMessages = defineMessages({
     totalsHintShort: "Cobráveis",
     totalsLoading: "calculando…",
     totalsUnavailable: "totais indisponíveis; recarregue a página",
+    filterCounting: "Procurando os lançamentos que atendem ao filtro…",
+    filterUnavailable:
+      "Os totais deste filtro demoraram demais para calcular. Refine o filtro (por exemplo, escolha um caso ou um período menor).",
+    filterEmpty: "Nenhum lançamento atende ao filtro. Remova uma condição pelo ✕ do chip ou use Limpar filtros.",
+    filterRefused: "Este endereço tem um filtro que a lista não aceita. Use Limpar filtros e filtre de novo.",
+    filterSortAll:
+      "Em Todos os casos os lançamentos seguem a ordem da fatura dentro de cada caso; abra um caso para ordenar por coluna.",
     range: "Lançamentos {from}–{to} de {total}",
     groupLines: "{n} lançamentos",
     groupLinesOne: "1 lançamento",
@@ -112,6 +119,13 @@ export const gridLineMessages = defineMessages({
     totalsHintShort: "Billable",
     totalsLoading: "calculating…",
     totalsUnavailable: "totals unavailable; reload the page",
+    filterCounting: "Finding the entries that meet the filter…",
+    filterUnavailable:
+      "This filter's totals took too long to add up. Narrow the filter (for example, pick a matter or a shorter period).",
+    filterEmpty: "No entries meet the filter. Remove a condition with its chip's ✕, or use Clear filters.",
+    filterRefused: "This link has a filter the list doesn't accept. Use Clear filters and filter again.",
+    filterSortAll:
+      "In All matters the entries keep the invoice order within each matter; open a matter to sort by a column.",
     range: "Entries {from}–{to} of {total}",
     groupLines: "{n} entries",
     groupLinesOne: "1 entry",
@@ -176,6 +190,13 @@ export const gridLineMessages = defineMessages({
     totalsHintShort: "Facturables",
     totalsLoading: "calculando…",
     totalsUnavailable: "totales no disponibles; recarga la página",
+    filterCounting: "Buscando los registros que cumplen el filtro…",
+    filterUnavailable:
+      "Los totales de este filtro tardaron demasiado en calcularse. Acota el filtro (por ejemplo, elige un asunto o un período más corto).",
+    filterEmpty: "Ningún registro cumple el filtro. Quita una condición con la ✕ del chip o usa Borrar filtros.",
+    filterRefused: "Este enlace tiene un filtro que la lista no acepta. Usa Borrar filtros y vuelve a filtrar.",
+    filterSortAll:
+      "En Todos los asuntos los registros siguen el orden de la factura dentro de cada asunto; abre un asunto para ordenar por columna.",
     range: "Registros {from}–{to} de {total}",
     groupLines: "{n} registros",
     groupLinesOne: "1 registro",

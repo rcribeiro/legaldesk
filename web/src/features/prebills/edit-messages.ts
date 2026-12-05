@@ -102,6 +102,7 @@ export const editMessages = defineMessages({
     "shortcut.billable": "N: marcar como não cobrável (ou cobrável)",
     "shortcut.cancel": "Esc: cancelar a edição ou limpar a seleção",
     "shortcut.help": "?: mostrar ou esconder estes atalhos",
+    "shortcut.filter": "F: filtrar os lançamentos",
     editedSummary: "{action} · {n} lançamento(s)",
     "refusal.not-in-period":
       "a data precisa estar no período desta pré-fatura, num mês que o contrato cobre para o caso",
@@ -274,6 +275,7 @@ export const editMessages = defineMessages({
     "shortcut.billable": "N: mark non-billable (or billable)",
     "shortcut.cancel": "Esc: cancel the edit or clear the selection",
     "shortcut.help": "?: show or hide these shortcuts",
+    "shortcut.filter": "F: filter the entries",
     editedSummary: "{action} · {n} entry(ies)",
     "refusal.not-in-period":
       "the date must be inside this prebill's period, in a month the arrangement covers for the matter",
@@ -446,6 +448,7 @@ export const editMessages = defineMessages({
     "shortcut.billable": "N: marcar como no facturable (o facturable)",
     "shortcut.cancel": "Esc: cancelar la edición o limpiar la selección",
     "shortcut.help": "?: mostrar u ocultar estos atajos",
+    "shortcut.filter": "F: filtrar los registros",
     editedSummary: "{action} · {n} registro(s)",
     "refusal.not-in-period":
       "la fecha debe estar en el período de esta prefactura, en un mes que el contrato cubre para el asunto",

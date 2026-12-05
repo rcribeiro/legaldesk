@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import { useApiClient } from "@/api/http";
 import { RecordPicker } from "@/components/record-picker";
@@ -88,7 +88,13 @@ export function SortButton({
   className,
   title,
   disabledReason,
+  text,
+  quiet = false,
 }: {
+  /** What shows instead of `label` (a narrow column's abbreviation); `label` stays the accessible name. */
+  text?: ReactNode;
+  /** No idle arrow (a narrow grid header): the arrow shows only once the column sorts. */
+  quiet?: boolean;
   field: string;
   label: string;
   sort: SortKey[];
@@ -119,12 +125,14 @@ export function SortButton({
         className,
       )}
     >
-      <span aria-hidden="true">{label}</span>
-      <Icon
-        name={key ? (key.descending ? "arrow_downward" : "arrow_upward") : "unfold_more"}
-        size="sm"
-        className={key ? undefined : "opacity-50"}
-      />
+      <span aria-hidden="true">{text ?? label}</span>
+      {(key || !quiet) && (
+        <Icon
+          name={key ? (key.descending ? "arrow_downward" : "arrow_upward") : "unfold_more"}
+          size="sm"
+          className={key ? undefined : "opacity-50"}
+        />
+      )}
       {key && sort.length > 1 && (
         <span className="text-[10px] tabular-nums">
           <span aria-hidden="true">{at + 1}</span>
@@ -144,18 +152,25 @@ function blank(field: FilterField): Condition {
  * The advanced filter's panel: one row per condition (field, operator, value), all of which must hold. Opened from the filter
  * bar; "Aplicar filtro" writes the conditions to the URL, where they show as chips.
  */
+/** How an advanced filter joins its conditions: every one (E) or any one (OU). */
+export type Join = "and" | "or";
+
 export function AdvancedFilterPanel({
   id,
   fields,
   conditions,
   onApply,
   onCancel,
+  join,
 }: {
   id: string;
   fields: FilterField[];
   conditions: Condition[];
-  onApply: (conditions: Condition[]) => void;
+  /** `join`: the conditions' E/OU as applied (only where the list offers OU, e.g. the Pre-bill's entries); it comes back with them. */
+  onApply: (conditions: Condition[], join: Join) => void;
   onCancel: () => void;
+  /** Offers "every condition (E)" or "any condition (OU)", one level (prebill-review-ux-v2 §6); absent: every condition. */
+  join?: Join;
 }) {
   const { m, format } = useI18n(listMessages);
   const { opLabel } = useConditionText(fields);
@@ -163,6 +178,7 @@ export function AdvancedFilterPanel({
   const known = conditions.filter((c) => fields.some((f) => f.key === c.field));
   const [drafts, setDrafts] = useState<Condition[]>(known.length ? known : [blank(first)]);
   const [error, setError] = useState(false);
+  const [joined, setJoined] = useState<Join>(join ?? "and");
   const baseId = useId();
   const update = (i: number, change: Partial<Condition>) =>
     setDrafts((d) => d.map((c, j) => (j === i ? { ...c, ...change } : c)));
@@ -177,13 +193,30 @@ export function AdvancedFilterPanel({
       onSubmit={(e) => {
         e.preventDefault();
         if (!drafts.every(isComplete)) return setError(true);
-        onApply(drafts);
+        onApply(drafts, joined);
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancel();
       }}
     >
-      <p className="text-xs text-muted-foreground">{m.allConditions}</p>
+      {join === undefined ? (
+        <p className="text-xs text-muted-foreground">{m.allConditions}</p>
+      ) : (
+        <div
+          role="radiogroup"
+          aria-label={m.joinLabel}
+          className="flex flex-wrap items-center gap-3 text-xs"
+          data-testid="filter-join"
+        >
+          <span className="text-muted-foreground">{m.joinLabel}</span>
+          {(["and", "or"] as const).map((j) => (
+            <label key={j} className="flex items-center gap-1">
+              <input type="radio" name={`${baseId}-join`} checked={joined === j} onChange={() => setJoined(j)} />
+              {j === "and" ? m.joinAll : m.joinAny}
+            </label>
+          ))}
+        </div>
+      )}
       {drafts.map((c, i) => {
         const field = fields.find((f) => f.key === c.field) ?? first;
         const rowId = `${baseId}-${i}`;
@@ -213,7 +246,7 @@ export function AdvancedFilterPanel({
         return (
           <fieldset key={i} className="flex flex-wrap items-center gap-2" data-condition={i}>
             <legend className="sr-only">{format(m.condition, { n: i + 1 })}</legend>
-            {i > 0 && <span className="w-6 text-xs text-muted-foreground">{m.and}</span>}
+            {i > 0 && <span className="w-6 text-xs text-muted-foreground">{joined === "or" ? m.or : m.and}</span>}
             <Select
               aria-label={label(m.field)}
               className="w-48"
