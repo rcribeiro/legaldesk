@@ -408,6 +408,129 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/sections/nav?f=client:in:x", ct)).StatusCode);
     }
 
+    /// <summary>
+    /// The navigator's sorts and filters without an index per column (prebill-review-ux-v2 §11 "Sort and filter of the other grids";
+    /// owner's question 2026-12-05): a Pre-bill of 20,000 sections with mixed states, line counts, amounts and reviewers, each sort
+    /// both ways, its first page and a page 10,000 sections deep by the cursor, and the reviewer filter. Every page stays within the
+    /// navigator's query budget and its p95 time within <see cref="NavSortP95"/>; the numbers are written out for the Spec.
+    /// </summary>
+    [Fact(Timeout = 900_000)]
+    [QueryBudget("GET /api/prebills/{id}/sections/nav")]
+    public async Task The_navigator_sorts_and_filters_20000_sections_without_an_index_per_column()
+    {
+        const int Many = 20_000;
+        const int Deep = 25; // pages of 400 before the deep one: 10,000 sections in
+        const int Runs = 20;
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "pb_scale_navsort";
+        await using var api = new ApiFactory(database);
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var admin = api.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var client = await admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia de Volume", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(admin), clientId = (string)client["id"]!, title = "Contencioso de Volume Fictício", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
+        var reviewers = Enumerable.Range(0, 8).Select(_ => Guid.NewGuid()).ToArray();
+        var now = DateTimeOffset.UtcNow;
+        Guid id;
+        await using (var scope = api.Services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var prebill = Prebill.Generate(990004, Guid.Parse((string)arrangement["id"]!), Guid.Parse((string)client["id"]!), null, new DateOnly(2026, 10, 31), "Fees", "BRL",
+                null, null, "{}", "prebill-math/2", null, null, "ana.admin", now);
+            db.Prebills.Add(prebill);
+            await db.SaveChangesAsync(ct);
+            id = prebill.Id;
+            // Amounts and line counts scattered over the positions (a multiplicative hash), so no sort follows the Pre-bill's order.
+            foreach (var chunk in Enumerable.Range(1, Many).Chunk(2_000))
+            {
+                db.PrebillMatters.AddRange(chunk.Select(n => PrebillMatter.Create(id, Guid.NewGuid(), n, 100m + (n * 7_919L % 50_000) / 4m, 0m, 0m, 1 + (n * 31 % 500), 60, now)));
+                await db.SaveChangesAsync(ct);
+                db.ChangeTracker.Clear();
+            }
+
+            // Five states and eight reviewers in turn; a ninth of the sections with nobody.
+            var states = Enum.GetValues<PrebillSectionState>();
+            for (var k = 0; k < states.Length; k++)
+            {
+                var state = states[k];
+                await db.PrebillMatters.Where(s => s.PrebillId == id && s.Position % states.Length == k).ExecuteUpdateAsync(u => u.SetProperty(s => s.State, state), ct);
+            }
+
+            for (var k = 0; k < reviewers.Length; k++)
+            {
+                Guid? reviewer = reviewers[k];
+                await db.PrebillMatters.Where(s => s.PrebillId == id && s.Position % 9 == k).ExecuteUpdateAsync(u => u.SetProperty(s => s.ReviewerProfessionalId, reviewer), ct);
+            }
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/me/access", ct)).StatusCode);
+        const string key = "GET /api/prebills/{id}/sections/nav";
+        var report = new List<string>();
+        async Task<(JsonObject Page, double P95, double Median)> TimeAsync(string path)
+        {
+            // In the budget, and warms the plan; the size is the 1,200-section test's (these rows name reviewers: ≈ 135 KB, §11).
+            JsonObject page;
+            using (var measured = await admin.MeasuredGetAsync(key, path, ct))
+            {
+                Assert.Equal(HttpStatusCode.OK, measured.StatusCode);
+                page = JsonNode.Parse(await measured.Content.ReadAsByteArrayAsync(ct))!.AsObject();
+            }
+
+            var times = new List<double>();
+            for (var run = 0; run < Runs; run++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                using var response = await admin.GetAsync(path, ct);
+                await response.Content.ReadAsByteArrayAsync(ct);
+                times.Add(watch.Elapsed.TotalMilliseconds);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            }
+
+            times.Sort();
+            return (page, times[(int)Math.Ceiling(0.95 * Runs) - 1], times[Runs / 2]);
+        }
+
+        foreach (var sort in new[] { "state", "-state", "lines", "-lines", "net", "-net", "editedLines", "-editedLines" })
+        {
+            var (first, firstP95, firstMedian) = await TimeAsync($"/api/prebills/{id}/sections/nav?sort={sort}");
+            Assert.Equal(PrebillNavPage, first["items"]!.AsArray().Count);
+            var cursor = (string)first["cursor"]!;
+            for (var n = 1; n < Deep; n++)
+            {
+                var walked = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/sections/nav?sort={sort}&cursor={cursor}", ct))!;
+                cursor = (string)walked["cursor"]!;
+            }
+
+            var (deep, deepP95, deepMedian) = await TimeAsync($"/api/prebills/{id}/sections/nav?sort={sort}&cursor={cursor}");
+            Assert.Equal(PrebillNavPage, deep["items"]!.AsArray().Count);
+            report.Add($"sort={sort}: first page median {firstMedian:F0} ms, p95 {firstP95:F0} ms; page {Deep + 1} median {deepMedian:F0} ms, p95 {deepP95:F0} ms");
+            Assert.True(firstP95 < NavSortP95 && deepP95 < NavSortP95, $"sort={sort}: p95 {firstP95:F0} / {deepP95:F0} ms over {NavSortP95} ms.");
+        }
+
+        // The reviewer filter (a column condition: the sort by reviewer is by name, refused above 400 sections), sorted by amount.
+        var (ofReviewer, reviewerP95, reviewerMedian) = await TimeAsync($"/api/prebills/{id}/sections/nav?f=reviewer:in:{reviewers[3]}&sort=-net");
+        Assert.Equal(PrebillNavPage, ofReviewer["items"]!.AsArray().Count);
+        report.Add($"f=reviewer:in:x&sort=-net: median {reviewerMedian:F0} ms, p95 {reviewerP95:F0} ms");
+        Assert.True(reviewerP95 < NavSortP95, $"reviewer filter: p95 {reviewerP95:F0} ms over {NavSortP95} ms.");
+        foreach (var line in report)
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine(line);
+        }
+    }
+
+    /// <summary>
+    /// The navigator's p95 bound per sorted page of 400 sections over 20,000, measured end to end in-process (HTTP, access, the page
+    /// query, the Matter directory, JSON), on CI's shared runners for both databases.
+    /// </summary>
+    private const double NavSortP95 = 150;
+
     private const int PrebillNavPage = 400;
 
     /// <summary>
