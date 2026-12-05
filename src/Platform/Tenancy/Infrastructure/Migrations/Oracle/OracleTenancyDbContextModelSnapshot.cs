@@ -65,6 +65,23 @@ namespace LegalDesk.Platform.Tenancy.Infrastructure.Migrations.Oracle
 
                     b.ToTable("TENANT", "PLATFORM");
                 });
+
+            modelBuilder.Entity("LegalDesk.Platform.Tenancy.Domain.WorkerBeat", b =>
+                {
+                    b.Property<string>("WorkerId")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("WORKER_ID");
+
+                    b.Property<DateTimeOffset>("SeenAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("SEEN_AT");
+
+                    b.HasKey("WorkerId")
+                        .HasName("PK_WORKER_HEARTBEAT");
+
+                    b.ToTable("WORKER_HEARTBEAT", "PLATFORM");
+                });
 #pragma warning restore 612, 618
         }
     }

@@ -13,6 +13,8 @@ public class TenancyDbContext(DbContextOptions options) : DbContext(options)
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
+    public DbSet<WorkerBeat> WorkerBeats => Set<WorkerBeat>();
+
     public static void Configure(DbContextOptionsBuilder options, TenantDatabase database)
     {
         if (database.Provider == DatabaseProvider.Oracle)
@@ -52,6 +54,12 @@ public class TenancyDbContext(DbContextOptions options) : DbContext(options)
             tenant.Property(t => t.Name).HasMaxLength(200);
             tenant.Property(t => t.SchemaName).HasMaxLength(48);
             tenant.HasIndex(t => t.SchemaName).IsUnique();
+        });
+        modelBuilder.Entity<WorkerBeat>(beat =>
+        {
+            beat.ToTable(this.PortableTable("worker_heartbeat"));
+            beat.HasKey(b => b.WorkerId);
+            beat.Property(b => b.WorkerId).HasMaxLength(WorkerHeartbeat.WorkerMaxLength);
         });
     }
 }

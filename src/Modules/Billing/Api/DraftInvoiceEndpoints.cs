@@ -83,8 +83,9 @@ internal static class DraftInvoiceEndpoints
         })
             .RequirePermission(Permissions.DraftInvoicesIssue, Permissions.InvoicesIssue);
 
-        endpoints.MapGet("/api/invoice-jobs/{id:guid}", async (Guid id, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
-            await service.RequestAsync(id, await ActorAsync(http), ct) is { } view ? Results.Ok(view) : Results.NotFound())
+        // worker=true: also the workers' heartbeat while it waits or runs; a screen following several requests asks it of one per tick.
+        endpoints.MapGet("/api/invoice-jobs/{id:guid}", async (Guid id, bool? worker, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await service.RequestAsync(id, await ActorAsync(http), ct, worker ?? false) is { } view ? Results.Ok(view) : Results.NotFound())
             .RequireAuthorization().WithTags("Draft invoices");
 
         var drafts = endpoints.MapGroup("/api/draft-invoices").WithTags("Draft invoices");

@@ -160,7 +160,7 @@ internal sealed class PrebillExportSource(PrebillExports exports) : IListExportS
     {
         var q = new ListQueryString(query);
         // The number filter and the order, as the list reads them (PrebillService.Fields).
-        if (!PrebillService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var listProblems))
+        if (!PrebillService.TryParseList(q.Text("sort"), q.All("f"), out var criteria, out var listProblems))
         {
             return ListExportPlan.Invalid(listProblems);
         }

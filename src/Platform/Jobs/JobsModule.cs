@@ -25,9 +25,6 @@ public static class JobsModule
         services.AddScoped<IJobQueue, JobQueue>();
         services.AddSingleton<JobRunner>();
         services.AddSingleton<PeriodicJobs>();
-        // First of the periodic jobs (registration order), so a slow clean-up never makes the worker look gone.
-        services.AddScoped<IPeriodicJob, WorkerHeartbeatJob>();
-        services.AddScoped<IWorkerHeartbeat, WorkerHeartbeatReader>();
         return services;
     }
 

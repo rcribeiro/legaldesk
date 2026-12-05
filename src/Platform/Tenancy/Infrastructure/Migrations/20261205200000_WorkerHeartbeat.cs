@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace LegalDesk.Platform.Jobs.Infrastructure.Migrations
+namespace LegalDesk.Platform.Tenancy.Infrastructure.Migrations
 {
     /// <inheritdoc />
     public partial class WorkerHeartbeat : Migration
@@ -13,15 +13,15 @@ namespace LegalDesk.Platform.Jobs.Infrastructure.Migrations
         {
             migrationBuilder.CreateTable(
                 name: "worker_heartbeat",
+                schema: "platform",
                 columns: table => new
                 {
-                    id = table.Column<int>(type: "integer", nullable: false),
-                    seen_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    worker = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false)
+                    worker_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    seen_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("pk_worker_heartbeat", x => x.id);
+                    table.PrimaryKey("pk_worker_heartbeat", x => x.worker_id);
                 });
         }
 
@@ -29,7 +29,8 @@ namespace LegalDesk.Platform.Jobs.Infrastructure.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
-                name: "worker_heartbeat");
+                name: "worker_heartbeat",
+                schema: "platform");
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Platform.Calendar.Contracts;
@@ -50,6 +51,36 @@ internal sealed class IssueTerms
     /// arrangement's), else, on rows from before 2026-12-04, the Pre-bill's. Null: the issue is refused <see cref="NoBillingOffice"/>.
     /// </summary>
     public static Guid? OfficeOf(PrebillPayorTotal payor, Prebill prebill) => payor.BillingOfficeId ?? prebill.BillingOfficeId;
+
+    /// <summary>The refusal when another issue still has the Pre-bill pending (queued or running): it is never queued twice (§3.4.5).</summary>
+    public const string AlreadyIssuing = "already-issuing";
+
+    /// <summary>The refusal while the Pre-bill's amounts are being recalculated (a respread not yet clean).</summary>
+    public const string Recalculating = "recalculating";
+
+    /// <summary>
+    /// The rules the issue job applies and the bulk issue's check (§3.4.5 "Known refusals") announces, written once so they can't drift:
+    /// the series choice of a document (fees; the Pre-bill's currency against the platform's), amounts being recalculated, entries still
+    /// being marked by the previous act, and a pending unit of another issue.
+    /// </summary>
+    public static SeriesChoiceInput SeriesChoice(SeriesDocument document, string currency, IReadOnlyList<SeriesKind> activeKinds) =>
+        new(document, currency, BillingArrangement.DefaultCurrency, true, false, activeKinds);
+
+    /// <summary>Whether an office with these active kinds numbers the document for a Pre-bill in <paramref name="currency"/>.</summary>
+    public static bool HasSeries(SeriesDocument document, string currency, IReadOnlyList<SeriesKind> activeKinds) =>
+        InvoiceSeries.Choose(SeriesChoice(document, currency, activeKinds)) is not null;
+
+    /// <summary>A respread of the Pre-bill's totals not yet applied (<see cref="Recalculating"/>).</summary>
+    public static readonly Expression<Func<PrebillTotalsRow, bool>> IsRecalculating = t => t.RespreadGeneration != t.CleanGeneration;
+
+    /// <summary>The previous act's item status not yet applied (<c>items-still-marking</c>, §3.4.1).</summary>
+    public static readonly Expression<Func<Prebill, bool>> IsMarking = p => p.ItemStatusDone < p.ItemStatusGeneration;
+
+    /// <summary>The Pre-bills with a unit still pending in a queued or running request (<see cref="AlreadyIssuing"/>); a semi-join by the unit's prebill_id index.</summary>
+    public static IQueryable<Guid> Pending(BillingDbContext db) =>
+        db.IssueRequestUnits.Where(u => u.Outcome == IssueUnitOutcome.Pending
+            && db.IssueRequests.Any(r => r.Id == u.RequestId && (r.State == IssueRequestState.Queued || r.State == IssueRequestState.Running)))
+            .Select(u => u.PrebillId);
 
     /// <summary>Today in the Tenant's time zone (§7 D1).</summary>
     public DateOnly IssueDate { get; }

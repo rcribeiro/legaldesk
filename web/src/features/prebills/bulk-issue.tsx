@@ -134,7 +134,10 @@ export function BulkIssue({
     let stop = false;
     let failures = 0;
     const tick = async () => {
-      const answers = await Promise.all(jobs.ids.map((id) => api.get<Job>(`/api/invoice-jobs/${id}`)));
+      // The workers' heartbeat is the same for every request: asked of the first one only.
+      const answers = await Promise.all(
+        jobs.ids.map((id, i) => api.get<Job>(`/api/invoice-jobs/${id}${i === 0 ? "?worker=true" : ""}`)),
+      );
       if (stop) return;
       // An answer that isn't the request (not found, forbidden, or the server failing 5 times running): stop following and say so;
       // the issue goes on in the background and the list shows its result.
@@ -200,9 +203,7 @@ export function BulkIssue({
           ? m.countsChanged
           : code === "too-many"
             ? m.tooMany
-            : code === "already-issuing"
-              ? m.alreadyIssuing
-              : m.failed,
+            : m.failed,
     });
     changed.current();
   }

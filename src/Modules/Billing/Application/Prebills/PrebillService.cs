@@ -58,6 +58,26 @@ internal sealed partial class PrebillService(
         .ThenBy(p => p.Id)
         .SortByDefault("-generatedAt");
 
+    /// <summary>
+    /// The list's <c>sort</c> and <c>f</c>, as <see cref="Fields"/> reads them, and one more rule: the generation time sorts newest first
+    /// only (the list pages by that keyset), so <c>sort=generatedAt</c> is refused rather than ignored.
+    /// </summary>
+    public static bool TryParseList(string? sort, IEnumerable<string>? f, out ListCriteria<Prebill> criteria, out IReadOnlyList<ListProblem> problems)
+    {
+        if (!Fields.TryParse(sort, f, out criteria, out problems))
+        {
+            return false;
+        }
+
+        if (criteria.Sort is [{ Field.Name: "generatedAt", Descending: false }, ..])
+        {
+            problems = [new ListProblem("sort", "unknown-sort-field", "The prebills list sorts by generation time newest first only (sort=-generatedAt).")];
+            return false;
+        }
+
+        return true;
+    }
+
     /// <summary>Whether the list is sorted by number (ascending or not), rather than newest first.</summary>
     internal static bool? ByNumber(ListCriteria<Prebill>? criteria) =>
         criteria?.Sort is [{ Field.Name: "number", Descending: var descending }, ..] ? descending : null;

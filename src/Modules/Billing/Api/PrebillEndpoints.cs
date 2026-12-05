@@ -25,7 +25,7 @@ internal static class PrebillEndpoints
         // f and sort: the number (number:eq:98, number:between:90,120; sort=number or -number), PrebillService.Fields.
         prebills.MapGet("/", async (PrebillState? state, Guid? clientId, Guid? arrangementId, Guid? batchId, Guid? billingAttorneyId, DateOnly? feesTo,
             string? after, int? pageSize, string? tab, string? sort, string[]? f, PrebillService service, HttpContext http, CancellationToken ct) =>
-            !PrebillService.Fields.TryParse(sort, f, out var criteria, out var problems)
+            !PrebillService.TryParseList(sort, f, out var criteria, out var problems)
                 ? ListResults.Problems(problems)
                 : Results.Ok(await service.ListAsync(new PrebillQuery(state, clientId, arrangementId, batchId, billingAttorneyId, feesTo, after, pageSize ?? 25, tab, criteria),
                     await ActorAsync(http), ct)))

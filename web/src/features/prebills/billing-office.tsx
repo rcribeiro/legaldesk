@@ -1,6 +1,8 @@
+import { useId } from "react";
 import { Link } from "react-router";
 
 import { useAccess } from "@/auth/access";
+import { FieldHelpTip } from "@/components/ui/field-help-tip";
 import { Icon } from "@/components/ui/icon";
 import type { EntryRef } from "@/features/reference-lists/entry-ref";
 import { useI18n } from "@/i18n/i18n";
@@ -17,10 +19,22 @@ export function BillingOfficeLabel({ officeId }: { officeId: string | null }) {
   const { m } = useI18n(officeMessages);
   const label = useOfficeLabel();
   const office = useGet<EntryRef>(officeId ? `/api/reference-lists/offices/${officeId}` : null);
+  const helpId = useId();
+  // The help opens from the info button by keyboard, touch or pointer (FieldHelpTip), and is read with the label.
   return (
-    <span title={m.billingOfficeHelp} data-testid="prebill-billing-office" data-tour="prebill-billing-office">
-      <span className="text-muted-foreground">{m.billingOffice}: </span>
-      <span className="text-foreground">{!officeId ? "—" : office.status === "ok" ? label(office.data) : "…"}</span>
+    <span
+      className="inline-flex items-center gap-1"
+      data-testid="prebill-billing-office"
+      data-tour="prebill-billing-office"
+    >
+      <span>
+        <span className="text-muted-foreground">{m.billingOffice}: </span>
+        <span className="text-foreground">{!officeId ? "—" : office.status === "ok" ? label(office.data) : "…"}</span>
+      </span>
+      <FieldHelpTip help={m.billingOfficeHelp} helpId={helpId} />
+      <span id={helpId} className="sr-only">
+        {m.billingOfficeHelp}
+      </span>
     </span>
   );
 }

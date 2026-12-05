@@ -839,9 +839,9 @@ internal sealed class DraftInvoiceIssuer(
 
         await PrebillLocks.SectionsAsync(db, prebillId, await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId).Select(s => s.Position).ToListAsync(ct), ct);
         await PrebillLocks.TotalsAsync(db, prebillId, ct);
-        if (await db.PrebillTotals.AsNoTracking().AnyAsync(t => t.PrebillId == prebillId && t.RespreadGeneration != t.CleanGeneration, ct))
+        if (await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).AnyAsync(IssueTerms.IsRecalculating, ct))
         {
-            return new("recalculating", []);
+            return new(IssueTerms.Recalculating, []);
         }
 
         // The Issuance's row, after the totals and before the series (§3.4.3 item i): only the run stamped on it commits, and an older
@@ -858,7 +858,7 @@ internal sealed class DraftInvoiceIssuer(
         var document = issuance.Document;
         // The Series Kind (§3.3): for an Invoice by the Pre-bill's currency against the Functional Currency, then fees (expenses are refused
         // before this, expenses-not-supported); every Payor of the unit takes the same kind, so each office locks one series row.
-        var choice = new SeriesChoiceInput(document, prepared.Currency, BillingArrangement.DefaultCurrency, true, false, []);
+        var choice = IssueTerms.SeriesChoice(document, prepared.Currency, []);
         // Each Payor's document in its own office's series (§3.3; SISJURI pd_multipayer numbers a Payor billed from another office in that
         // office's series): one take per office, consecutive numbers in Payor order within it, the series rows locked in office order (level
         // 9, "(office, document, kind)"), all in this one transaction, so a refusal of any office rolls back every counter.

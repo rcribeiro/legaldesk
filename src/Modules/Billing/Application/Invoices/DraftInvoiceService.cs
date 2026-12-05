@@ -128,7 +128,7 @@ internal sealed class DraftInvoiceService(
 
     /// <summary>Whether the office has a series that numbers this document in this currency (fees, as the preview assumes).</summary>
     private static bool HasSeries(ILookup<(Guid Office, SeriesDocument Document), SeriesKind> kinds, Guid office, SeriesDocument document, string currency) =>
-        InvoiceSeries.Choose(new SeriesChoiceInput(document, currency, BillingArrangement.DefaultCurrency, true, false, kinds[(office, document)].ToList())) is not null;
+        IssueTerms.HasSeries(document, currency, kinds[(office, document)].ToList());
 
     /// <summary>
     /// <b>Encaminhar para minuta</b> (§3.4.2) or <b>para faturar</b> (§3.4.4): <i>Revisada</i> (±) → <i>Encaminhada para minuta</i> or
@@ -336,27 +336,43 @@ internal sealed class DraftInvoiceService(
             typed = JsonSerializer.Serialize(dueDates.ToDictionary(d => d.Key.ToString(CultureInfo.InvariantCulture), d => d.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
         }
 
-        // Pending: a request for it still waits or runs (a second click while the worker was down queued three requests for one Pre-bill
-        // on 2026-12-05; each later one was refused by its unit, but nothing should be queued twice). A semi-join by the unit's
-        // prebill_id index in the same statement; two requests saved at the same instant still pass, and their units are refused
-        // under the lock as before.
+        // One Pre-bill: its row is locked first, so a second click waits for the first one's transaction and then sees its pending unit
+        // (on 2026-12-05 a second click while the worker was down queued three requests for one Pre-bill; the later units were refused
+        // under the lock, but nothing should be queued twice). A selection keeps its documented behaviour: a Pre-bill pending in another
+        // request gets a unit refused already-issuing at once, the others are issued.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (ids.Count == 1)
+        {
+            try
+            {
+                if (await PrebillLocks.HeaderAsync(db, ids[0], ct) == 0)
+                {
+                    return Outcome<IssueRequestView>.Missing();
+                }
+            }
+            catch (PrebillBusyException)
+            {
+                return RefusedIssue(PrebillBusyException.Code, "Someone else is changing this prebill; try again in a moment.");
+            }
+        }
+
+        var pending = IssueTerms.Pending(db);
         var found = await db.Prebills.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new
         {
             p.Id,
             p.State,
             p.Version,
             Marking = p.ItemStatusDone < p.ItemStatusGeneration,
-            Pending = db.IssueRequestUnits.Any(u => u.PrebillId == p.Id && u.Outcome == IssueUnitOutcome.Pending
-                && db.IssueRequests.Any(r => r.Id == u.RequestId && (r.State == IssueRequestState.Queued || r.State == IssueRequestState.Running))),
+            Pending = pending.Contains(p.Id),
         }).ToListAsync(ct);
         if (found.Count != ids.Count)
         {
             return Outcome<IssueRequestView>.Missing();
         }
 
-        if (found.Any(p => p.Pending))
+        if (ids.Count == 1 && found[0].Pending)
         {
-            return RefusedIssue("already-issuing", "This prebill is already being issued: wait for that issue to finish.");
+            return RefusedIssue(IssueTerms.AlreadyIssuing, "This prebill is already being issued: wait for that issue to finish.");
         }
 
         if (ids.Count == 1)
@@ -417,9 +433,10 @@ internal sealed class DraftInvoiceService(
         db.IssueRequests.Add(request);
         // Each unit keeps the version its Pre-bill had now: the job refuses it stale if the Pre-bill changes while the request waits.
         var versions = found.ToDictionary(p => p.Id, p => p.Version);
-        db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, versions[id], typed, confirmed, actor.ProfileId)));
-        await SaveWithJobsAsync([request], actor, ct);
-        return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct, worker: false))!);
+        var busy = found.Where(p => p.Pending).Select(p => p.Id).ToHashSet();
+        db.IssueRequestUnits.AddRange(ids.Select((id, i) => Unit(request.Id, i + 1, id, versions[id], typed, busy.Contains(id), confirmed, actor.ProfileId)));
+        await SaveWithJobsAsync([request], actor, transaction, ct);
+        return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct))!);
     }
 
     /// <summary>
@@ -469,8 +486,9 @@ internal sealed class DraftInvoiceService(
         var state = PrebillStates.ForwardedFor(document);
         var forwarded = visible.Where(p => p.State == state);
         // In the list's order (newest first); ≤ 5,001 rows of (id, version) read once (≈ 200 KB).
+        var pending = IssueTerms.Pending(db);
         var found = await forwarded.OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id)
-            .Select(p => new { p.Id, p.Version }).Take(limits.BulkIssueMax + 1).ToListAsync(ct);
+            .Select(p => new { p.Id, p.Version, Pending = pending.Contains(p.Id) }).Take(limits.BulkIssueMax + 1).ToListAsync(ct);
         if (found.Count == 0)
         {
             return new(default, [new FieldProblem("", "nothing-to-issue", "No prebill matching these filters is released for these documents.")], Stale: true);
@@ -486,26 +504,20 @@ internal sealed class DraftInvoiceService(
             return new(default, [new FieldProblem("", "counts-changed", $"{found.Count} prebills now match these filters, not {expectedCount}. Check them and issue again.")], Stale: true);
         }
 
-        // Another issue still has some of them pending (two Users issuing the same filter): refused up front, rather than thousands of
-        // unit refusals. One semi-join by the unit's prebill_id index; two requests saved at the same instant still pass, and then
-        // each unit is refused under its Pre-bill's lock as before.
-        var busy = await forwarded.CountAsync(p => db.IssueRequestUnits.Any(u => u.PrebillId == p.Id && u.Outcome == IssueUnitOutcome.Pending
-            && db.IssueRequests.Any(r => r.Id == u.RequestId && (r.State == IssueRequestState.Queued || r.State == IssueRequestState.Running))), ct);
-        if (busy > 0)
-        {
-            return new(default, [new FieldProblem("", "already-issuing", $"{busy} of these prebills are already being issued. Wait for that issue to finish.")], Stale: true);
-        }
-
+        // Another issue still has some of them pending (two Users issuing the same filter): those get a unit refused already-issuing at
+        // once, as the dialog's check announced, and the others are issued (§3.4.5). The pending flag comes with the ids, from the same
+        // read; two requests saved at the same instant still pass, and then each unit is refused under its Pre-bill's lock as before.
         var requests = new List<IssueRequest>();
         foreach (var chunk in found.Chunk(limits.BulkIssueChunk))
         {
             var request = IssueRequest.Create(document, chunk.Length, actor.Login, clock.Now);
             requests.Add(request);
             db.IssueRequests.Add(request);
-            db.IssueRequestUnits.AddRange(chunk.Select((p, i) => IssueRequestUnit.Create(request.Id, i + 1, p.Id, p.Version, null)));
+            db.IssueRequestUnits.AddRange(chunk.Select((p, i) => Unit(request.Id, i + 1, p.Id, p.Version, null, p.Pending)));
         }
 
-        await SaveWithJobsAsync(requests, actor, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await SaveWithJobsAsync(requests, actor, transaction, ct);
         return Outcome<BulkIssueView>.Ok(new BulkIssueView(requests.Select(r => r.Id).ToList(), found.Count));
     }
 
@@ -523,8 +535,21 @@ internal sealed class DraftInvoiceService(
     {
         var state = PrebillStates.ForwardedFor(document);
         var forwarded = visible.Where(p => p.State == state);
+        // One read of the Pre-bills with the flags the issue checks (the same rules, IssueTerms), so the answer is about these Pre-bills
+        // and no other: one forwarded meanwhile is neither counted nor refused.
+        var pending = IssueTerms.Pending(db);
+        var recalculating = db.PrebillTotals.Where(IssueTerms.IsRecalculating).Select(t => t.PrebillId);
+        var marking = db.Prebills.Where(IssueTerms.IsMarking).Select(p => p.Id);
         var found = await forwarded.OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id)
-            .Select(p => new { p.Id, p.Number }).Take(limits.BulkIssueMax + 1).ToListAsync(ct);
+            .Select(p => new
+            {
+                p.Id,
+                p.Number,
+                Pending = pending.Contains(p.Id),
+                Marking = marking.Contains(p.Id),
+                Recalculating = recalculating.Contains(p.Id),
+            })
+            .Take(limits.BulkIssueMax + 1).ToListAsync(ct);
         if (found.Count == 0 || found.Count > limits.BulkIssueMax)
         {
             return new BulkIssueCheck(document, found.Count, 0, []);
@@ -564,15 +589,23 @@ internal sealed class DraftInvoiceService(
             }
         }
 
-        var busy = await forwarded.Where(p => db.IssueRequestUnits.Any(u => u.PrebillId == p.Id && u.Outcome == IssueUnitOutcome.Pending
-            && db.IssueRequests.Any(r => r.Id == u.RequestId && (r.State == IssueRequestState.Queued || r.State == IssueRequestState.Running))))
-            .Select(p => p.Id).Take(limits.BulkIssueMax).ToListAsync(ct);
-        busy.ForEach(id => Refuse("already-issuing", null, id));
-        var marking = await forwarded.Where(p => p.ItemStatusDone < p.ItemStatusGeneration).Select(p => p.Id).Take(limits.BulkIssueMax).ToListAsync(ct);
-        marking.ForEach(id => Refuse(DraftInvoiceIssuer.ItemsStillMarking, null, id));
-        var recalculating = await forwarded.Where(p => db.PrebillTotals.Any(t => t.PrebillId == p.Id && t.RespreadGeneration != t.CleanGeneration))
-            .Select(p => p.Id).Take(limits.BulkIssueMax).ToListAsync(ct);
-        recalculating.ForEach(id => Refuse("recalculating", null, id));
+        foreach (var p in found)
+        {
+            if (p.Pending)
+            {
+                Refuse(IssueTerms.AlreadyIssuing, null, p.Id);
+            }
+
+            if (p.Marking)
+            {
+                Refuse(DraftInvoiceIssuer.ItemsStillMarking, null, p.Id);
+            }
+
+            if (p.Recalculating)
+            {
+                Refuse(IssueTerms.Recalculating, null, p.Id);
+            }
+        }
 
         var names = await referenceLists.GetAsync(ReferenceList.Office, refused.Keys.Select(k => k.Office).OfType<Guid>().Distinct().ToList(), ct);
         var refusals = refused
@@ -584,6 +617,19 @@ internal sealed class DraftInvoiceService(
         return new BulkIssueCheck(document, found.Count, found.Count - refusedAny, refusals);
     }
 
+    /// <summary>A unit of a request; one whose Pre-bill another issue still has pending is refused <c>already-issuing</c> at once.</summary>
+    private static IssueRequestUnit Unit(
+        Guid requestId, int seq, Guid prebillId, int version, string? dueDates, bool pending, IReadOnlyCollection<Guid>? unapprovedConfirmed = null, Guid? issuerProfileId = null)
+    {
+        var unit = IssueRequestUnit.Create(requestId, seq, prebillId, version, dueDates, unapprovedConfirmed, issuerProfileId);
+        if (pending)
+        {
+            unit.Refuse(IssueTerms.AlreadyIssuing, null);
+        }
+
+        return unit;
+    }
+
     /// <summary>The Pre-bills a known refusal names for the User to open (the rest are counted).</summary>
     public const int RefusalExamples = 5;
 
@@ -591,9 +637,8 @@ internal sealed class DraftInvoiceService(
     /// Saves the tracked requests and their units and queues one issue job per request in the same transaction (§3.4.2): a request
     /// never exists without its job, nor a job without its request.
     /// </summary>
-    private async Task SaveWithJobsAsync(IReadOnlyList<IssueRequest> requests, Actor actor, CancellationToken ct)
+    private async Task SaveWithJobsAsync(IReadOnlyList<IssueRequest> requests, Actor actor, IDbContextTransaction transaction, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.SaveChangesAsync(ct);
         await jobs.EnqueueManyAsync(DraftInvoiceIssuer.Kind, requests.Select(r => r.Id).ToList(), actor.Login, transaction.GetDbTransaction(), ct);
         await transaction.CommitAsync(ct);
@@ -601,7 +646,7 @@ internal sealed class DraftInvoiceService(
 
     /// <summary>An issue request and how each of its Pre-bills ended (≤ 500 units, read whole).</summary>
     /// <param name="worker">Also read the worker heartbeat while it waits or runs (the screen's follow; not the answer to the click).</param>
-    public async Task<IssueRequestView?> RequestAsync(Guid requestId, Actor actor, CancellationToken ct, bool worker = true)
+    public async Task<IssueRequestView?> RequestAsync(Guid requestId, Actor actor, CancellationToken ct, bool worker = false)
     {
         var request = await db.IssueRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId, ct);
         if (request is null || (request.RequestedBy != actor.Login && !MaySeeAll(actor)))
@@ -690,7 +735,7 @@ internal sealed class DraftInvoiceService(
         }
 
         // Each office's series for the document, the Series Kind chosen as the commit will (InvoiceSeries.Choose, §3.3).
-        var choice = new SeriesChoiceInput(document, prebill.Currency, BillingArrangement.DefaultCurrency, true, false, []);
+        var choice = IssueTerms.SeriesChoice(document, prebill.Currency, []);
         var seriesRows = (await db.InvoiceSeries.AsNoTracking().Include(s => s.Reserved)
                 .Where(s => used.Contains(s.OfficeId) && s.Document == document && s.Active).ToListAsync(ct))
             .GroupBy(s => s.OfficeId)

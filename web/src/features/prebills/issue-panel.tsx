@@ -159,7 +159,7 @@ export function IssuePanel({
     let stop = false;
     let failures = 0;
     const tick = async () => {
-      const r = await api.get<RequestView>(`/api/invoice-jobs/${following}`);
+      const r = await api.get<RequestView>(`/api/invoice-jobs/${following}?worker=true`);
       if (stop) return;
       if (r.ok) setLive({ id: following, wait: issueWait(r.data.state, r.data.createdAt, r.data.worker) });
       // Someone else's request the User may not read: stop following; the page shows *Emitindo* until it is reloaded.
