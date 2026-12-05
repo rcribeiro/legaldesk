@@ -4,7 +4,7 @@ La **factura** es el documento de cobro del estudio. Cada factura viene de una [
 
 ## Lista de facturas
 
-Las pestañas separan las facturas por estado, cada una con su cantidad: **Emitidas**, **Anuladas** y **Todas**. Encima de la lista, los **totales de la pestaña** suman las facturas de la pestaña y de los filtros elegidos, un total por moneda: el importe neto y, debajo, los honorarios brutos y los descuentos. Cuando los filtros encuentran más de 50.000 facturas, las cantidades aparecen como "50.000+" y la pantalla pide un filtro (por ejemplo, por fecha de emisión) antes de mostrar los totales.
+Las pestañas separan las facturas por estado, cada una con su cantidad: **Emitidas**, **Anuladas** y **Todas**. Encima de la lista, los **totales de la pestaña** suman las facturas de la pestaña y de los filtros elegidos, un total por moneda: el importe neto y, debajo, los honorarios brutos y los descuentos. Cuando los filtros encuentran más de 50.000 facturas, **Todas** muestra "50.000+", las otras pestañas quedan sin cantidad y la pantalla pide un filtro (por ejemplo, por fecha de emisión) antes de mostrar los totales.
 
 En **Filtro avanzado**, filtra por número, tipo de serie, oficina de facturación, cliente, acuerdo de facturación, responsable de la facturación, emisión, vencimiento, moneda, importes, estado o número de la prefactura. Los filtros aparecen como etiquetas y quedan en la dirección de la página. Haz clic en **Número**, **Emisión** o **Vencimiento** para ordenar; la lista empieza por las facturas más recientes. **Exportar** descarga todas las facturas de la pestaña abierta, con los mismos filtros y el mismo orden.
 

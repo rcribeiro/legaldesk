@@ -46,6 +46,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<EbillingCodeSet> EbillingCodeSets => Set<EbillingCodeSet>();
     public DbSet<EbillingCode> EbillingCodes => Set<EbillingCode>();
     public DbSet<ChoicesGeneration> ChoiceGenerations => Set<ChoicesGeneration>();
+    public DbSet<PrebillItemSync> PrebillItemSyncs => Set<PrebillItemSync>();
 
     /// <summary>The Pre-load values migrated entries itself (Billing's Parity Run): it publishes no revaluation.</summary>
     internal bool SuppressOutbox { get; set; }
@@ -130,6 +131,15 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         LegalDesk.Platform.Messaging.Contracts.OutboxModel.MapOutbox(modelBuilder, this); // the Messaging module owns the table (ADR-0041 §3)
+
+        // The item-status consumer's position per Pre-bill (invoices.md §3.4.1): one row each, read and locked by key.
+        var sync = modelBuilder.Entity<PrebillItemSync>();
+        sync.ToTable(this.PortableTable("prebill_item_sync"), t => t.HasCheckConstraint("CK_PREBILL_ITEM_SYNC_TARGET",
+            $"{this.PortableTable("target")} IN ('billed', 'on-prebill', 'released')"));
+        sync.HasKey(x => x.PrebillId);
+        sync.Property(x => x.PrebillId).ValueGeneratedNever();
+        sync.Property(x => x.Target).HasMaxLength(PrebillItemSync.TargetMaxLength);
+        sync.Property(x => x.Generation).HasPortableName(this, "generation");
 
         var generation = modelBuilder.Entity<ChoicesGeneration>();
         generation.ToTable(this.PortableTable("choices_generation"));
@@ -307,7 +317,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         approvalChange.ToTable(this.PortableTable("time_entry_approval_history"), t => t.HasAllowedValues<ApprovalStatus>(this, "status"));
         approvalChange.Property(c => c.Id).ValueGeneratedNever();
         approvalChange.HasIndex(c => new { c.TimeEntryId, c.ChangedAt }); // no foreign key: the history outlives a deleted entry
-        approvalChange.Property(c => c.Action).HasMaxLength(20);
+        approvalChange.Property(c => c.Action).HasMaxLength(32);
         approvalChange.Property(c => c.Status).HasConversion<string>().HasMaxLength(10);
         approvalChange.Property(c => c.Reasons).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         approvalChange.Property(c => c.Text).HasPortableName(this, "change_text").HasMaxLength(TimeEntryApprovalChange.TextMaxLength);

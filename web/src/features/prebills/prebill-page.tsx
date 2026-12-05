@@ -153,7 +153,9 @@ export function PrebillPage() {
   const [editTotal, setEditTotal] = useState<EditTotalOpen | null>(null);
   const [navVersion, setNavVersion] = useState(0);
   const [sectionVersion, setSectionVersion] = useState(0);
-  const result = useGet<Prebill>(`/api/prebills/${id}`, reload, true);
+  // The header alone is polled while the entries' status is applied; the tabs and panels follow `reload`.
+  const [headerPoll, setHeaderPoll] = useState(0);
+  const result = useGet<Prebill>(`/api/prebills/${id}`, reload + headerPoll, true);
   const detailResult = useGet<PrebillSectionDetail>(
     matterId ? `/api/prebills/${id}/matters/${matterId}` : null,
     sectionVersion,
@@ -164,6 +166,22 @@ export function PrebillPage() {
       ? detailResult.data
       : null;
   const prebill = result.status === "ok" ? result.data : null;
+  // The entries' status is still being applied after an act (docs/specs/invoices.md §3.4.1): show how far and read the header again every
+  // 5 s (only the header: the visible tab may be a 1,000,000-line grid); once it is done, everything is read again once.
+  const marking = prebill?.itemStatus?.progress ?? null;
+  const wasMarking = useRef(false);
+  useEffect(() => {
+    if (marking === null) {
+      if (wasMarking.current) {
+        wasMarking.current = false;
+        setReload((n) => n + 1);
+      }
+      return;
+    }
+    wasMarking.current = true;
+    const timer = setTimeout(() => setHeaderPoll((n) => n + 1), 5000);
+    return () => clearTimeout(timer);
+  }, [marking, headerPoll]);
   const seesArrangements = can("billing-arrangements.view") || can("billing-arrangements.edit");
   const reviewAny = can("prebills.review-edit");
   // The Section Reviewer acts on their sections only with "Revisar pré-faturas dos meus casos" (owner decision 2026-12-04).
@@ -890,6 +908,17 @@ export function PrebillPage() {
               <Icon name="refresh" size="sm" /> {m.regenerate}
             </Button>
           </span>
+        </div>
+      )}
+
+      {marking !== null && (
+        <div
+          role="status"
+          data-testid="items-marking"
+          className="flex shrink-0 items-center gap-2 rounded-sm border px-3 py-1.5 text-sm text-muted-foreground"
+        >
+          <Icon name="sync" size="sm" />
+          {format(m.itemsMarking, { progress: String(marking) })}
         </div>
       )}
 

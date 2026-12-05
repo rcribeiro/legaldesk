@@ -15,7 +15,8 @@ public interface IJobQueue
 
     /// <summary>
     /// Queues one job per subject in the caller's <paramref name="transaction"/> (one save): they exist only if it commits, so a
-    /// request and its job are written together. Returns the jobs' ids in the subjects' order.
+    /// request and its job are written together. The transaction must be on the current Tenant's schema (a connection of one of its
+    /// module contexts): the jobs go in that schema's queue. Returns the jobs' ids in the subjects' order.
     /// </summary>
     Task<IReadOnlyList<Guid>> EnqueueManyAsync(
         string kind, IReadOnlyList<Guid> subjectIds, string requestedBy, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);

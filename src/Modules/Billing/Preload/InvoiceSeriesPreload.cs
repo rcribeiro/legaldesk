@@ -35,7 +35,13 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
     private const string User = "migration";
 
     private static readonly string[] Preferences =
-        ["DIFNUMFATINTER", "DIFNUMFATDESP", "DIFNUMFATHON", "NUMINIFATINTER", "NUMINIFATDESP", "NUMINIFATHON"];
+        ["DIFNUMFATINTER", "DIFNUMFATDESP", "DIFNUMFATHON", "NUMINIFATINTER", "NUMINIFATDESP", "NUMINIFATHON", MonthClosing];
+
+    /// <summary>
+    /// SISJURI's firm-wide month closing (<c>SSJR.FAT_FN_DATAEMICANCFATURA</c>, read without an office): <c>S</c> dates invoices on the
+    /// last day of the oldest open closing month. The platform dates Invoices today (invoices.md §7 Q1), so <c>S</c> is warned.
+    /// </summary>
+    private const string MonthClosing = "UTILFECHAMENTOFAT";
 
     public string Name => "billing.invoice-series";
 
@@ -68,6 +74,9 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
         // Two Invoice series of one office whose ranges overlap after the run (SISJURI bands against a series a Tenant Admin added or
         // changed): loaded as they are; the firm moves one range in Séries de faturas before issuing (invoices.md §3.3, §6.6).
         new("series-overlap", "spec:invoices"),
+        // UTILFECHAMENTOFAT = 'S': SISJURI dated invoices on the last day of the oldest open closing month; the platform dates them
+        // today until the month-closing back-dating Tenant setting exists (invoices.md §6.3, §7 Q1).
+        new("legacy-month-closing-dates", "spec:invoices"),
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -94,6 +103,10 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
 
         var offices = await OfficesAsync(context, codes, ct);
         var preferences = await PreferencesAsync(context, ct);
+        if (UsesMonthClosing(preferences.TryGetValue(MonthClosing, out var closing) ? closing : null))
+        {
+            report.Warning("legacy-month-closing-dates", MonthClosing);
+        }
         var reserved = new Dictionary<long, List<NumberRange>>();
         if (reservedTable)
         {
@@ -267,6 +280,16 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
     /// The office's bands from its preferences (ATU:10562-10790): standard always, each other band from its first number up to the next
     /// band's first number − 1. All three together is refused by SISJURI (-20051, ATU:10788-10789): a Problem here.
     /// </summary>
+    /// <summary>
+    /// Whether SISJURI dated some office's invoices by its month closing: <c>UTILFECHAMENTOFAT</c> is <c>'S'</c> (any case, padded) for
+    /// the firm or in an office exception. Absent, <c>'N'</c> or anything else: dated the day they were issued, as here.
+    /// </summary>
+    internal static bool UsesMonthClosing((string? General, Dictionary<long, string> ByOffice)? preference)
+    {
+        static bool Yes(string? value) => string.Equals(value?.Trim(), "S", StringComparison.OrdinalIgnoreCase);
+        return preference is { } p && (Yes(p.General) || p.ByOffice.Values.Any(Yes));
+    }
+
     internal static List<Band> Bands(long code, Dictionary<string, (string? General, Dictionary<long, string> ByOffice)> preferences, EntityReport report)
     {
         string? Pref(string name) =>

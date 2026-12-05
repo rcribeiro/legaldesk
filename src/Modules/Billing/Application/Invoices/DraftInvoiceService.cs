@@ -245,7 +245,7 @@ internal sealed class DraftInvoiceService(
             typed = JsonSerializer.Serialize(dueDates.ToDictionary(d => d.Key.ToString(CultureInfo.InvariantCulture), d => d.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
         }
 
-        var found = await db.Prebills.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.State, p.Version }).ToListAsync(ct);
+        var found = await db.Prebills.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.State, p.Version, Marking = p.ItemStatusDone < p.ItemStatusGeneration }).ToListAsync(ct);
         if (found.Count != ids.Count)
         {
             return Outcome<IssueRequestView>.Missing();
@@ -264,6 +264,12 @@ internal sealed class DraftInvoiceService(
                 return document == SeriesDocument.Invoice
                     ? RefusedIssue("invalid-state", "Only a prebill released for an invoice can have its invoices issued.")
                     : RefusedIssue("invalid-state", "Only a prebill released for a draft invoice can have its draft invoices issued.");
+            }
+
+            if (one.Marking)
+            {
+                // The previous act's entries are still being updated (invoices.md §3.4.1): one generation at a time.
+                return RefusedIssue(DraftInvoiceIssuer.ItemsStillMarking, "This prebill's entries are still being updated by the previous issue; try again in a few minutes.");
             }
         }
 

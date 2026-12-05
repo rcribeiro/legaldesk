@@ -624,6 +624,55 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.ToTable("NARRATIVE_SHORTCUT", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.PrebillItemSync", b =>
+                {
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PREBILL_ID");
+
+                    b.Property<Guid?>("AfterEntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("AFTER_ENTRY_ID");
+
+                    b.Property<int>("Applied")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("APPLIED");
+
+                    b.Property<bool>("Finished")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("FINISHED");
+
+                    b.Property<int>("Generation")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("GENERATION");
+
+                    b.Property<Guid?>("InvoiceRef")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("INVOICE_REF");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("TARGET");
+
+                    b.Property<int>("Total")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("TOTAL");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.HasKey("PrebillId")
+                        .HasName("PK_PREBILL_ITEM_SYNC");
+
+                    b.ToTable("PREBILL_ITEM_SYNC", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_ITEM_SYNC_TARGET", "TARGET IN ('billed', 'on-prebill', 'released')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1278,6 +1327,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("HAS_APPROVAL_RESPONSE");
 
+                    b.Property<Guid?>("InvoiceRef")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("INVOICE_REF");
+
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
                         .HasColumnType("NVARCHAR2(100)")
@@ -1434,8 +1487,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 
                     b.Property<string>("Action")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("NVARCHAR2(20)")
+                        .HasMaxLength(32)
+                        .HasColumnType("NVARCHAR2(32)")
                         .HasColumnName("ACTION");
 
                     b.Property<DateTimeOffset>("ChangedAt")
