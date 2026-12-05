@@ -141,7 +141,7 @@ internal sealed class DraftInvoiceIssuer(
                 .Where(i => i.PrebillId == unit.PrebillId && i.RequestId == requestId && i.State == IssuanceState.Preparing).Select(i => (Guid?)i.Id).FirstOrDefaultAsync(ct);
             if (preparing is { } id)
             {
-                await FailAsync(unit.PrebillId, id, "not-finished", user, AnyRun, ct);
+                await FailEndedAsync(requestId, unit.PrebillId, id, user, ct);
             }
 
             // FailAsync cleared the tracker: written by a conditional update, which also leaves a unit a late commit issued as issued.
@@ -154,6 +154,32 @@ internal sealed class DraftInvoiceIssuer(
         ended.End(end.ErrorCode, clock.Now);
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>
+    /// Fails a unit's <c>preparing</c> Issuance at the job's end. The job has already ended for good, so nothing would retry it: a
+    /// <c>busy</c> (a commit holding the header or the Issuance row past 5 s) is tried again a few times, a second apart and more,
+    /// before it escapes to the runner's log with the Pre-bill still <i>Emitindo</i> (invoices.md §3.4.3, "Bookkeeping").
+    /// </summary>
+    private async Task FailEndedAsync(Guid requestId, Guid prebillId, Guid issuanceId, string user, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await FailAsync(prebillId, issuanceId, "not-finished", user, AnyRun, ct);
+                return;
+            }
+            catch (PrebillBusyException) when (attempt < EndedBusyAttempts)
+            {
+                log.LogWarning("Issue request {RequestId}: Pre-bill {PrebillId} busy while its job ended, try {Attempt} of {Attempts}",
+                    requestId, prebillId, attempt, EndedBusyAttempts);
+                await Task.Delay(TimeSpan.FromSeconds(attempt), ct);
+            }
+        }
+    }
+
+    /// <summary>How many times the job's end tries to fail a unit's Issuance that stays locked (each try waits up to 5 s).</summary>
+    internal const int EndedBusyAttempts = 4;
 
     /// <summary>
     /// One unit, counted (§3.4.3 item vi): each start is counted in its own transaction first, so a unit whose run keeps failing, even by
