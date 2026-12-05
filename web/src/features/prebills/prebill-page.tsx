@@ -71,6 +71,8 @@ import { panelMessages } from "./panel-messages";
 import { SectionDetails } from "./section-details";
 import { useGet } from "./use-get";
 import { useGridQuery } from "./grid-query";
+import { linesApi } from "./line-filter";
+import { LinesFilterBar } from "./lines-filter-bar";
 import { navArrange, navFields, navNames } from "./nav-query";
 import { useSectionNav } from "./use-section-nav";
 import { workspaceMessages } from "./workspace-messages";
@@ -233,9 +235,20 @@ export function PrebillPage() {
     () => new Map(categoriesResult.status === "ok" ? categoriesResult.data.map((c) => [c.id, c]) : []),
     [categoriesResult],
   );
+  const categoriesList = useMemo(() => [...categories.values()], [categories]);
 
   // The grid's combobox choices and the Billing Increment (↑/↓ in a time cell), read once per Pre-bill when a section opens.
-  const choicesResult = useGet<EditChoices>(matterId ? `/api/prebills/${id}/edit-choices` : null);
+  // Also the entries' filter's billed-as choices in Todos os casos › Lançamentos (≤ 2,000, read once per Pre-bill).
+  const choicesResult = useGet<EditChoices>(
+    matterId || (tab === "review" && allView === "lines") ? `/api/prebills/${id}/edit-choices` : null,
+  );
+  const lineQuery = useGridQuery("l");
+  const lineFilter = useMemo(
+    () => linesApi(lineQuery.conditions, lineQuery.join),
+    [lineQuery.conditions, lineQuery.join],
+  );
+  const lineSort = useMemo(() => linesApi([], "and", lineQuery.sort), [lineQuery.sort]);
+  const openLineFilter = useRef<(() => void) | null>(null);
   const timeSettings = useGet<TimeEntrySettings>(matterId ? "/api/time-entries/settings" : null);
 
   // The segment waits for the first answer when the address doesn't name one (Meus for a reviewer, A revisar for review-edit).
@@ -264,17 +277,23 @@ export function PrebillPage() {
   // Todos os casos › Lançamentos groups the listed sections' lines: the first page of the list (≤ 400 sections), whose summary is
   // one request (§11); on a larger Pre-bill a narrower segment or a search reaches the others.
   const grouped = useMemo(() => (list ?? []).slice(0, NAV_PAGE), [list]);
+  const allMatters = useMemo(
+    () => grouped.map((row) => ({ id: row.matterId, label: `${row.code} · ${row.title}` })),
+    [grouped],
+  );
   /** Every row the browser holds: the whole Pre-bill up to 400 sections, the rows read so far above. */
   const held = partial ? rows : (nav?.items ?? []);
 
   /** The navigator's state (segment, sort, search) stays in the address, so a link reproduces the view. */
   const keep = useMemo(() => {
     const kept = new URLSearchParams();
-    for (const k of ["seg", "nsort", "q"]) {
+    // The navigator's view and the entries' filter follow the User from section to section (the entries' sort is a section's own).
+    for (const k of ["seg", "nsort", "q", "ljoin"]) {
       const v = search.get(k);
       if (v) kept.set(k, v);
     }
     for (const v of search.getAll("nf")) kept.append("nf", v);
+    for (const v of search.getAll("lf")) kept.append("lf", v);
     const text = kept.toString();
     return text ? `?${text}` : "";
   }, [search]);
@@ -1090,9 +1109,24 @@ export function PrebillPage() {
               )}
               {/* The grid is the one region that scrolls, with its header and totals row stuck to it and its pager in the
                   footer (one scroll level). The section's details live in the panel on the right (§2.4). */}
-              <section aria-label={m.linesTitle} className="flex min-h-0 flex-1 flex-col" data-tour="section-lines">
+              <section
+                aria-label={m.linesTitle}
+                className="flex min-h-0 flex-1 flex-col gap-1"
+                data-tour="section-lines"
+              >
+                <LinesFilterBar
+                  query={lineQuery}
+                  amounts={amounts}
+                  categories={categoriesList}
+                  professionals={choicesResult.status === "ok" ? choicesResult.data.professionals : []}
+                  matters={null}
+                  openRef={openLineFilter}
+                />
                 <LinesGrid
-                  key={`${prebill.id}-${detail.section.position}-${gridEpoch}`}
+                  key={`${prebill.id}-${detail.section.position}-${gridEpoch}-${lineFilter}-${lineSort}`}
+                  lineView={{ filter: lineFilter, sort: lineSort }}
+                  sorting={{ keys: lineQuery.sort, onSort: lineQuery.setSort }}
+                  onFilterKey={() => openLineFilter.current?.()}
                   prebillId={prebill.id}
                   scope={{
                     kind: "section",
@@ -1186,8 +1220,19 @@ export function PrebillPage() {
                   {format(gl.allLinesCut, { n: count(grouped.length) })}
                 </p>
               )}
+              <LinesFilterBar
+                query={lineQuery}
+                amounts={amounts}
+                categories={categoriesList}
+                professionals={choicesResult.status === "ok" ? choicesResult.data.professionals : []}
+                matters={allMatters}
+                openRef={openLineFilter}
+              />
               <LinesGrid
-                key={`${prebill.id}-all-${grouped.map((row) => row.position).join(",")}`}
+                key={`${prebill.id}-all-${grouped.map((row) => row.position).join(",")}-${lineFilter}`}
+                lineView={{ filter: lineFilter, sort: "" }}
+                sorting={{ keys: [], onSort: () => {}, disabledReason: gl.filterSortAll }}
+                onFilterKey={() => openLineFilter.current?.()}
                 prebillId={prebill.id}
                 scope={{
                   kind: "all",

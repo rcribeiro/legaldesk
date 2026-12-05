@@ -47,6 +47,29 @@ public sealed partial class ListCriteria<T>
     public IQueryable<T> Filter(IQueryable<T> query) =>
         Conditions.Aggregate(query, (q, c) => q.Where(Predicate(c, inMemory: false)));
 
+    /// <summary>
+    /// Keeps the rows that meet at least one condition (an advanced filter's "OU", one level), in the database; with no condition,
+    /// every row.
+    /// </summary>
+    public IQueryable<T> FilterAny(IQueryable<T> query)
+    {
+        if (Conditions.Count == 0)
+        {
+            return query;
+        }
+
+        var row = Expression.Parameter(typeof(T), "row");
+        Expression? any = null;
+        foreach (var condition in Conditions)
+        {
+            var predicate = Predicate(condition, inMemory: false);
+            var body = new ParameterSwap(predicate.Parameters[0], row).Visit(predicate.Body);
+            any = any is null ? body : Expression.OrElse(any, body);
+        }
+
+        return query.Where(Expression.Lambda<Func<T, bool>>(any!, row));
+    }
+
     /// <summary>Keeps the rows that meet every condition, in memory.</summary>
     public IEnumerable<T> Filter(IEnumerable<T> rows)
     {

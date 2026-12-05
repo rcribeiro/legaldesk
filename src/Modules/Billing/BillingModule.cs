@@ -120,6 +120,7 @@ public static class BillingModule
         services.AddScoped<Application.Prebills.PrebillRespreadKick>();
         services.AddScoped<Application.Prebills.PrebillReviewRequests>();
         services.AddScoped<Application.Prebills.PrebillEditChoices>(); // the grid's comboboxes, cached per Pre-bill (prebill-review-ux-v2 §4.1)
+        services.AddBoundedCache<Application.Prebills.PrebillLineSummaries>("billing.prebill-lines-summary", Application.Prebills.PrebillService.SummarySizeLimitBytes);
         services.AddBoundedCache<Application.Prebills.PrebillEditChoices>("billing.prebill-edit-choices", Application.Prebills.PrebillEditChoices.SizeLimitBytes);
         services.AddScoped<Application.Prebills.PrebillReviewEdits>(); // review edits written to the Time Entry (prebill-review §3.1, plan step 8)
         services.AddScoped<Application.Prebills.PrebillEditTotal>(); // Edit Total and its undo (prebill-review §3.5, §3.8.7, plan step 10)
