@@ -1,7 +1,10 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Domain;
@@ -12,6 +15,7 @@ using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -22,7 +26,7 @@ namespace LegalDesk.Host.Api.Tests;
 /// last run applied, never with the entry, so a Pre-bill review edit is no divergence. A fake legacy source lets the rows change
 /// between runs.
 /// </summary>
-public sealed class TimeEntriesPreloadOwnedTests(DatabaseFixture database) : PrebillEmissionTestBase(database)
+public sealed partial class TimeEntriesPreloadOwnedTests(DatabaseFixture database) : PrebillEmissionTestBase(database)
 {
     [Fact]
     public async Task A_rerun_leaves_the_entries_the_platform_owns_alone()
@@ -104,10 +108,13 @@ public sealed class TimeEntriesPreloadOwnedTests(DatabaseFixture database) : Pre
 
         // Second run, the legacy unchanged: the owned entries are kept, counted as updated, and nothing is reported, the review edit
         // included. The reconciliation balances.
-        var second = await RunAsync(s, source, ct);
+        var writes = new ConcurrentQueue<string>();
+        var second = await RunAsync(s, source, ct, writes);
         Assert.DoesNotContain(second.Warnings, w => w.Code == "entry-owned-by-platform");
         Assert.Equal(2L, second.Totals["entry-owned-by-platform"]);
         Assert.Equal(second.Read, second.Created + second.Updated + second.Merged + second.Problems.Count);
+        // Nothing changed in the legacy, so nothing is written to the entries or their reasons: no lock, no delete, no update.
+        Assert.DoesNotContain(writes, c => EntryWrite().IsMatch(c));
 
         // The legacy changes every row: 90 minutes, ts-1 approved there, ts-2's rejection reason and fractional time gone.
         foreach (var id in source.Rows.Keys.ToList())
@@ -118,7 +125,9 @@ public sealed class TimeEntriesPreloadOwnedTests(DatabaseFixture database) : Pre
         source.Rows["ts-1"] = source.Rows["ts-1"] with { Approved = true };
         source.Rows["ts-2"] = source.Rows["ts-2"] with { Rejected = false };
         source.Reasons.Clear();
-        var third = await RunAsync(s, source, ct);
+        var changed = new ConcurrentQueue<string>();
+        var third = await RunAsync(s, source, ct, changed);
+        Assert.Contains(changed, c => EntryWrite().IsMatch(c)); // the capture sees writes when there are some
         Assert.Equal(["ts-1", "ts-2"], third.Warnings.Where(w => w.Code == "entry-owned-by-platform").Select(w => w.LegacyId).Order(StringComparer.Ordinal));
         Assert.Equal(third.Read, third.Created + third.Updated + third.Merged + third.Problems.Count);
         await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
@@ -140,14 +149,85 @@ public sealed class TimeEntriesPreloadOwnedTests(DatabaseFixture database) : Pre
         }
     }
 
-    private static async Task<EntityReport> RunAsync(Setup s, FakeSource source, CancellationToken ct)
+    /// <summary>An insert, update or delete of a time entry or its rejection reasons, on PostgreSQL or Oracle (any quoting, any case).</summary>
+    [GeneratedRegex(@"^\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+\S*time_entry(_rejection_reason)?\b", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex EntryWrite();
+
+    /// <summary>Runs the step; with <paramref name="commands"/>, the text of the database commands it sends that may have written.</summary>
+    private static async Task<EntityReport> RunAsync(Setup s, FakeSource source, CancellationToken ct, ConcurrentQueue<string>? commands = null)
     {
         await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
         var step = scope.ServiceProvider.GetServices<IPreloadStep>().Single(x => x.Name == "time-expense.time-entries");
         var report = new PreloadReport();
-        await step.RunAsync(new PreloadContext(source, dryRun: false, report), ct);
+        using var run = new Activity("time-entries-preload-test").Start();
+        var tag = Guid.NewGuid().ToString();
+        run.SetTag(CommandCapture.Tag, tag);
+        using (commands is null ? null : CommandCapture.Start(tag, commands))
+        {
+            await step.RunAsync(new PreloadContext(source, dryRun: false, report), ct);
+        }
+
         Assert.Empty(report.For("time-entry").Problems);
         return report.For("time-entry");
+    }
+
+    /// <summary>
+    /// The text of the EF Core commands sent under one Activity tag (the test's run only, never a parallel test's) that may have
+    /// written: every command but a statement that reported 0 rows affected (an UPDATE whose filter kept no row writes nothing).
+    /// </summary>
+    private static class CommandCapture
+    {
+        public const string Tag = "preload.test";
+        private static readonly ConcurrentDictionary<string, ConcurrentQueue<string>> Runs = new(StringComparer.Ordinal);
+        private static int _subscribed;
+
+        public static IDisposable Start(string tag, ConcurrentQueue<string> into)
+        {
+            Runs[tag] = into;
+            if (Interlocked.Exchange(ref _subscribed, 1) == 0)
+            {
+                DiagnosticListener.AllListeners.Subscribe(new Observer<DiagnosticListener>(listener =>
+                {
+                    if (listener.Name == "Microsoft.EntityFrameworkCore")
+                    {
+                        listener.Subscribe(new Observer<KeyValuePair<string, object?>>(e =>
+                        {
+                            if (e.Value is CommandExecutedEventData data && !(data.Result is int rows && rows == 0))
+                            {
+                                for (var activity = Activity.Current; activity is not null; activity = activity.Parent)
+                                {
+                                    if (activity.GetTagItem(Tag) is string t && Runs.TryGetValue(t, out var queue))
+                                    {
+                                        queue.Enqueue(data.Command.CommandText);
+                                        return;
+                                    }
+                                }
+                            }
+                        }), name => name == "Microsoft.EntityFrameworkCore.Database.Command.CommandExecuted");
+                    }
+                }));
+            }
+
+            return new Stop(tag);
+        }
+
+        private sealed class Stop(string tag) : IDisposable
+        {
+            public void Dispose() => Runs.TryRemove(tag, out _);
+        }
+
+        private sealed class Observer<T>(Action<T> next) : IObserver<T>
+        {
+            public void OnCompleted()
+            {
+            }
+
+            public void OnError(Exception error)
+            {
+            }
+
+            public void OnNext(T value) => next(value);
+        }
     }
 
     /// <summary>One legacy time row; synthetic values only.</summary>

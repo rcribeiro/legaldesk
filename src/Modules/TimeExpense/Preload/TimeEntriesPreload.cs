@@ -479,27 +479,32 @@ internal sealed class TimeEntriesPreload(
             // by LoadEntryReasonsAsync, never for an entry the platform owns.
             await using (var transaction = await db.Database.BeginTransactionAsync(ct))
             {
-                // Ownership again, inside the transaction and under the entries' row locks: an entry a Pre-bill took since the first
-                // read is left alone too (its pending writes dropped, its reasons and Data Issues untouched), and no link can commit
-                // between this read and the reasons' delete and the save, since linking writes the same rows. A save that still fails
-                // (a deadlock, a concurrency token) fails the run, which the operator runs again (ADR-0017); nothing retries by itself.
-                var unowned = existing.Values.Where(e => !owned.Contains(e.Id)).Select(e => e.Id).Order().ToList();
-                await LockAsync(unowned, ct);
-                foreach (var taken in await OwnedNowAsync(unowned, ct))
+                // The reasons' delete is the one write the entry's Version doesn't guard. So the entries that have reasons (read by
+                // the reasons' primary key, 500 a statement) are locked and their ownership read again: one a Pre-bill took since
+                // the first read is left alone (its pending writes dropped, its reasons and Data Issues untouched), and no link can
+                // commit before this batch does, since linking writes the same rows. An entry without reasons takes no lock: a link
+                // committed in between fails the save on its Version. A failed save fails the run, which the operator runs again
+                // (ADR-0017); nothing retries by itself.
+                var withReasons = await WithReasonsAsync(existing.Values.Where(e => !owned.Contains(e.Id)).Select(e => e.Id).ToList(), ct);
+                if (withReasons.Count > 0)
                 {
-                    owned.Add(taken);
-                    db.Entry(existing.Values.First(e => e.Id == taken)).State = EntityState.Detached;
-                    migrated.Remove(taken);
-                    issues.RemoveAll(i => i.RecordId == taken);
+                    await LockAsync(withReasons, ct);
+                    foreach (var taken in await OwnedNowAsync(withReasons, ct))
+                    {
+                        owned.Add(taken);
+                        db.Entry(existing.Values.First(e => e.Id == taken)).State = EntityState.Detached;
+                        migrated.Remove(taken);
+                        issues.RemoveAll(i => i.RecordId == taken);
+                    }
+
+                    var cleared = withReasons.Where(id => !owned.Contains(id)).ToList();
+                    if (cleared.Count > 0)
+                    {
+                        await db.TimeEntryRejectionReasons.WhereIn(r => r.TimeEntryId, cleared).ExecuteDeleteAsync(ct);
+                    }
                 }
 
                 ownedSoFar.UnionWith(owned);
-                var existingIds = existing.Values.Where(e => !owned.Contains(e.Id)).Select(e => e.Id).ToList();
-                if (existingIds.Count > 0)
-                {
-                    await db.TimeEntryRejectionReasons.WhereIn(r => r.TimeEntryId, existingIds).ExecuteDeleteAsync(ct);
-                }
-
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
             }
@@ -539,6 +544,18 @@ internal sealed class TimeEntriesPreload(
         }
 
         return owned;
+    }
+
+    /// <summary>Of these entries, those with rejection reasons, in id order: the reasons' primary key, 500 ids a statement.</summary>
+    private async Task<IReadOnlyList<Guid>> WithReasonsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var found = new HashSet<Guid>();
+        foreach (var chunk in ids.Chunk(500))
+        {
+            found.UnionWith(await db.TimeEntryRejectionReasons.AsNoTracking().Where(r => chunk.Contains(r.TimeEntryId)).Select(r => r.TimeEntryId).Distinct().ToListAsync(ct));
+        }
+
+        return found.Order().ToList();
     }
 
     /// <summary>

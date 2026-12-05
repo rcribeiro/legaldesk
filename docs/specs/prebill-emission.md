@@ -385,23 +385,24 @@ The Time Entries Pre-load runs again until the Cutover (ADR-0017), and on each r
 - `time_entry.invoice_ref` is set (our Invoice billed it, invoices.md §3.4);
 - or the entry is on a Pre-bill of ours in any state but Canceled. `OnPreBill` alone can't tell, because the legacy pre-bill lock (§6.3) sets it too. So Time & Expense asks Billing through `IPlatformPrebillItems.HeldAsync` (`Billing.Contracts`), and only about entries with `OnPreBill`.
 
-**Concurrency.** Ownership is read when the batch loads and again inside the batch's transaction, under the batch's row locks on its entries (a no-op update of their `Version`, in id order, 500 a statement), just before the rejection reasons are cleared and the changes saved. Linking an entry to a Pre-bill updates the same row, so a link either committed before that read, and the entry is left alone (its pending changes dropped, its reasons and Data Issues untouched), or waits for the batch to commit. The rejection-reason pass after the batches skips every entry found owned.
+**Concurrency.** Ownership is read when the batch loads. The one write the entry's `Version` doesn't guard is the delete of its rejection reasons, so inside the batch's transaction the entries that have reasons, and only those, are locked (a no-op update of their `Version`, in id order, 500 a statement) and their ownership read again before the delete. Linking an entry to a Pre-bill updates the same row, so a link either committed before that read, and the entry is left alone (its pending changes dropped, its reasons and Data Issues untouched), or waits for the batch to commit. An entry without reasons takes no lock: its field writes are guarded by its `Version` (a concurrency token), so a link committed in between fails the save. The rejection-reason pass after the batches skips every entry found owned.
 
 **A failed save fails the run.** A save that still fails (a deadlock with Pre-bill generation, or an entry's `Version` concurrency token) fails the whole Pre-load run with the error, and the batches already committed stay. The operator runs it again (ADR-0017: every run is a re-run, matched by legacy key); nothing retries by itself.
 
 **Volumes and performance.**
 - **Queries:** batches of 1,000 legacy rows (`BatchSize`). Per batch:
   - at load, ≤ 2 `HeldAsync` queries of 500 ids (`prebill_line.source_id`, existing index, plus the Pre-bill's state by primary key), only for entries with `OnPreBill` and no `invoice_ref`;
-  - in the transaction, ≤ 2 lock updates and ≤ 2 reads of the entries' flags by primary key (500 ids each), and ≤ 2 more `HeldAsync`.
-  - With no flagged entry there are no `HeldAsync` queries.
-- **Writes:** one column more on created and changed entries (32 B a row); the first run after this change writes the fingerprint once on every existing entry.
+  - in the transaction, ≤ 2 reads of which entries have rejection reasons (the reasons' primary key, which leads with `time_entry_id`, 500 ids each). Then, only for those entries: ≤ 2 lock updates, ≤ 2 reads of their flags by primary key, ≤ 2 `HeldAsync` and ≤ 2 deletes of their reasons.
+  - With no flagged entry there are no `HeldAsync` queries; with no rejected entry, no lock, no re-read and no delete.
+- **Writes:** a re-run writes only what changed: an entry whose legacy row is as the last run applied it is not written (the test checks the commands), and its open-Data-Issue count is updated only when it changes. One column more on created and changed entries (32 B a row); the first run after this change writes the fingerprint once on every existing entry. The worst case is every entry rejected with reasons (LegalDesk 12's approval flow): each run then locks those rows (an update that changes no value) and deletes and writes their reasons again, as the reasons pass did before this change, at most 1,000 rows a transaction.
 - **Memory:** a batch's owned ids (≤ 1,000 Guids, 16 KB). The run keeps every owned id for the reasons pass: ≤ the Tenant's pre-billed and platform-billed entries, ≈ 40 B each (≈ 4 MB for 100,000).
 - **Tests:** `TimeEntriesPreloadOwnedTests.A_rerun_leaves_the_entries_the_platform_owns_alone`, on PostgreSQL and Oracle (CI), with a fake legacy source and real Pre-bill generation:
   - M2's Pre-bill is generated and canceled; M1's Pre-bill takes ts-1; ts-2 is marked billed by an Invoice (`invoice_ref`);
   - a review edit on ts-1 with an unchanged legacy row reports nothing;
   - a legacy change reports ts-1 and ts-2 and keeps their fields, approval, rejection reason and open Data Issue;
   - ts-3 (legacy-locked, only on the canceled Pre-bill) and ts-4 follow the legacy;
-  - the reconciliation balances on every run.
+  - the reconciliation balances on every run;
+  - the re-run with the legacy unchanged writes no row of `time_entry` or `time_entry_rejection_reason` (every insert, update or delete it sends affects 0 rows).
 
 ## 7. Pre-bill Parity Run (Parity Report v1)
 
