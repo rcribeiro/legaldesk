@@ -27,6 +27,10 @@ export const bulkIssueMessages = defineMessages({
     tooMany:
       "São muitas pré-faturas de uma vez (no máximo 5.000). Filtre a lista, por exemplo por cliente ou lote, e emita por partes.",
     failed: "Não foi possível iniciar a emissão. Tente de novo.",
+    alreadyIssuing:
+      "Algumas dessas pré-faturas já estão sendo emitidas por outra emissão. Espere ela terminar e atualize a lista.",
+    followLost:
+      "Não conseguimos acompanhar a emissão; ela continua em segundo plano. Atualize a lista em alguns minutos para ver o resultado.",
   },
   en: {
     open: "Issue…",
@@ -51,6 +55,10 @@ export const bulkIssueMessages = defineMessages({
     tooMany:
       "That's too many pre-bills at once (at most 5,000). Filter the list, for example by client or batch, and issue in parts.",
     failed: "The issue couldn't be started. Try again.",
+    alreadyIssuing:
+      "Some of these pre-bills are already being issued by another issue. Wait for it to finish and refresh the list.",
+    followLost:
+      "We lost track of the issue; it goes on in the background. Refresh the list in a few minutes to see the result.",
   },
   es: {
     open: "Emitir…",
@@ -77,5 +85,9 @@ export const bulkIssueMessages = defineMessages({
     tooMany:
       "Son demasiadas prefacturas de una vez (como máximo 5.000). Filtra la lista, por ejemplo por cliente o lote, y emite por partes.",
     failed: "No se pudo iniciar la emisión. Inténtalo de nuevo.",
+    alreadyIssuing:
+      "Algunas de estas prefacturas ya se están emitiendo en otra emisión. Espera a que termine y actualiza la lista.",
+    followLost:
+      "Perdimos el seguimiento de la emisión; sigue en segundo plano. Actualiza la lista en unos minutos para ver el resultado.",
   },
 });

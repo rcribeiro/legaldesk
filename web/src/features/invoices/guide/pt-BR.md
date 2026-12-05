@@ -4,7 +4,7 @@ A **fatura** é o documento de cobrança do escritório. Cada fatura vem de uma 
 
 ## Lista de faturas
 
-As abas separam as faturas por situação, cada uma com sua contagem: **Emitidas**, **Canceladas** e **Todas**. Acima da lista, os **totais da aba** somam o valor líquido das faturas da aba e dos filtros escolhidos, um total por moeda. Quando a aba tem faturas demais para somar de uma vez, a tela pede um filtro (por exemplo, pela data de emissão) antes de mostrar os totais.
+As abas separam as faturas por situação, cada uma com sua contagem: **Emitidas**, **Canceladas** e **Todas**. Acima da lista, os **totais da aba** somam as faturas da aba e dos filtros escolhidos, um total por moeda: o valor líquido e, abaixo, os honorários brutos e os descontos. Quando os filtros encontram mais de 50.000 faturas, as contagens aparecem como "50.000+" e a tela pede um filtro (por exemplo, pela data de emissão) antes de mostrar os totais.
 
 Em **Filtro avançado**, filtre por número, tipo de série, escritório de faturamento, cliente, regra de faturamento, responsável pelo faturamento, emissão, vencimento, moeda, valores, situação ou número da pré-fatura. Os filtros aparecem como etiquetas e ficam no endereço da página. Clique em **Número**, **Emissão** ou **Vencimento** para ordenar; a lista começa pelas faturas mais recentes. **Exportar** baixa todas as faturas da aba aberta, com os mesmos filtros e a mesma ordem.
 
@@ -26,11 +26,11 @@ Cada escritório de faturamento tem **uma numeração contínua de faturas**, em
 
 ## Quem pode
 
-| Ação                                   | Permissão                                |
-| -------------------------------------- | ---------------------------------------- |
-| Ver todas as faturas                   | Ver faturas e minutas, ou Emitir faturas |
-| Encaminhar uma pré-fatura para faturar | Encaminhar pré-faturas                   |
-| Emitir faturas                         | Emitir faturas                           |
-| Ver valores e totais                   | Ver valores de faturamento               |
+| Ação                                   | Permissão                                                                                                 |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Ver todas as faturas                   | Ver faturas e minutas, Emitir faturas, Emitir minutas, Registrar aprovação de minutas ou Cancelar minutas |
+| Encaminhar uma pré-fatura para faturar | Encaminhar pré-faturas                                                                                    |
+| Emitir faturas                         | Emitir faturas                                                                                            |
+| Ver valores e totais                   | Ver valores de faturamento                                                                                |
 
-Sem essas permissões, você vê as faturas das pré-faturas que revisa, ou das quais é o responsável pelo faturamento.
+Sem essas permissões, você vê as faturas das quais é o responsável pelo faturamento e, enquanto o seu perfil ativo revisa pré-faturas (Revisar pré-faturas dos meus casos ou Revisar qualquer pré-fatura), as faturas das pré-faturas que revisa. Você as abre pela página da pré-fatura; **Faturamento › Faturas** aparece no menu só com uma das permissões acima.

@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Application.Invoices;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Platform.Exports.Contracts;
+using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using LegalDesk.TestSupport;
@@ -111,6 +114,201 @@ public sealed class InvoiceListApiTests(DatabaseFixture database)
             var refused = await source.PrepareAsync("f=net:gte:1", new ExportActor("diego.billing", new HashSet<string> { P.InvoicesView }), ct);
             Assert.Equal("field-not-permitted", refused.Problems.Single().Code);
         }
+    }
+
+    [Fact(Timeout = 300_000)]
+    public async Task Bulk_issue_by_filter_refuses_above_its_limit_splits_into_requests_with_their_jobs_and_refuses_a_second_issue_meanwhile()
+    {
+        await using var s = await DraftInvoiceHarness.SetupAsync(database, "inv_bulk_chunks");
+        var ct = TestContext.Current.CancellationToken;
+        // The bounds lowered for the test (5,000 and 500 in production): four Pre-bills reach both.
+        var limits = s.Factory.Services.GetRequiredService<InvoiceLimits>();
+        (limits.BulkIssueMax, limits.BulkIssueChunk) = (3, 2);
+        await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = s.Office, document = "Invoice", kind = "Standard", firstNumber = 1001 }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        var diego = s.As("diego.billing");
+        var prebills = await ForwardedAsync(s, diego, ["Ana Fictícia", "Bia Fictícia", "Caio Fictício", "Davi Fictício"], "invoice");
+        var body = new { document = "invoice", filter = new { }, expectedCount = 4 };
+
+        // Above the limit: refused, nothing written.
+        var tooMany = await PostAsync(diego, "/api/prebills/issue", body, HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("too-many", (string)tooMany["problems"]![0]!["code"]!);
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<BillingDbContext>().IssueRequests.CountAsync(ct));
+        }
+
+        // Within it: requests of two, each Pre-bill in exactly one, numbered from 1 within its request, each request with its job.
+        limits.BulkIssueMax = 4;
+        var bulk = await PostAsync(diego, "/api/prebills/issue", body, HttpStatusCode.Accepted);
+        var requests = bulk["jobIds"]!.AsArray().Select(j => Guid.Parse((string)j!)).ToList();
+        Assert.Equal((2, 4), (requests.Count, (int)bulk["total"]!));
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var units = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().IssueRequestUnits.AsNoTracking()
+                .Where(u => requests.Contains(u.RequestId)).ToListAsync(ct);
+            Assert.Equal(prebills.Order(), units.Select(u => u.PrebillId).Order());
+            Assert.All(units.GroupBy(u => u.RequestId), g => Assert.Equal([1, 2], g.Select(u => u.Seq).Order()));
+            var queue = scope.ServiceProvider.GetRequiredService<IJobQueue>();
+            foreach (var request in requests)
+            {
+                Assert.True(await queue.ActiveForSubjectAsync(DraftInvoiceIssuer.Kind, request, ct));
+            }
+        }
+
+        // The same filter again while they wait: refused up front, not one refusal per Pre-bill.
+        Assert.Equal("already-issuing", await ConflictAsync(diego, "/api/prebills/issue", body));
+
+        await RunJobsAsync(s);
+        var issued = 0;
+        foreach (var request in requests)
+        {
+            issued += (int)(await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{request}", ct))!["issued"]!;
+        }
+
+        Assert.Equal(4, issued);
+        Assert.Equal([1001L, 1002L, 1003L, 1004L], await NumbersAsync(diego, "/api/invoices?sort=number"));
+        Assert.Equal("nothing-to-issue", await ConflictAsync(diego, "/api/prebills/issue", body));
+    }
+
+    [Fact(Timeout = 300_000)]
+    [QueryBudget("GET /api/invoices")]
+    [QueryBudget("GET /api/invoices/{id}")]
+    public async Task Invoices_page_by_keyset_on_every_sort_are_seen_by_their_billing_attorney_and_reviewer_and_cap_their_counts()
+    {
+        await using var s = await DraftInvoiceHarness.SetupAsync(database, "inv_keyset");
+        var ct = TestContext.Current.CancellationToken;
+        await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = s.Office, document = "Invoice", kind = "Standard", firstNumber = 1001 }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        var diego = s.As("diego.billing");
+        var bruno = s.As("bruno.lawyer");
+        await ForwardedAsync(s, diego, ["Ana Fictícia", "Bia Fictícia", "Caio Fictício"], "invoice");
+        await PostAsync(diego, "/api/prebills/issue", new { document = "invoice", filter = new { }, expectedCount = 3 }, HttpStatusCode.Accepted);
+        await RunJobsAsync(s);
+        var three = (await diego.GetFromJsonAsync<JsonObject>("/api/invoices?sort=number", ct))!["items"]!.AsArray();
+        Guid IdOf(int i) => Guid.Parse((string)three[i]!["id"]!);
+
+        // Bruno: a Professional, holding the Lawyer Profile (no review) and the Sócio revisor one (reviews his matters); Lawyer active.
+        var category = await Id(s.Admin.PostAsJsonAsync("/api/professional-categories", new { code = "AD", name = "Advogado" }, ct), ct);
+        var person = await Id(s.Admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Bruno Fictício", taxId = NextCpf() }, ct), ct);
+        var brunoPro = Guid.Parse(await Id(s.Admin.PostAsJsonAsync("/api/professionals", new
+        {
+            personId = person,
+            initials = "BF",
+            startedOn = "2024-01-02",
+            login = "bruno.lawyer",
+            period = new { officeId = s.Office, practiceGroupId = await StaffReferences.PracticeGroupAsync(s.Admin), categoryId = category, partner = false, dailyHours = 8m },
+        }, ct), ct));
+        var profiles = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        string ProfileId(string key) => (string)profiles.Single(p => (string?)p!["builtInKey"] == key)!["id"]!;
+        await WorkGroupTeam.GiveAsync(s.Admin, [BuiltInProfiles.Lawyer, BuiltInProfiles.Partner], ["bruno.lawyer"], ct);
+        await bruno.PutAsJsonAsync("/api/me/active-profile", new { profileId = ProfileId(BuiltInProfiles.Lawyer) }, ct).OkAsync(ct);
+
+        // He is the billing attorney of the first Invoice and a Section Reviewer of the second's Pre-bill; 57 more Invoices like the
+        // first (his too), all issued the same day (the id breaks every tie), due on three days, numbered 2001-2057.
+        var (id0, id1) = (IdOf(0), IdOf(1));
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            await db.Invoices.Where(i => i.Id == id0).ExecuteUpdateAsync(u => u.SetProperty(i => i.BillingAttorneyId, (Guid?)brunoPro), ct);
+            var second = await db.Invoices.AsNoTracking().Where(i => i.Id == id1).Select(i => i.PrebillId).SingleAsync(ct);
+            db.PrebillReviewers.Add(PrebillReviewer.Of(second, 1, brunoPro));
+            for (var n = 1; n <= 57; n++)
+            {
+                var copy = await db.Invoices.AsNoTracking().SingleAsync(i => i.Id == id0, ct);
+                var entry = db.Invoices.Add(copy);
+                entry.Property(i => i.Id).CurrentValue = Guid.NewGuid();
+                entry.Property(i => i.Number).CurrentValue = 2000L + n;
+                entry.Property(i => i.PayorPosition).CurrentValue = 100 + n;
+                entry.Property(i => i.DueDate).CurrentValue = copy.DueDate.AddDays(n % 3);
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        // Pages of 25 on every sort: each Invoice once, none missing, in the sort's order.
+        foreach (var (sort, key) in new (string, string)[]
+        {
+            ("-issueDate", "issueDate"), ("issueDate", "issueDate"), ("number", "number"), ("-number", "number"), ("dueDate", "dueDate"), ("-dueDate", "dueDate"),
+        })
+        {
+            var rows = await WalkAsync(diego, $"/api/invoices?sort={sort}&pageSize=25");
+            Assert.Equal(60, rows.Count);
+            Assert.Equal(60, rows.Select(r => (string)r["id"]!).Distinct().Count());
+            var keys = rows.Select(r => r[key]!.ToString()).ToList();
+            var ordered = key == "number" ? keys.OrderBy(long.Parse).ToList() : keys.Order(StringComparer.Ordinal).ToList();
+            Assert.Equal(sort.StartsWith('-') ? Enumerable.Reverse(ordered) : ordered, keys);
+        }
+
+        // Measured with billing attorneys on the page and a User who sees only his own (the budgets' worst case).
+        var his = await GetAsync(bruno, "/api/invoices", "GET /api/invoices");
+        Assert.Equal(58, (int)his["counts"]!["all"]!);
+        await GetAsync(bruno, $"/api/invoices/{IdOf(0)}", "GET /api/invoices/{id}");
+        Assert.Equal(58, (await WalkAsync(bruno, "/api/invoices?pageSize=25")).Count);
+        foreach (var path in new[] { "", "/matters", "/history" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await bruno.GetAsync($"/api/invoices/{IdOf(1)}{path}", ct)).StatusCode);
+        }
+
+        // As Sócio revisor he also sees the Invoices of the Pre-bills he reviews; never the third.
+        await bruno.PutAsJsonAsync("/api/me/active-profile", new { profileId = ProfileId(BuiltInProfiles.Partner) }, ct).OkAsync(ct);
+        Assert.Equal(59, (int)(await bruno.GetFromJsonAsync<JsonObject>("/api/invoices", ct))!["counts"]!["all"]!);
+        foreach (var path in new[] { "", "/matters", "/history" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await bruno.GetAsync($"/api/invoices/{IdOf(1)}{path}", ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await bruno.GetAsync($"/api/invoices/{IdOf(2)}{path}", ct)).StatusCode);
+        }
+
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var source = scope.ServiceProvider.GetServices<IListExportSource>().Single(x => x.Key == "invoices");
+            Assert.Equal(59, (await source.PrepareAsync("", new ExportActor("bruno.lawyer", new HashSet<string> { P.PrebillsReviewOwn }), ct)).Export!.Rows);
+            Assert.Equal(58, (await source.PrepareAsync("", new ExportActor("bruno.lawyer", new HashSet<string>()), ct)).Export!.Rows);
+        }
+
+        // Counts read at most CountMaxRows + 1 Invoices: above it they are "at least" and the totals wait for a filter.
+        s.Factory.Services.GetRequiredService<InvoiceLimits>().CountMaxRows = 50;
+        var capped = (await diego.GetFromJsonAsync<JsonObject>("/api/invoices", ct))!;
+        Assert.Equal((true, 50, true), ((bool)capped["counts"]!["atLeast"]!, (int)capped["counts"]!["all"]!, (bool)capped["totalsCapped"]!));
+        Assert.Null(capped["totals"]);
+        var narrowed = (await diego.GetFromJsonAsync<JsonObject>("/api/invoices?f=number:lte:1003", ct))!;
+        Assert.Equal((false, 3, false), ((bool)narrowed["counts"]!["atLeast"]!, (int)narrowed["counts"]!["all"]!, (bool)narrowed["totalsCapped"]!));
+        var total = narrowed["totals"]!.AsArray().Single()!;
+        Assert.Equal((decimal)total["gross"]! - (decimal)total["discounts"]!, (decimal)total["net"]!);
+
+        // A User who may issue Invoices but not see Pre-bills: every Invoice; no forwarded Pre-bill, so nothing to issue by filter.
+        await ForwardedAsync(s, diego, ["Duda Fictícia"], "invoice");
+        var custom = await s.Admin.PostAsJsonAsync("/api/access/profiles", new { name = "Só emitir faturas", permissions = new[] { "invoices.issue" } }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        await s.Admin.PutAsJsonAsync("/api/access/users/gabi.paralegal/profiles",
+            new { version = await WorkGroupTeam.VersionAsync(s.Admin, "gabi.paralegal", ct), profileIds = new[] { (string)custom["id"]! } }, ct).OkAsync(ct);
+        var gabi = s.As("gabi.paralegal");
+        Assert.Equal(1, (int)(await diego.GetFromJsonAsync<JsonObject>("/api/prebills?tab=forwarded", ct))!["counts"]!["forwardedInvoice"]!);
+        var hers = (await gabi.GetFromJsonAsync<JsonObject>("/api/prebills?tab=forwarded", ct))!;
+        Assert.Equal((0, 0), ((int)hers["counts"]!["forwardedInvoice"]!, hers["items"]!.AsArray().Count));
+        Assert.Equal("nothing-to-issue", await ConflictAsync(gabi, "/api/prebills/issue", new { document = "invoice", filter = new { }, expectedCount = 1 }));
+        s.Factory.Services.GetRequiredService<InvoiceLimits>().CountMaxRows = 50_000;
+        Assert.Equal(60, (int)(await gabi.GetFromJsonAsync<JsonObject>("/api/invoices", ct))!["counts"]!["all"]!);
+    }
+
+    /// <summary>Every row of a list, page after page by its keyset cursor.</summary>
+    private static async Task<List<JsonObject>> WalkAsync(HttpClient who, string path)
+    {
+        var rows = new List<JsonObject>();
+        string? after = null;
+        for (var pages = 0; pages < 20; pages++)
+        {
+            var page = (await who.GetFromJsonAsync<JsonObject>(after is null ? path : $"{path}&after={Uri.EscapeDataString(after)}", TestContext.Current.CancellationToken))!;
+            rows.AddRange(page["items"]!.AsArray().Select(i => i!.AsObject()));
+            after = (string?)page["next"];
+            if (after is null)
+            {
+                return rows;
+            }
+        }
+
+        Assert.Fail($"{path}: more than 20 pages.");
+        return rows;
     }
 
     [Fact(Timeout = 120_000)]

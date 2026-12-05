@@ -53,6 +53,8 @@ export const issueMessages = defineMessages({
     issuedOkOffices: "Minutas emitidas, cada uma na série do escritório do seu pagador: veja os números abaixo.",
     payorDraftNumber: "Escritório {office}, número {number}",
     issueRefused: "As minutas não foram emitidas: {reason}",
+    followLost:
+      "Não conseguimos acompanhar a emissão; ela continua em segundo plano. Recarregue a página em alguns minutos.",
     previewLoading: "Calculando as minutas…",
     payor: "Pagador",
     net: "Valor líquido",
@@ -104,6 +106,8 @@ export const issueMessages = defineMessages({
       "a pré-fatura não tem escritório faturador. Informe o escritório faturador na regra, cancele esta pré-fatura e gere outra.",
     "problem.not-finished": "a emissão parou antes de terminar; nenhum número foi usado. Tente de novo.",
     "problem.failed": "a emissão falhou; nenhum número foi usado. Tente de novo ou avise o suporte.",
+    "problem.number-taken":
+      "o número seguinte da série já foi usado por outra série do mesmo escritório (as faixas se sobrepõem); nenhum número foi usado. Corrija as séries em Administração › Séries de faturas e emita de novo.",
     "problem.issue-date-changed":
       "o dia mudou durante a emissão (uma fatura nunca passa para o mês seguinte); nenhum número foi usado. Tente de novo.",
     "problem.clock-ahead":
@@ -156,6 +160,7 @@ export const issueMessages = defineMessages({
     issuedOkOffices: "Draft invoices issued, each in its payor's billing office series: see the numbers below.",
     payorDraftNumber: "Office {office}, number {number}",
     issueRefused: "The draft invoices weren't issued: {reason}",
+    followLost: "We lost track of the issue; it goes on in the background. Reload the page in a few minutes.",
     previewLoading: "Working out the draft invoices…",
     payor: "Payor",
     net: "Net amount",
@@ -205,6 +210,8 @@ export const issueMessages = defineMessages({
       "the pre-bill has no billing office. Set the billing office on the arrangement, cancel this pre-bill and generate another.",
     "problem.not-finished": "the issue stopped before it finished; no number was used. Try again.",
     "problem.failed": "the issue failed; no number was used. Try again or contact support.",
+    "problem.number-taken":
+      "the series' next number was already used by another series of the same office (their ranges overlap); no number was used. Fix the series under Administration › Invoice number series and issue again.",
     "problem.issue-date-changed":
       "the day changed while issuing (an invoice never moves into the next month); no number was used. Try again.",
     "problem.clock-ahead": "the issue date got ahead of the server's clock; no number was used. Contact support.",
@@ -259,6 +266,7 @@ export const issueMessages = defineMessages({
     issuedOkOffices: "Borradores emitidos, cada uno en la serie de la oficina de su pagador: mira los números abajo.",
     payorDraftNumber: "Oficina {office}, número {number}",
     issueRefused: "Los borradores no se emitieron: {reason}",
+    followLost: "Perdimos el seguimiento de la emisión; sigue en segundo plano. Recarga la página en unos minutos.",
     previewLoading: "Calculando los borradores…",
     payor: "Pagador",
     net: "Importe neto",
@@ -311,6 +319,8 @@ export const issueMessages = defineMessages({
       "la prefactura no tiene oficina de facturación. Indica la oficina de facturación en el acuerdo, anula esta prefactura y genera otra.",
     "problem.not-finished": "la emisión se detuvo antes de terminar; no se usó ningún número. Inténtalo de nuevo.",
     "problem.failed": "la emisión falló; no se usó ningún número. Inténtalo de nuevo o avisa a soporte.",
+    "problem.number-taken":
+      "el número siguiente de la serie ya lo usó otra serie de la misma oficina (sus rangos se superponen); no se usó ningún número. Corrige las series en Administración › Series de facturas y emite de nuevo.",
     "problem.issue-date-changed":
       "el día cambió durante la emisión (una factura nunca pasa al mes siguiente); no se usó ningún número. Inténtalo de nuevo.",
     "problem.clock-ahead":
@@ -342,6 +352,7 @@ const PROBLEMS = [
   "no-billing-office",
   "not-finished",
   "failed",
+  "number-taken",
   "issue-date-changed",
   "clock-ahead",
   "draft-required",

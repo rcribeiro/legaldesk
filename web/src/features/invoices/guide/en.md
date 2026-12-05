@@ -4,7 +4,7 @@ An **invoice** is the firm's billing document. Each invoice comes from a [pre-bi
 
 ## List of invoices
 
-The tabs split invoices by status, each with its count: **Issued**, **Canceled** and **All**. Above the list, the **tab totals** add up the net amount of the invoices in the tab and the chosen filters, one total per currency. When the tab holds too many invoices to add up at once, the screen asks for a filter (for example by issue date) before it shows the totals.
+The tabs split invoices by status, each with its count: **Issued**, **Canceled** and **All**. Above the list, the **tab totals** add up the invoices in the tab and the chosen filters, one total per currency: the net amount and, under it, the gross fees and the discounts. When the filters find more than 50,000 invoices, the counts show as "50,000+" and the screen asks for a filter (for example by issue date) before it shows the totals.
 
 Under **Advanced filter**, filter by number, series kind, billing office, client, billing arrangement, billing attorney, issue date, due date, currency, amounts, status or pre-bill number. Filters show as chips and stay in the page's address. Click **Number**, **Issue date** or **Due date** to sort; the list starts with the newest invoices. **Export** downloads every invoice in the open tab, with the same filters and order.
 
@@ -26,11 +26,11 @@ Each billing office has **one continuous invoice numbering**, under Administrati
 
 ## Who can
 
-| Action                           | Permission                                          |
-| -------------------------------- | --------------------------------------------------- |
-| See every invoice                | View invoices and draft invoices, or Issue invoices |
-| Release a pre-bill for invoicing | Release prebills                                    |
-| Issue invoices                   | Issue invoices                                      |
-| See amounts and totals           | View billing amounts                                |
+| Action                           | Permission                                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| See every invoice                | View invoices and draft invoices, Issue invoices, Issue draft invoices, Record draft approvals or Cancel draft invoices |
+| Release a pre-bill for invoicing | Release prebills                                                                                                        |
+| Issue invoices                   | Issue invoices                                                                                                          |
+| See amounts and totals           | View billing amounts                                                                                                    |
 
-Without these permissions, you see the invoices of the pre-bills you review, or for which you are the billing attorney.
+Without these permissions, you see the invoices for which you are the billing attorney and, while your active profile reviews pre-bills (Review my matters on prebills or Review any prebill), the invoices of the pre-bills you review. You open them from the pre-bill's page; **Billing › Invoices** shows in the menu only with one of the permissions above.

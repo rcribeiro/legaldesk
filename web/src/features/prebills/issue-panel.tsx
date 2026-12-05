@@ -128,11 +128,19 @@ export function IssuePanel({
   useEffect(() => {
     if (!following) return;
     let stop = false;
+    let failures = 0;
     const tick = async () => {
       const r = await api.get<RequestView>(`/api/invoice-jobs/${following}`);
       if (stop) return;
       // Someone else's request the User may not read: stop following; the page shows *Emitindo* until it is reloaded.
       if (!r.ok && r.status === 404) return;
+      // The server failing 5 times running: stop following and say so (the issue goes on in the background).
+      failures = r.ok ? 0 : failures + 1;
+      if (failures >= 5) {
+        setJob(null);
+        setBanner({ kind: "error", text: m.followLost });
+        return;
+      }
       if (r.ok && (r.data.state === "Done" || r.data.state === "Ended")) {
         const unit = r.data.units[0];
         const invoices = r.data.document === "Invoice";

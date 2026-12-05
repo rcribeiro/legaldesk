@@ -53,7 +53,7 @@ export type InvoicePage = {
   items: InvoiceRow[];
   next: string | null;
   pageSize: number;
-  counts: { issued: number; canceled: number; all: number } | null;
+  counts: { issued: number; canceled: number; all: number; atLeast?: boolean } | null;
   /** The tab's totals per currency, on the first page; null on later pages or when `totalsCapped`. */
   totals: InvoiceTotal[] | null;
   /** The tab holds too many invoices to add up in a request: the screen asks for a filter. */

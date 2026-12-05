@@ -120,7 +120,8 @@ export function InvoicesPage() {
   }
   const shown = summary?.key.endsWith(`|${countsFor}`) ? summary : null;
   const totalsShown = summary?.key === summaryKey ? summary : null;
-  const tabTotal = shown ? shown.counts[tab] : null;
+  // A bounded count ("50.000+") is no total: the pager and the export then show none.
+  const tabTotal = shown && !shown.counts.atLeast ? shown.counts[tab] : null;
   const filtered = conditions.length > 0;
   const amount = (value: number | null, currency: string) => (value === null ? m.hidden : money(value, currency));
 
@@ -155,9 +156,21 @@ export function InvoicesPage() {
         value={tab}
         onChange={(t) => go({ tab: t === "issued" ? "" : t, page: "" })}
         tabs={[
-          { value: "issued", label: m.tabIssued, count: shown?.counts.issued, tone: "success" },
-          { value: "canceled", label: m.tabCanceled, count: shown?.counts.canceled, tone: "neutral" },
-          { value: "all", label: m.tabAll, count: shown?.counts.all },
+          {
+            value: "issued",
+            label: m.tabIssued,
+            count: shown?.counts.issued,
+            atLeast: shown?.counts.atLeast,
+            tone: "success",
+          },
+          {
+            value: "canceled",
+            label: m.tabCanceled,
+            count: shown?.counts.canceled,
+            atLeast: shown?.counts.atLeast,
+            tone: "neutral",
+          },
+          { value: "all", label: m.tabAll, count: shown?.counts.all, atLeast: shown?.counts.atLeast },
         ]}
       />
 
@@ -174,7 +187,12 @@ export function InvoicesPage() {
                 <span className="block text-xs text-muted-foreground">
                   {t.currency} · {format(m.totalsCount, { count: count(t.count) })}
                 </span>
-                <span className="font-semibold tabular-nums">{amount(t.net, t.currency)}</span>
+                <span className="block font-semibold tabular-nums">
+                  {m.net} {amount(t.net, t.currency)}
+                </span>
+                <span className="block text-xs text-muted-foreground tabular-nums" data-testid="invoices-total-gross">
+                  {m.gross} {amount(t.gross, t.currency)} · {m.discounts} {amount(t.discounts, t.currency)}
+                </span>
               </div>
             ))
           )}
@@ -302,8 +320,8 @@ export function InvoicesPage() {
           hasNext={!!result.data.next}
           onPrevious={() => setCursors((c) => cursorStack.previous(c))}
           onNext={() => setCursors((c) => cursorStack.next(c, result.data.next))}
-          previousLabel={m.newer}
-          nextLabel={m.older}
+          previousLabel={m.previousPage}
+          nextLabel={m.nextPage}
         />
       )}
     </DataPage>

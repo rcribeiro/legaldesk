@@ -38,6 +38,7 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Contains(entity.Warnings, w => w.Code == "reserved-range-invalid" && w.LegacyId == "2/9700/9600");
         Assert.Single(entity.Warnings, w => w.Code == "reserved-range-overlap" && w.LegacyId == "2/9590/9610");
         Assert.Single(entity.Warnings, w => w.Code == "legacy-invoice-future-dated" && w.LegacyId == "2");
+        Assert.DoesNotContain(entity.Warnings, w => w.Code == "series-overlap" && w.LegacyId.StartsWith("2/", StringComparison.Ordinal));
 
         // Office 2's series only (07-invoice-numbering-synthetic.sql): other synthetic files number office 1 for their own steps.
         async Task<List<InvoiceNumberingSeries>> SeriesAsync()
@@ -77,12 +78,18 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
             var row = await db.InvoiceSeries.SingleAsync(s => s.Id == standard.Id, ct);
             var changes = row.Change(10_000, 400_000, "SP-", active: true, "test", DateTimeOffset.UtcNow);
             db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(row.Id, "changed", string.Join("; ", changes), "test", DateTimeOffset.UtcNow));
+            // And added a fees-only series inside the standard one's range (300000-350000 within 10000-400000): the re-run reports it.
+            db.InvoiceSeries.Add(InvoiceNumberingSeries.Create(row.OfficeId, SeriesDocument.Invoice, SeriesKind.FeesOnly, 300_000, 350_000, null, "test", DateTimeOffset.UtcNow));
             await db.SaveChangesAsync(ct);
             // A series loaded before the last legacy invoice: the re-run raises its last issue date, with a history line.
             await db.InvoiceSeries.Where(s => s.Id == foreign.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.LastIssueDate, (DateOnly?)new DateOnly(2025, 1, 2)), ct);
         }
 
-        await PreloadRunner.RunAsync(services, "series_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        var rerun = await PreloadRunner.RunAsync(services, "series_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        // The overlap is loaded as it is and reported once, by office code and kinds only (ADR-0025; invoices.md §6.6).
+        var overlap = Assert.Single(rerun.Entities["invoice-series"].Warnings, w => w.Code == "series-overlap" && w.LegacyId.StartsWith("2/", StringComparison.Ordinal));
+        Assert.Contains("Standard", overlap.LegacyId, StringComparison.Ordinal);
+        Assert.Contains("FeesOnly", overlap.LegacyId, StringComparison.Ordinal);
         var again = await SeriesAsync();
         Assert.Equal(4, again.Count);
         var standardAgain = again.Single(s => s.Id == standard.Id);

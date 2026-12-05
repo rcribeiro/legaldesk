@@ -206,6 +206,11 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
+        catch (DbUpdateException e) when (Prebills.PrebillLocks.IsLockTimeout(e))
+        {
+            // The insert waited on another save's lock past the 5 s timeout: busy, not a duplicate.
+            return Busy();
+        }
         catch (DbUpdateException)
         {
             return Outcome<InvoiceSeriesView>.Invalid("kind", "duplicate-series", "This office already has this series.");

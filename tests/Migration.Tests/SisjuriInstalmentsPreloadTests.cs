@@ -156,10 +156,18 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
             await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET sequencia = 91 WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 1", ct);
             // Meanwhile one of our Invoices billed 103/1/2, still pending in SISJURI (invoices.md §3.4.4): the delta never makes it pending
             // again, or the next generation would bill it twice.
-            var ourPrebill = Guid.CreateVersion7();
+            // (A Pre-bill row of its arrangement stands for ours: billed_prebill_id references prebill.)
+            Guid ourPrebill;
             await using (var tenant = services.CreateTenantScope("si_s"))
             {
-                await tenant.ServiceProvider.GetRequiredService<BillingDbContext>().Instalments.Where(i => i.LegacyId == "103/1/2")
+                var db = tenant.ServiceProvider.GetRequiredService<BillingDbContext>();
+                var arrangement = await db.Instalments.AsNoTracking().Where(i => i.LegacyId == "103/1/2").Select(i => i.ArrangementId).SingleAsync(ct);
+                var client = await db.Arrangements.AsNoTracking().Where(a => a.Id == arrangement).Select(a => a.ClientId).SingleAsync(ct);
+                var prebill = Prebill.Generate(990_001, arrangement, client, null, new DateOnly(2027, 1, 31), "Fees", "BRL", null, null, "{}", "test", null, null, "test", DateTimeOffset.UtcNow);
+                db.Prebills.Add(prebill);
+                await db.SaveChangesAsync(ct);
+                ourPrebill = prebill.Id;
+                await db.Instalments.Where(i => i.LegacyId == "103/1/2")
                     .ExecuteUpdateAsync(u => u.SetProperty(i => i.Status, InstalmentStatus.Billed).SetProperty(i => i.BilledPrebillId, (Guid?)ourPrebill), ct);
             }
 

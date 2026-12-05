@@ -23,11 +23,14 @@ export function InvoicePage() {
   const { id = "" } = useParams();
   const { m, format, date, dateTime, money, number } = useI18n(invoiceMessages);
   const result = useGet<InvoiceView>(`/api/invoices/${id}`, 0, true);
-  const [mattersAfter, setMattersAfter] = useState<string | null>(null);
+  // The pages seen so far, as cursors: *Mais* pushes one, *Anteriores* pops one (keyset pages keep no offset to go back to).
+  const [mattersPages, setMattersPages] = useState<string[]>([]);
+  const mattersAfter = mattersPages.at(-1) ?? null;
   const matters = useGet<InvoiceMatterPage>(
     `/api/invoices/${id}/matters${mattersAfter ? `?after=${encodeURIComponent(mattersAfter)}` : ""}`,
   );
-  const [historyBefore, setHistoryBefore] = useState<string | null>(null);
+  const [historyPages, setHistoryPages] = useState<string[]>([]);
+  const historyBefore = historyPages.at(-1) ?? null;
   const history = useGet<InvoiceEventPage>(
     `/api/invoices/${id}/history${historyBefore ? `?before=${historyBefore}` : ""}`,
   );
@@ -208,11 +211,22 @@ export function InvoicePage() {
               ))}
           </tbody>
         </Table>
-        {matters.status === "ok" && matters.data.next !== null && (
-          <Button variant="outline" size="sm" className="mt-1" onClick={() => setMattersAfter(matters.data.next)}>
-            {m.moreMatters}
-          </Button>
-        )}
+        <div className="mt-1 flex gap-2">
+          {mattersPages.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setMattersPages((p) => p.slice(0, -1))}>
+              {m.previousMatters}
+            </Button>
+          )}
+          {matters.status === "ok" && matters.data.next !== null && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMattersPages((p) => [...p, matters.data.next as string])}
+            >
+              {m.moreMatters}
+            </Button>
+          )}
+        </div>
       </section>
 
       <section aria-labelledby="invoice-history" data-tour="invoice-history">
@@ -229,11 +243,22 @@ export function InvoicePage() {
               </li>
             ))}
         </ul>
-        {history.status === "ok" && history.data.next && (
-          <Button variant="outline" size="sm" className="mt-1" onClick={() => setHistoryBefore(history.data.next)}>
-            {m.moreHistory}
-          </Button>
-        )}
+        <div className="mt-1 flex gap-2">
+          {historyPages.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setHistoryPages((p) => p.slice(0, -1))}>
+              {m.previousHistory}
+            </Button>
+          )}
+          {history.status === "ok" && history.data.next && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setHistoryPages((p) => [...p, history.data.next as string])}
+            >
+              {m.moreHistory}
+            </Button>
+          )}
+        </div>
       </section>
     </DataPage>
   );

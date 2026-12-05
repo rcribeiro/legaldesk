@@ -20,10 +20,8 @@ namespace LegalDesk.Modules.Billing.Application.Invoices;
 /// </summary>
 internal sealed class InvoiceService(
     BillingDbContext db, IClientDirectory clients, IMatterDirectory matters, IProfessionalDirectory professionals, IReferenceLists referenceLists,
-    ITenantScopeFactory scopes, ITenantContext tenant)
+    ITenantScopeFactory scopes, ITenantContext tenant, InvoiceLimits limits)
 {
-    /// <summary>The tab's totals per currency are summed only up to this many Invoices (§3.4.5, §4): above it, the screen asks for a filter.</summary>
-    public const int TotalsMaxRows = 50_000;
 
     public const string IssuedTab = "issued";
     public const string CanceledTab = "canceled";
@@ -100,18 +98,22 @@ internal sealed class InvoiceService(
         var query = InTab(filtered, q.Tab);
         var amounts = actor.Can(PrebillService.ViewAmounts);
 
-        // With the first page only (the screen keeps them while paging): the tabs' counts, one grouped count; the tab's totals per
-        // currency, one grouped sum, only when the tab holds at most TotalsMaxRows Invoices (§3.4.5).
+        // With the first page only (the screen keeps them while paging): the tabs' counts, one grouped count over at most
+        // CountMaxRows + 1 of the filter's Invoices (a bounded read at any volume; above it every count is "at least", §3.4.5, §4);
+        // the tab's totals per currency, one grouped sum, only when the counts are exact (the filter holds at most CountMaxRows).
         InvoiceCounts? counts = null;
         IReadOnlyList<InvoiceTotal>? totals = null;
         var totalsCapped = false;
         if (q.After is null)
         {
-            var byState = await filtered.GroupBy(i => i.State).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+            var cap = limits.CountMaxRows;
+            var byState = await filtered.Select(i => i.State).Take(cap + 1).GroupBy(s => s).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
             int Of(InvoiceState s) => byState.Where(x => x.Key == s).Sum(x => x.Count);
-            counts = new InvoiceCounts(Of(InvoiceState.Issued), Of(InvoiceState.Canceled), byState.Sum(x => x.Count));
+            var sampled = byState.Sum(x => x.Count);
+            var atLeast = sampled > cap;
+            counts = new InvoiceCounts(Of(InvoiceState.Issued), Of(InvoiceState.Canceled), Math.Min(sampled, cap)) { AtLeast = atLeast };
             var inTab = q.Tab switch { IssuedTab => counts.Issued, CanceledTab => counts.Canceled, _ => counts.All };
-            if (inTab > TotalsMaxRows)
+            if (atLeast)
             {
                 totalsCapped = true;
             }
@@ -130,7 +132,8 @@ internal sealed class InvoiceService(
         }
 
         var keyset = await criteria.PageAsync(query, db.Database, i => i, q.After, pageSize, ct);
-        return new InvoicePage(await DescribeAsync(keyset.Items, amounts, ct), keyset.Next, pageSize, counts, totals, totalsCapped);
+        // The list screen shows no billing attorney: the row leaves the name out and saves the Professional lookup (§4 budget).
+        return new InvoicePage(await DescribeAsync(keyset.Items, amounts, attorneys: false, ct), keyset.Next, pageSize, counts, totals, totalsCapped);
     }
 
     /// <summary>Every Invoice the list shows with these filters and tab, in its order, as a CSV export (ADR-0048).</summary>
@@ -162,14 +165,17 @@ internal sealed class InvoiceService(
         var source = Visible(reader, actor, me); // the same visibility, read through the export's own context
         var ordered = criteria.Order(InTab(criteria.Filter(source), q.Tab), reader.Database);
         var rows = ListSnapshot.ReadAsync(reader.Database, ordered.AsAsyncEnumerable, ct);
-        await foreach (var row in ListPages.DescribeAsync<Invoice, InvoiceRow>(rows, (page, c) => DescribeAsync(page, amounts, c), cancellationToken: ct))
+        await foreach (var row in ListPages.DescribeAsync<Invoice, InvoiceRow>(rows, (page, c) => DescribeAsync(page, amounts, attorneys: true, c), cancellationToken: ct))
         {
             yield return row;
         }
     }
 
-    /// <summary>A page's rows with their Client, arrangement, office and billing attorney: one call or query each per page.</summary>
-    private async Task<IReadOnlyList<InvoiceRow>> DescribeAsync(IReadOnlyList<Invoice> page, bool amounts, CancellationToken ct)
+    /// <summary>
+    /// A page's rows with their Client, arrangement, office and (with <paramref name="attorneys"/>) billing attorney's name: one call or
+    /// query each per page.
+    /// </summary>
+    private async Task<IReadOnlyList<InvoiceRow>> DescribeAsync(IReadOnlyList<Invoice> page, bool amounts, bool attorneys, CancellationToken ct)
     {
         if (page.Count == 0)
         {
@@ -181,14 +187,14 @@ internal sealed class InvoiceService(
         var arrangements = await db.Arrangements.AsNoTracking().IgnoreAutoIncludes().Where(a => arrangementIds.Contains(a.Id))
             .Select(a => new ArrangementRef(a.Id, a.Code, a.Name, a.Active)).ToDictionaryAsync(a => a.Id, ct);
         var offices = await referenceLists.GetAsync(ReferenceList.Office, page.Select(i => i.OfficeId).Distinct().ToList(), ct);
-        var attorneyIds = page.Where(i => i.BillingAttorneyId is not null).Select(i => i.BillingAttorneyId!.Value).Distinct().ToList();
-        var attorneys = attorneyIds.Count == 0 ? new Dictionary<Guid, ProfessionalSummary>()
+        var attorneyIds = attorneys ? page.Where(i => i.BillingAttorneyId is not null).Select(i => i.BillingAttorneyId!.Value).Distinct().ToList() : [];
+        var names = attorneyIds.Count == 0 ? new Dictionary<Guid, ProfessionalSummary>()
             : await professionals.GetAsync(attorneyIds, page.Max(i => i.IssueDate), ct);
         return page.Select(i => new InvoiceRow(
             i.Id, i.Number, i.Prefix, i.SeriesId, i.SeriesKind, i.State, i.OfficeId, offices.GetValueOrDefault(i.OfficeId)?.Name,
             clientNames.GetValueOrDefault(i.ClientId) is { } cl ? new PrebillClient(cl.Id, cl.Code, cl.Name) : new PrebillClient(i.ClientId, "", ""),
             arrangements.GetValueOrDefault(i.ArrangementId), i.PayorName, i.PayorPosition, i.BillingAttorneyId,
-            i.BillingAttorneyId is { } b ? attorneys.GetValueOrDefault(b)?.Name : null, i.IssueDate, i.DueDate, i.Currency,
+            i.BillingAttorneyId is { } b ? names.GetValueOrDefault(b)?.Name : null, i.IssueDate, i.DueDate, i.Currency,
             amounts ? i.Gross : null, amounts ? i.Discounts : null, amounts ? i.Net : null, i.PayorCurrency, amounts ? i.NetPayorCurrency : null,
             i.PrebillId, i.PrebillNumber, i.Version)).ToList();
     }
@@ -203,7 +209,7 @@ internal sealed class InvoiceService(
         }
 
         var amounts = actor.Can(PrebillService.ViewAmounts);
-        var row = (await DescribeAsync([invoice], amounts, ct))[0];
+        var row = (await DescribeAsync([invoice], amounts, attorneys: true, ct))[0];
         var rates = await db.IssuanceExchangeRates.AsNoTracking().Where(r => r.IssuanceId == invoice.IssuanceId).OrderBy(r => r.FromCurrency)
             .Select(r => new IssuanceRateView(r.FromCurrency, r.ToCurrency, amounts ? r.Rate : null, r.RateDate, r.Source, r.Bulletin, r.Updated)).ToListAsync(ct);
         var matterCount = await db.IssuanceAmounts.AsNoTracking()
@@ -286,12 +292,35 @@ internal sealed class InvoiceService(
 
 public sealed record InvoiceQuery(string? Tab, string? After, int PageSize);
 
-public sealed record InvoiceCounts(int Issued, int Canceled, int All);
+/// <summary>
+/// The tabs' counts. <see cref="AtLeast"/>: the filter holds more than <see cref="InvoiceLimits.CountMaxRows"/> Invoices, so each count
+/// is what a bounded read found (a lower bound, shown "50.000+") and the totals are not summed.
+/// </summary>
+public sealed record InvoiceCounts(int Issued, int Canceled, int All)
+{
+    public bool AtLeast { get; init; }
+}
+
+/// <summary>
+/// The bounds of the Faturas list and the bulk issue by filter (§3.4.5, §4): a singleton, never changed in production; tests lower
+/// them to reach each bound with a few rows.
+/// </summary>
+public sealed class InvoiceLimits
+{
+    /// <summary>The first page's counts read at most this many Invoices + 1; the totals are summed only below it.</summary>
+    public int CountMaxRows { get; set; } = 50_000;
+
+    /// <summary>The most Pre-bills one bulk issue by filter takes: ten requests of <see cref="IssueRequest.MaxPrebills"/>.</summary>
+    public int BulkIssueMax { get; set; } = 5_000;
+
+    /// <summary>The Pre-bills of one request of a bulk issue by filter (one job each).</summary>
+    public int BulkIssueChunk { get; set; } = IssueRequest.MaxPrebills;
+}
 
 /// <summary>A tab's totals in one currency (Conta Azul's totals tabs): its Invoices and their amounts (null without <c>billing.view-amounts</c>).</summary>
 public sealed record InvoiceTotal(string Currency, int Count, decimal? Gross, decimal? Discounts, decimal? Net);
 
-/// <param name="TotalsCapped">The tab holds more than <see cref="InvoiceService.TotalsMaxRows"/> Invoices: no totals until a filter narrows it.</param>
+/// <param name="TotalsCapped">The filter holds more than <see cref="InvoiceLimits.CountMaxRows"/> Invoices: no totals until a filter narrows it.</param>
 public sealed record InvoicePage(
     IReadOnlyList<InvoiceRow> Items, string? Next, int PageSize, InvoiceCounts? Counts, IReadOnlyList<InvoiceTotal>? Totals, bool TotalsCapped);
 

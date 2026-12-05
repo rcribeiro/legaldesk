@@ -19,7 +19,7 @@ export type BulkIssueFilter = { clientId?: string; arrangementId?: string; batch
 
 /**
  * The bulk *Emitir* of the *Encaminhadas* tab (docs/specs/invoices.md §3.4.5): the User chooses the document, sees how many
- * Pre-bills it takes, and the server issues exactly those (refused `counts-changed` when the list changed meanwhile), in requests
+ * Pre-bills it takes, and the server issues the filter's Pre-bills when it still finds that many (else `counts-changed`), in requests
  * of 500 run in the background; the bar follows them and tells how they ended.
  */
 export function BulkIssue({
@@ -52,9 +52,20 @@ export function BulkIssue({
   useEffect(() => {
     if (!jobs) return;
     let stop = false;
+    let failures = 0;
     const tick = async () => {
       const answers = await Promise.all(jobs.map((id) => api.get<Job>(`/api/invoice-jobs/${id}`)));
       if (stop) return;
+      // An answer that isn't the request (not found, forbidden, or the server failing 5 times running): stop following and say so;
+      // the issue goes on in the background and the list shows its result.
+      const lost = answers.some((a) => !a.ok && (a.status === 404 || a.status === 403));
+      failures = answers.every((a) => a.ok) ? 0 : failures + 1;
+      if (lost || failures >= 5) {
+        setJobs(null);
+        setBanner({ kind: "error", text: m.followLost });
+        changed.current();
+        return;
+      }
       const done = answers.every((a) => a.ok && (a.data.state === "Done" || a.data.state === "Ended"));
       if (done) {
         const issued = answers.reduce((n, a) => n + (a.ok ? a.data.issued : 0), 0);
@@ -102,7 +113,9 @@ export function BulkIssue({
           ? m.countsChanged
           : code === "too-many"
             ? m.tooMany
-            : m.failed,
+            : code === "already-issuing"
+              ? m.alreadyIssuing
+              : m.failed,
     });
     changed.current();
   }

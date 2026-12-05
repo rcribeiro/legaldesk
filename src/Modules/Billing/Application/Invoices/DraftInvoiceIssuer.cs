@@ -8,6 +8,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Jobs.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -59,6 +60,12 @@ internal sealed class DraftInvoiceIssuer(
 
     /// <summary>A unit started more than <see cref="IssueRequestUnit.MaxAttempts"/> times, each ending in a technical failure.</summary>
     public const string Failed = "failed";
+
+    /// <summary>
+    /// The office's other series already used the number this series gives next (two series of one office whose ranges overlap, e.g.
+    /// both created at the same instant, §3.3, §6.6): the office's unique index refused it, nothing was kept and no number used.
+    /// </summary>
+    public const string NumberTaken = "number-taken";
 
     /// <summary>A job's end (<see cref="EndedAsync"/>) may fail any unit's Issuance: no run of the job is left to own it.</summary>
     private const int AnyRun = int.MaxValue;
@@ -315,6 +322,19 @@ internal sealed class DraftInvoiceIssuer(
             }
 
             return (issuanceId, PrebillBusyException.Code, []);
+        }
+        catch (DbUpdateException e) when (DbErrors.UniqueIndexOf(e) is { } index && index.Contains("OFFICE_ID_INVOICE_NUMBER", StringComparison.Ordinal))
+        {
+            // The commit rolled back: the unit is refused by name, not retried into "failed" (the overlap stays until the series is fixed).
+            db.ChangeTracker.Clear();
+            log.LogWarning("Issue request {Request}: unit {Seq} (Pre-bill {Prebill}) refused: another series of its office already used the next number.",
+                requestId, unit.Seq, unit.PrebillId);
+            if (issuanceId is { } id)
+            {
+                await FailAsync(unit.PrebillId, id, NumberTaken, user, attempt, ct);
+            }
+
+            return (issuanceId, NumberTaken, []);
         }
     }
 
