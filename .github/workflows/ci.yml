@@ -132,6 +132,7 @@ jobs:
           name: build-release
           path: ${{ runner.temp }}/build.tar.zst
           compression-level: 0 # already zstd
+          overwrite: true # "Re-run all jobs" builds again under the same artifact name
           retention-days: 1
 
   lint:
