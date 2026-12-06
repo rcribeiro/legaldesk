@@ -1,5 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
+import { closeLater, test } from "./cleanup";
 import { randomCnpj, signIn } from "./sign-in";
 
 async function addEntry(page: Page, tab: string, name: string) {
@@ -11,6 +12,25 @@ async function addEntry(page: Page, tab: string, name: string) {
   await expect(page.getByRole("status").filter({ hasText: "Item salvo." })).toBeVisible();
 }
 
+// Deactivates a reference list entry the test created, so it doesn't pile up in the shared demo Tenant; nothing to do if it is gone or inactive.
+async function deactivateEntry(page: Page, tab: string, name: string, stamp: string) {
+  await page.goto("/reference-lists");
+  await page.getByRole("tab", { name: tab, exact: true }).click();
+  await page.getByRole("searchbox", { name: "Buscar por nome ou sigla" }).fill(stamp);
+  await page.getByRole("searchbox", { name: "Buscar por nome ou sigla" }).press("Enter");
+  await expect(page.getByTestId("result-count")).not.toHaveText("");
+  const row = page.getByRole("row", { name: new RegExp(name) });
+  if ((await row.count()) === 0) return;
+  await row.getByRole("button", { name: "Ações" }).click();
+  const item = page.getByRole("menuitem", { name: "Desativar" });
+  if ((await item.count()) === 0) {
+    await page.keyboard.press("Escape"); // already inactive
+    return;
+  }
+  await item.click();
+  await expect(row).toContainText("Inativo");
+}
+
 async function pick(page: Page, field: string, text: string) {
   await page.getByRole("combobox", { name: field, exact: true }).fill(text);
   await page.getByRole("option", { name: new RegExp(text) }).click();
@@ -19,6 +39,7 @@ async function pick(page: Page, field: string, text: string) {
 // The pilot fields on Clients and Matters (docs/specs/pilot-fields.md §2), through the screens. Synthetic data only.
 test("a Tenant Admin classifies a client and a matter with reference list entries and finds them in the lists", async ({
   page,
+  cleanup,
 }) => {
   await signIn(page, "ana.admin");
   const stamp = String(Date.now() % 100_000_000);
@@ -26,8 +47,11 @@ test("a Tenant Admin classifies a client and a matter with reference list entrie
   const office = `Unidade E2E ${stamp}`;
   const area = `Área E2E ${stamp}`;
   await addEntry(page, "Grupos econômicos", group);
+  cleanup.add(() => deactivateEntry(page, "Grupos econômicos", group, stamp));
   await addEntry(page, "Unidades do escritório", office);
+  cleanup.add(() => deactivateEntry(page, "Unidades do escritório", office, stamp));
   await addEntry(page, "Áreas jurídicas", area);
+  cleanup.add(() => deactivateEntry(page, "Áreas jurídicas", area, stamp));
 
   const client = `Cliente Classificado ${stamp}`;
   await page.goto("/clients/new");
@@ -37,6 +61,7 @@ test("a Tenant Admin classifies a client and a matter with reference list entrie
   await pick(page, "Grupo econômico", group);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  closeLater(cleanup, page);
   await expect(page.getByRole("textbox", { name: "Grupo econômico", exact: true })).toHaveValue(group);
 
   await page.getByRole("link", { name: "Novo caso" }).click();
@@ -46,6 +71,7 @@ test("a Tenant Admin classifies a client and a matter with reference list entrie
   await pick(page, "Área jurídica", area);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Caso classificado");
+  closeLater(cleanup, page);
 
   await page.goto(`/matters?search=${encodeURIComponent("Caso classificado")}`);
   const row = page.getByRole("row", { name: new RegExp(client) });
@@ -68,7 +94,7 @@ test("the timekeepers list shows and filters by office and practice group", asyn
 });
 
 // A Matter's Other Reviewers (docs/specs/time-review-by-matter.md §3.1): added on the Matter, reordered, kept on save in order.
-test("a Tenant Admin adds an additional reviewer to a matter", async ({ page }) => {
+test("a Tenant Admin adds an additional reviewer to a matter", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = String(Date.now() % 100_000_000);
   const client = `Cliente Revisores ${stamp}`;
@@ -77,6 +103,7 @@ test("a Tenant Admin adds an additional reviewer to a matter", async ({ page }) 
   await page.getByRole("textbox", { name: "Razão social" }).fill(client);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  closeLater(cleanup, page);
 
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Caso com revisores");
@@ -99,6 +126,7 @@ test("a Tenant Admin adds an additional reviewer to a matter", async ({ page }) 
   await expect(page.getByRole("button", { name: "Descer GAB na ordem" })).toBeFocused();
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Caso com revisores");
+  closeLater(cleanup, page);
   await page.reload();
   await expect(reviewers.getByRole("listitem")).toHaveText([/1\.\s*GAB/, /2\.\s*LUC/]);
 

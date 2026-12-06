@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
+import { closeLater, test } from "./cleanup";
 import { randomCnpj, signIn } from "./sign-in";
 
 /** The demo Office SP-DEMO (`make seed`) on a new Matter: its own arrangement takes it as its billing office, so it can bill. */
@@ -47,6 +48,7 @@ test("a Tenant Admin adds a fee type with its billing method, then deactivates i
 // Billing Arrangements, Acceptance Examples 2 and 6 (docs/specs/billing-arrangements.md), through the screens. Synthetic data only.
 test("a Tenant Admin splits a matter's arrangement between two payors and bills its expenses on another arrangement", async ({
   page,
+  cleanup,
 }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now();
@@ -58,12 +60,14 @@ test("a Tenant Admin splits a matter's arrangement between two payors and bills 
     await page.getByRole("textbox", { name: "Razão social" }).fill(name);
     await page.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+    closeLater(cleanup, page);
   }
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria dividida");
   await pickOffice(page); // its own arrangement bills from the Matter's Office
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria dividida");
+  closeLater(cleanup, page);
   const matterUrl = page.url();
 
   // Its own arrangement, from the Billing card.
@@ -115,6 +119,7 @@ test("a Tenant Admin splits a matter's arrangement between two payors and bills 
 // Invoice Contacts and per-Payor overrides (docs/specs/billing-arrangements.md §1.2, examples 7 and 8).
 test("a Tenant Admin sends a payor's invoice to another person and bills that payor in its own currency", async ({
   page,
+  cleanup,
 }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now();
@@ -127,12 +132,14 @@ test("a Tenant Admin sends a payor's invoice to another person and bills that pa
     await page.getByRole("textbox", { name: "Razão social" }).fill(name);
     await page.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+    closeLater(cleanup, page);
   }
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria com holding");
   await pickOffice(page); // its own arrangement bills from the Matter's Office
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com holding");
+  closeLater(cleanup, page);
   await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com holding");
 
@@ -221,6 +228,7 @@ test("an arrangement that doesn't exist says so, with the way back to the list",
 // Flat fee terms and installments (docs/specs/billing-arrangements.md §4.1).
 test("a Tenant Admin turns a matter's arrangement into a monthly flat fee and generates its installments", async ({
   page,
+  cleanup,
 }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now();
@@ -230,11 +238,13 @@ test("a Tenant Admin turns a matter's arrangement into a monthly flat fee and ge
   await page.getByRole("textbox", { name: "Razão social" }).fill(client);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  closeLater(cleanup, page);
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria mensal");
   await pickOffice(page); // its own arrangement bills from the Matter's Office
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria mensal");
+  closeLater(cleanup, page);
   await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria mensal");
 
@@ -286,6 +296,7 @@ test("a Tenant Admin turns a matter's arrangement into a monthly flat fee and ge
 // Discounts, the Matter discount and presentation (docs/specs/billing-arrangements.md §3 and §5, examples 11-13).
 test("a Tenant Admin gives an arrangement a standard discount, a matter discount and presents it as one matter", async ({
   page,
+  cleanup,
 }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now();
@@ -295,11 +306,13 @@ test("a Tenant Admin gives an arrangement a standard discount, a matter discount
   await page.getByRole("textbox", { name: "Razão social" }).fill(client);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  closeLater(cleanup, page);
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria com desconto");
   await pickOffice(page); // its own arrangement bills from the Matter's Office
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com desconto");
+  closeLater(cleanup, page);
   await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com desconto");
 
@@ -327,7 +340,7 @@ test("a Tenant Admin gives an arrangement a standard discount, a matter discount
 });
 
 // A contact created without CPF can be a payor, with a warning to complete the record (ADR-0035 §7).
-test("a payor without CPF is saved with a warning naming it", async ({ page }) => {
+test("a payor without CPF is saved with a warning naming it", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now();
   const client = `Cliente Sem CPF E2E ${stamp}`;
@@ -337,11 +350,13 @@ test("a payor without CPF is saved with a warning naming it", async ({ page }) =
   await page.getByRole("textbox", { name: "Razão social" }).fill(client);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  closeLater(cleanup, page);
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria sem CPF");
   await pickOffice(page); // its own arrangement bills from the Matter's Office
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria sem CPF");
+  closeLater(cleanup, page);
   await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria sem CPF");
 
@@ -365,7 +380,10 @@ test("a payor without CPF is saved with a warning naming it", async ({ page }) =
 
 // A child Matter rides its parent's arrangements (docs/specs/billing-arrangements.md §2 rule 16): making an existing Matter a child
 // asks to move its coverage, then saves; its Billing card is read-only. Synthetic data only.
-test("making a matter a child moves its billing coverage to the parent's arrangement and saves", async ({ page }) => {
+test("making a matter a child moves its billing coverage to the parent's arrangement and saves", async ({
+  page,
+  cleanup,
+}) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now();
   const client = `Cliente Filho E2E ${stamp}`;
@@ -374,6 +392,7 @@ test("making a matter a child moves its billing coverage to the parent's arrange
   await page.getByRole("textbox", { name: "Razão social" }).fill(client);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  closeLater(cleanup, page);
   const clientUrl = page.url();
 
   for (const title of ["Contrato principal E2E", "Caso que vira filho E2E"]) {
@@ -383,6 +402,7 @@ test("making a matter a child moves its billing coverage to the parent's arrange
     await pickOffice(page); // its own arrangement bills from the Matter's Office
     await page.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
+    closeLater(cleanup, page);
   }
 
   // The second Matter has its own arrangement; choosing the parent is refused until its coverage moves: the editor asks, moves, saves.
@@ -408,7 +428,7 @@ test("making a matter a child moves its billing coverage to the parent's arrange
 
 // A Client's own flat-fee installment lead time (docs/specs/prebill-emission.md §3.4 step 5): blank uses the firm's; saved on the
 // Client's page. Synthetic data only.
-test("a client gets its own installment lead time, and blank goes back to the firm's", async ({ page }) => {
+test("a client gets its own installment lead time, and blank goes back to the firm's", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   const client = `Cliente Antecedência ${stamp}`;
@@ -417,6 +437,7 @@ test("a client gets its own installment lead time, and blank goes back to the fi
   await page.getByRole("textbox", { name: "Razão social" }).fill(client);
   await page.getByRole("button", { name: "Salvar" }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  closeLater(cleanup, page);
 
   const card = page.getByRole("region", { name: "Antecedência das parcelas do fixo" });
   await expect(card).toContainText("Do escritório:");

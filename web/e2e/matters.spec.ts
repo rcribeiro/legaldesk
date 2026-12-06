@@ -1,29 +1,33 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
+import { closeLater, test, type Cleanup } from "./cleanup";
 import { randomCnpj, signIn } from "./sign-in";
 
-async function createClient(page: Page, name: string) {
+async function createClient(page: Page, name: string, cleanup: Cleanup) {
   await page.goto("/clients/new");
   await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
   await page.getByRole("textbox", { name: "Razão social" }).fill(name);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+  closeLater(cleanup, page);
 }
 
 // Matter Acceptance Example 8 (docs/specs/clients-and-matters.md), and its own Billing Arrangement (ADR-0045). Synthetic data only.
 test("a billing user opens a matter, which gets its own billing arrangement, and blocks its time entries", async ({
   page,
+  cleanup,
 }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now();
   const client = `Cliente E2E ${stamp}`;
-  await createClient(page, client);
+  await createClient(page, client, cleanup);
 
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria contínua");
   await expect(page.getByText("Ao salvar, o caso recebe a sua própria regra de faturamento")).toBeVisible();
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria contínua");
+  closeLater(cleanup, page);
 
   // The Billing card: its own arrangement bills every kind of item, and each kind can move to another arrangement.
   const card = page.getByRole("region", { name: "Faturamento" });
@@ -39,16 +43,17 @@ test("a billing user opens a matter, which gets its own billing arrangement, and
 });
 
 // The Matters list's Billing Arrangement column and filter (docs/specs/billing-arrangements.md §7.1). Synthetic data only.
-test("the matters list shows the billing arrangement of each matter and filters by it", async ({ page }) => {
+test("the matters list shows the billing arrangement of each matter and filters by it", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now();
   const client = `Cliente Regra ${stamp}`;
-  await createClient(page, client);
+  await createClient(page, client, cleanup);
   await page.getByRole("link", { name: "Novo caso" }).click();
   const title = `Caso com regra ${stamp}`;
   await page.getByRole("textbox", { name: "Título" }).fill(title);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
+  closeLater(cleanup, page);
 
   // The Administrator sees the column: the matter's own arrangement, linked.
   await page.goto(`/matters?search=${encodeURIComponent(title)}`);

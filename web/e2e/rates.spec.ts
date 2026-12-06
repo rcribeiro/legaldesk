@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
+import { closeRecord, deactivateFromList, test } from "./cleanup";
 import { randomCnpj, signIn } from "./sign-in";
 
 /**
@@ -9,13 +10,13 @@ import { randomCnpj, signIn } from "./sign-in";
  */
 test("a Tenant Admin creates a rate table and its rates by month; a lawyer doesn't see rates", async ({
   page,
+  cleanup,
   browser,
 }) => {
   await signIn(page, "ana.admin");
   const run = String(Date.now() % 10_000_000);
   const code = `T${run}`.slice(0, 10);
   const category = `C${run}`.slice(0, 10);
-
   // A Category of its own, so the grid has a known row whatever other specs created.
   const created = await page.evaluate(async (category) => {
     const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
@@ -28,6 +29,7 @@ test("a Tenant Admin creates a rate table and its rates by month; a lawyer doesn
     return r.status;
   }, category);
   expect(created).toBe(201);
+  cleanup.add(() => deactivateFromList(page, "/professionals/categories", category));
 
   await page.getByRole("link", { name: "Tabelas de honorários", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Tabelas de honorários" })).toBeVisible();
@@ -38,6 +40,7 @@ test("a Tenant Admin creates a rate table and its rates by month; a lawyer doesn
   await page.getByRole("button", { name: "Salvar" }).click();
 
   await expect(page.getByText("Tabela criada.", { exact: false })).toBeVisible();
+  cleanup.add(() => deactivateFromList(page, "/rates/tables", code));
   await page.getByRole("textbox", { name: `Valor-hora ${category}` }).fill("400,50");
   await page.getByRole("button", { name: "Salvar vigência" }).click();
   await expect(page.getByText("Vigência de 01/2026 salva.")).toBeVisible();
@@ -63,12 +66,12 @@ test("a Tenant Admin creates a rate table and its rates by month; a lawyer doesn
  * A Client-wide rate exception (docs/specs/rates-and-valuation.md, Acceptance Example 2) through the screens: −10% for a
  * Category on every Matter of a Client, from a month, then ended. Synthetic data only.
  */
-test("a Tenant Admin sets a client-wide rate exception and ends it", async ({ page }) => {
+test("a Tenant Admin sets a client-wide rate exception and ends it", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const run = String(Date.now() % 10_000_000);
   const category = `X${run}`.slice(0, 10);
   const clientName = `Cliente Exceção ${run}`;
-  const status = await page.evaluate(
+  const { status, clientId } = await page.evaluate(
     async ({ category, clientName, cnpj }) => {
       const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
       const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
@@ -77,7 +80,7 @@ test("a Tenant Admin sets a client-wide rate exception and ends it", async ({ pa
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify(body),
-        }).then((r) => r.status);
+        }).then(async (r) => ({ status: r.status, id: r.ok ? ((await r.json()) as { id: string }).id : "" }));
       const c = await post("/api/professional-categories", { code: category, name: `Categoria ${category}` });
       const client = await post("/api/clients", {
         person: {
@@ -87,11 +90,13 @@ test("a Tenant Admin sets a client-wide rate exception and ends it", async ({ pa
           addresses: [{ street: "Rua Exemplo", municipalityCode: "3550308", main: true }],
         },
       });
-      return `${c}/${client}`;
+      return { status: `${c.status}/${client.status}`, clientId: client.id };
     },
     { category, clientName, cnpj: randomCnpj() },
   );
   expect(status).toBe("201/201");
+  cleanup.add(() => closeRecord(page, `/clients/${clientId}`));
+  cleanup.add(() => deactivateFromList(page, "/professionals/categories", category));
 
   await page.getByRole("link", { name: "Exceções de honorários", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Exceções de honorários" })).toBeVisible();
