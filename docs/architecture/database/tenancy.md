@@ -2,7 +2,7 @@
 
 # Tenancy: database tables
 
-1 table in the `platform` catalog schema, migrated by the Tenancy module (`src/Platform/Tenancy`; EF model: `src/Platform/Tenancy/Infrastructure/Migrations/TenancyDbContextModelSnapshot.cs`).
+2 tables in the `platform` catalog schema, migrated by the Tenancy module (`src/Platform/Tenancy`; EF model: `src/Platform/Tenancy/Infrastructure/Migrations/TenancyDbContextModelSnapshot.cs`).
 Oracle has the same tables and columns from the module's Oracle migrations (ADR-0026); names are upper case there and types map as the Oracle provider does.
 
 [All modules](README.md)
@@ -17,6 +17,10 @@ erDiagram
     varchar name
     varchar schema_name UK
     timestamptz created_at
+  }
+  worker_heartbeat {
+    varchar worker_id PK
+    timestamptz seen_at
   }
 ```
 
@@ -33,3 +37,10 @@ erDiagram
 | `created_at` | timestamp with time zone |  |  |  |
 
 Unique: `schema_name`; `slug`.
+
+### worker_heartbeat
+
+| Column | Type | Null | Key | References |
+| --- | --- | --- | --- | --- |
+| `worker_id` | character varying(200) |  | PK |  |
+| `seen_at` | timestamp with time zone |  |  |  |
