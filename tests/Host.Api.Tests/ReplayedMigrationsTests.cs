@@ -76,7 +76,7 @@ public sealed partial class ReplayedMigrationsTests(DatabaseFixture database)
         {
             foreach (var row in await RowsAsync(connection, sql, owner, ct))
             {
-                // Names Oracle or PostgreSQL generate (SYS_C…, ISEQ$$_…, SYS_NC…$) and the schema's own name differ between schemas.
+                // Names Oracle or PostgreSQL generate (SYS_C…, ISEQ$$_…, SYS_NC…$, recycle-bin BIN$…) and the schema's own name differ between schemas.
                 catalog.Add(kind + ": " + Generated().Replace(string.Join(" | ", row).Replace(owner, "<schema>", StringComparison.Ordinal), "<generated>"));
             }
         }
@@ -144,7 +144,9 @@ public sealed partial class ReplayedMigrationsTests(DatabaseFixture database)
         ("object", "SELECT object_type, object_name, status FROM all_objects WHERE owner = :owner AND object_type NOT IN ('LOB', 'INDEX PARTITION', 'TABLE PARTITION')"),
     ];
 
-    [GeneratedRegex(@"\b(SYS_C\d+|SYS_IL\d+C\d+\$\$|SYS_LOB\d+C\d+\$\$|SYS_NC\d+\$|ISEQ\$\$_\d+)")]
+    // BIN$…$n: an object of a table a migration dropped, kept in Oracle's recycle bin under a name Oracle generates. Dropped
+    // tables stay in the comparison (their constraints and objects, by kind and count); only the generated name is masked.
+    [GeneratedRegex(@"\b(SYS_C\d+|SYS_IL\d+C\d+\$\$|SYS_LOB\d+C\d+\$\$|SYS_NC\d+\$|ISEQ\$\$_\d+|BIN\$[A-Za-z0-9+/=]+\$\d+)")]
     private static partial Regex Generated();
 
     private static async Task<List<string[]>> RowsAsync(DbConnection connection, string sql, string? owner, CancellationToken ct)
