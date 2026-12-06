@@ -141,7 +141,8 @@ erDiagram
     uuid office_id FK
     uuid series_id FK
     varchar legacy_key UK "null"
-    etc more_columns "26 more"
+    uuid replaces_id FK, UK "null"
+    etc more_columns "27 more"
   }
   invoice_event {
     uuid id PK
@@ -385,6 +386,7 @@ erDiagram
   prebill |o--o{ fixed_fee_instalment : "billed_prebill_id"
   billing_arrangement ||--o{ invoice : "arrangement_id"
   client ||--o{ invoice : "client_id"
+  invoice |o--o| invoice : "replaces_id"
   invoice_series ||--o{ invoice : "series_id"
   issuance ||--o{ invoice : "issuance_id"
   office ||--o{ invoice : "office_id"
@@ -1015,11 +1017,14 @@ Checks:
 | `created_by` | character varying(200) |  |  |  |
 | `created_at` | timestamp with time zone |  |  |  |
 | `version` | integer |  |  |  |
+| `cancel_way` | character varying(20) | yes |  |  |
+| `replaces_id` | uuid | yes | FK, UK | [invoice](#invoice).id (on delete restrict) |
 
-Unique: `prebill_id, payor_position` where `(((state)::text = 'Issued'::text) AND (legacy_key IS NULL))`; `issuance_id, payor_position`; `legacy_key`; `office_id, invoice_number`; `series_id, invoice_number`.
+Unique: `prebill_id, payor_position` where `(((state)::text = 'Issued'::text) AND (legacy_key IS NULL))`; `legacy_key`; `office_id, invoice_number`; `replaces_id`; `series_id, invoice_number`.
 
 Checks:
 
+- `CK_INVOICE_CANCEL_WAY`: `CHECK (((cancel_way)::text = ANY ((ARRAY['Reissued'::character varying, 'Corrected'::character varying, 'Released'::character varying])::text[])))`
 - `CK_INVOICE_KIND_OF_SERIES`: `CHECK (((series_kind)::text = ANY ((ARRAY['Standard'::character varying, 'ForeignCurrency'::character varying, 'ExpensesOnly'::character varying, 'FeesOnly'::c…`
 - `CK_INVOICE_STATE`: `CHECK (((state)::text = ANY ((ARRAY['Issued'::character varying, 'Canceled'::character varying])::text[])))`
 

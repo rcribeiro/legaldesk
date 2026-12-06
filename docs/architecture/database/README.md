@@ -116,7 +116,7 @@ Modules with no tables of their own yet: Automation, Audit, Receivables & Payabl
 | [indicator_stamp](indicators.md#indicator_stamp) | Indicators | 2 | 0 |
 | [integrity_check_run](billing.md#integrity_check_run) | Billing | 11 | 0 |
 | [integrity_finding](billing.md#integrity_finding) | Billing | 9 | 0 |
-| [invoice](billing.md#invoice) | Billing | 34 | 6 |
+| [invoice](billing.md#invoice) | Billing | 36 | 7 |
 | [invoice_event](billing.md#invoice_event) | Billing | 8 | 0 |
 | [invoice_series](billing.md#invoice_series) | Billing | 18 | 1 |
 | [invoice_series_change](billing.md#invoice_series_change) | Billing | 6 | 1 |
