@@ -146,7 +146,8 @@ public sealed class InvoiceNumberingSeries : IVersioned
         var changes = new List<string>();
         if (nextNumber != NextNumber)
         {
-            changes.Add($"next {NextNumber} → {nextNumber}");
+            // Invariant: the integrity check reads this move back as numbers a Tenant Admin skipped (billing-integrity-check.md §2).
+            changes.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"next {NextNumber} → {nextNumber}"));
             NextNumber = nextNumber;
         }
 

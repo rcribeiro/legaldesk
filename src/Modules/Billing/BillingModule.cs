@@ -140,9 +140,20 @@ public static class BillingModule
         services.TryAddSingleton(new Application.Prebills.PrebillReviewOptions());
         services.AddJobHandler<Application.Prebills.PrebillRespread>();
         services.AddScoped<LegalDesk.Platform.Jobs.Contracts.IPeriodicJob, Application.Prebills.PrebillLayerCheck>();
+        services.AddSingleton<Application.Integrity.IntegrityCheckOptions>();
+        services.AddScoped<Application.Integrity.BillingIntegrityCheck>(); // billing-integrity-check.md
+        services.AddScoped<LegalDesk.Platform.Jobs.Contracts.IPeriodicJob>(sp => sp.GetRequiredService<Application.Integrity.BillingIntegrityCheck>());
+        services.AddScoped<Application.Integrity.IntegrityFindings>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.BillingArrangementsPreload>(); // billing-arrangements §8
         services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, InstalmentDataIssueRecords>();
         return services;
+    }
+
+    /// <summary>Runs the billing integrity check now for the Tenant of this scope (<c>make integrity-check</c>; the Worker runs it nightly).</summary>
+    public static async Task<(int Checked, int Found, int Resolved, int Dropped, int Skipped)> RunIntegrityCheckAsync(IServiceProvider tenantServices, CancellationToken ct)
+    {
+        var run = await tenantServices.GetRequiredService<Application.Integrity.BillingIntegrityCheck>().RunNowAsync(ct);
+        return (run.Checked, run.Found, run.Resolved, run.Dropped, run.Skipped);
     }
 
     /// <summary>Runs the Coverage Check for the Tenant of this scope (the Worker's nightly job).</summary>
@@ -173,6 +184,7 @@ public static class BillingModule
         PaymentTermsEndpoints.Map(endpoints);
         DraftInvoiceEndpoints.Map(endpoints);
         InvoiceEndpoints.Map(endpoints);
+        IntegrityEndpoints.Map(endpoints);
         return endpoints;
     }
 }

@@ -2,7 +2,7 @@
 
 # Specs
 
-33 Specs. How a Spec is written, and its mandatory "Volumes and performance" section: [README.md](README.md). Status and date come from each Spec's **Status** line; "—" means it has none.
+34 Specs. How a Spec is written, and its mandatory "Volumes and performance" section: [README.md](README.md). Status and date come from each Spec's **Status** line; "—" means it has none.
 
 [Docs hub](../README.md)
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | [Access by Permission (read gates, review authority, built-in Profiles)](access-by-permission.md) | Accepted | 2026-12-01 |
 | [Billing Arrangements](billing-arrangements.md) | Model and main rules accepted | 2026-11-29 |
+| [Nightly billing integrity check](billing-integrity-check.md) | Proposed | 2026-12-05 |
 | [Misto, Valor mínimo and caps in Pre-bill emission (milestone 3)](billing-methods-m3.md) | Proposed | 2026-12-01 |
 | [Monetary correction and currency conversion in Pre-bill emission (milestone 3, second part); success fees deferred](billing-methods-m3b.md) | Proposed | 2026-12-02 |
 | [Clients and Matters (golden module, slice 1)](clients-and-matters.md) | — | — |

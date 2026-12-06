@@ -82,6 +82,8 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
     public DbSet<InvoiceEvent> InvoiceEvents => Set<InvoiceEvent>();
     public DbSet<IssueRequest> IssueRequests => Set<IssueRequest>();
     public DbSet<IssueRequestUnit> IssueRequestUnits => Set<IssueRequestUnit>();
+    public DbSet<IntegrityFinding> IntegrityFindings => Set<IntegrityFinding>();
+    public DbSet<IntegrityCheckRun> IntegrityCheckRuns => Set<IntegrityCheckRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -690,6 +692,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         StagedItem.Configure(modelBuilder, this);
         PrebillInstructionModel.Configure(modelBuilder, this);
         InvoiceModel.Configure(modelBuilder, this);
+        IntegrityModel.Configure(modelBuilder, this);
 
         var counter = modelBuilder.Entity<BillingCounter>();
         counter.ToTable(this.PortableTable("billing_counter"));

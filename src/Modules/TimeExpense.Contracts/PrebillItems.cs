@@ -89,6 +89,13 @@ public interface IPrebillItems
     /// </summary>
     Task<IReadOnlyDictionary<Guid, PrebillTotalEditFacts>> TotalEditFactsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The billing state of these entries for the nightly integrity check (docs/specs/billing-integrity-check.md §2): its Billing Status
+    /// and the Invoice it points to. Read by primary key without a lock, in IN lists of 500; ≤ 1,000 ids. Ids that are no Time
+    /// Entry are left out.
+    /// </summary>
+    Task<IReadOnlyList<PrebillEntryBilling>> BillingStatesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     /// <summary>The Tenant's Billing Increment in minutes (ADR-0044, <c>timeExpense.billingIncrementMinutes</c>): the unit Edit Total rounds time to.</summary>
     Task<int> BillingIncrementAsync(CancellationToken cancellationToken);
 
@@ -299,4 +306,15 @@ public sealed class PrebillItemsChangedException(int expected, int linked)
     public int Expected { get; } = expected;
 
     public int Linked { get; } = linked;
+}
+
+/// <summary>
+/// A Time Entry's billing state as the integrity check reads it: its Billing Status (<see cref="PrebillEntryBilling.Unbilled"/>,
+/// <see cref="PrebillEntryBilling.Billed"/> or <see cref="PrebillEntryBilling.WrittenOff"/>) and the Invoice that billed it.
+/// </summary>
+public sealed record PrebillEntryBilling(Guid Id, string Status, Guid? InvoiceRef)
+{
+    public const string Unbilled = "Unbilled";
+    public const string Billed = "Billed";
+    public const string WrittenOff = "WrittenOff";
 }

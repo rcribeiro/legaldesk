@@ -72,6 +72,9 @@ const FirmHolidaysPage = lazy(() =>
 const InvoiceSeriesPage = lazy(() =>
   import("@/features/invoice-series/invoice-series-page").then((m) => ({ default: m.InvoiceSeriesPage })),
 );
+const BillingIntegrityPage = lazy(() =>
+  import("@/features/billing-integrity/billing-integrity-page").then((m) => ({ default: m.BillingIntegrityPage })),
+);
 const IndicatorsPage = lazy(() =>
   import("@/features/indicators/indicators-page").then((m) => ({ default: m.IndicatorsPage })),
 );
@@ -206,6 +209,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/admin/workflow-template": <WorkflowTemplatesPage />,
   "/firm-holidays": <FirmHolidaysPage />,
   "/invoice-series": <InvoiceSeriesPage />,
+  "/billing-integrity": <BillingIntegrityPage />,
   "/indicators": <IndicatorsPage />,
   "/reference-lists": <ReferenceListsPage />,
   "/preferences/notifications": <NotificationPreferencesPage />,

@@ -209,6 +209,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "invoice-series.manage",
       },
       {
+        to: "/billing-integrity",
+        label: "billingIntegrity",
+        icon: "fact_check",
+        tour: "nav-billing-integrity",
+        permission: "configuration.manage",
+      },
+      {
         to: "/indicators",
         label: "indicators",
         icon: "currency_exchange",
