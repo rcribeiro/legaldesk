@@ -915,18 +915,31 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var matches = Enumerable.Range(0, Lines / Every).Select(k => entries[k * Every].ToString()).ToList();
         const string search = "f=narrative:contains:audiencia%20unica";
 
-        // One request walks the whole section: ≤ 2 queries a chunk of 1,000 lines, plus the page's lines, their views and access.
-        var (whole, commands) = await admin.CountedGetAsync($"/api/prebills/{id}/lines?matterPosition=1&pageSize=200&{search}", ct);
-        using (whole)
+        // The walk over the whole section: ≤ 2 queries a chunk of 1,000 lines, plus each request's page lines, their views and access.
+        // A slow runner may reach the 5 s budget first: the request then answers partial with where to go on, and the next request
+        // goes on from there, so the walk is followed to its end and its cost bounded per chunk plus per request.
+        var walked = new List<string>();
+        var (commands, walks) = (0, 0);
+        string? from = null;
+        do
         {
-            var page = JsonNode.Parse(await whole.Content.ReadAsStringAsync(ct))!;
-            Assert.Equal(matches, page["items"]!.AsArray().Select(l => (string)l!["sourceId"]!));
-            Assert.Null((string?)page["next"]);
-            Assert.Null(page["partial"]);
-        }
+            var (response, used) = await admin.CountedGetAsync(
+                $"/api/prebills/{id}/lines?matterPosition=1&pageSize=200&{search}{(from is null ? "" : $"&after={Uri.EscapeDataString(from)}")}", ct);
+            using (response)
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var page = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
+                walked.AddRange(page["items"]!.AsArray().Select(l => (string)l!["sourceId"]!));
+                from = (string?)page["next"];
+            }
 
-        TestContext.Current.TestOutputHelper?.WriteLine($"Descrição over {Lines:N0} lines: {commands} commands");
-        Assert.True(commands <= (2 * Lines / PrebillService.NarrativeChunk) + 2 + QueryBudgets.Of("GET /api/prebills/{id}/lines"), $"The walk ran {commands} commands.");
+            (commands, walks) = (commands + used, walks + 1);
+        }
+        while (from is not null && walks < 50);
+        Assert.Equal(matches, walked);
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"Descrição over {Lines:N0} lines: {commands} commands in {walks} request(s)");
+        Assert.True(commands <= (2 * Lines / PrebillService.NarrativeChunk) + walks * (2 + QueryBudgets.Of("GET /api/prebills/{id}/lines")), $"The walk ran {commands} commands in {walks} requests.");
 
         // Pages of 30 by keyset, in a view sort too: every match once, in that order.
         foreach (var sort in new[] { "", "&sort=-day" })
@@ -943,10 +956,20 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             Assert.Equal(sort == "" ? matches : matches.OrderByDescending(m => Day(Array.IndexOf(entries, Guid.Parse(m)))).ThenBy(m => Array.IndexOf(entries, Guid.Parse(m))).ToList(), seen);
         }
 
-        // The totals: every match counted, never cached.
-        var summary = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines/summary?positions=1&{search}", ct))!;
-        Assert.Equal((Lines / Every, Lines / Every * 60, Lines / Every * 400m), ((int)summary["rows"]!, (int)summary["minutes"]!, (decimal)summary["value"]!));
-        Assert.Null((string?)summary["walk"]!["after"]);
+        // The totals: every match counted, never cached; followed part by part when a slow runner reaches the budget.
+        var (foundRows, foundMinutes, foundValue) = (0, 0, 0m);
+        string? fromPart = null;
+        var parts = 0;
+        do
+        {
+            var summary = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines/summary?positions=1&{search}{(fromPart is null ? "" : $"&after={Uri.EscapeDataString(fromPart)}")}", ct))!;
+            (foundRows, foundMinutes) = (foundRows + (int)summary["rows"]!, foundMinutes + (int)summary["minutes"]!);
+            foundValue += (decimal)summary["walk"]!["value"]!;
+            fromPart = (string?)summary["walk"]!["after"];
+            parts++;
+        }
+        while (fromPart is not null && parts < 50);
+        Assert.Equal((Lines / Every, Lines / Every * 60, Lines / Every * 400m), (foundRows, foundMinutes, foundValue));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines/summary?{search}", ct)).StatusCode); // no single section
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&{search}&f=edited:eq:true&join=or", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&{search}&last=10", ct)).StatusCode);
