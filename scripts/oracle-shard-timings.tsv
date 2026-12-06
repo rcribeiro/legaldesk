@@ -44,6 +44,7 @@ DraftInvoiceIssueRunTests	41
 DurationConformanceTests	0
 EbillingApiTests	286
 EditTotalMathTests	9
+EditTotalSyncLimitPerformanceTests	0
 ExcessFeeTests	0
 ExportApiTests	332
 ExportPerformanceTests	0

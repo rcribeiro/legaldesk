@@ -19,6 +19,9 @@ on:
       size:
         description: "Matter search volume: pilot (50k Matters), large (500k) or limit (3M)"
         default: limit
+      suite:
+        description: "all, or one suite: edit-total (Edit Total's synchronous limit, both databases)"
+        default: all
 
 permissions:
   contents: read
@@ -31,6 +34,7 @@ env:
 jobs:
   exports:
     name: Exports at 1,000,000 Time Entries
+    if: (github.event.inputs.suite || 'all') == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -52,7 +56,7 @@ jobs:
 
   matter-search:
     name: Matter search at ${{ github.event.inputs.size || 'limit' }} on ${{ matrix.database }}
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 0'
+    if: (github.event.inputs.suite || 'all') == 'all' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 0')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -78,7 +82,7 @@ jobs:
     # emitted through the Item Stage (≤ 5 min, worker heap ≤ 100 MB) and re-spread at 500 × 500 (< 1.2 s until the batching follow-up, then 1 s); and the set-based = item-by-item property
     # test over 1,000 seeds (CI runs 300). Sundays on PostgreSQL, and on demand.
     name: Pre-bill at 1,000,000 lines
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 0'
+    if: (github.event.inputs.suite || 'all') == 'all' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 0')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -101,3 +105,35 @@ jobs:
         run: dotnet test --project tests/Host.Api.Tests -- --filter-class "*PrebillSetBasedPropertyTests"
         env:
           LEGALDESK_PROPERTY_SEEDS: "1000"
+
+  edit-total:
+    # docs/specs/prebill-review.md §4 "Edit Total": a synchronous Edit Total of 500-line sections (preview, apply, undo), timed; larger
+    # sizes (LEGALDESK_PERF_EDIT_TOTAL_SIZES) once plan step 11 batches the path. On demand only (suite edit-total or all).
+    name: Edit Total synchronous limit on ${{ matrix.database }}
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","edit-total"]'), github.event.inputs.suite || 'all')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [postgresql, oracle]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build tests/Host.Api.Tests
+
+      - name: Edit Total at the synchronous limit (synthetic data only)
+        run: dotnet test --project tests/Host.Api.Tests --no-build -- --filter-class "*EditTotalSyncLimitPerformanceTests" --output Detailed
+        env:
+          LEGALDESK_PERF: "1"
+          LEGALDESK_PERF_REPORT: ${{ runner.temp }}/edit-total.md
+          LEGALDESK_TEST_DATABASE: ${{ matrix.database == 'oracle' && 'oracle' || '' }}
+
+      - name: Timings
+        if: always()
+        run: if [ -f "$RUNNER_TEMP/edit-total.md" ]; then cat "$RUNNER_TEMP/edit-total.md" | tee -a "$GITHUB_STEP_SUMMARY"; fi
