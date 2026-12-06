@@ -191,7 +191,7 @@ run_shard() {
   # also in the log: a passing test run does not show what its test host prints outside a test.
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f "$GITHUB_STEP_SUMMARY" ]] && grep -q '^Tenant provisioning on ' "$GITHUB_STEP_SUMMARY"; then
     echo "::group::Tenant provisioning in shard $shard (meter LegalDesk.Tenancy)"
-    grep -E '^(Tenant provisioning on |Modules by total migration time: )' "$GITHUB_STEP_SUMMARY" || true
+    grep -E '^(Tenant provisioning on |Modules by total migration time: |Tenants per test class: |Replay recording on )' "$GITHUB_STEP_SUMMARY" || true
     echo "::endgroup::"
   fi
 

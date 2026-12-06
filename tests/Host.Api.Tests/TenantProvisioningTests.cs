@@ -17,18 +17,30 @@ public sealed class TenantProvisioningTests(DatabaseFixture database)
         "legal", "localities", "messaging", "migration", "notifications", "receivables_payables", "time_expense",
     ];
 
+    /// <summary>
+    /// Provisioning holds one lock for the catalog step and one per Tenant schema, so different Tenants migrate at the same time:
+    /// two Tenants and the same Tenant twice, all at once with the real migrations, give one row per Tenant and every module
+    /// migrated, and none of the calls fails (a second migration of the same schema would, on DDL or the history's
+    /// primary key). <c>ReplayedMigrationsTests</c> provisions two Tenants at once and finds the same schema in both.
+    /// </summary>
     [Fact]
-    public async Task Provisioning_two_Tenants_creates_two_schemas_with_every_module_migrated()
+    public async Task Provisioning_two_Tenants_at_once_creates_two_schemas_with_every_module_migrated()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var factory = new ApiFactory(database) { RealMigrations = true };
+        async Task ProvisionAsync(string slug, string name)
+        {
+            await using var scope = factory.Services.CreateAsyncScope(); // a DbContext per caller, as per request
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(slug, name, ct);
+        }
+
+        await Task.WhenAll(
+            Task.Run(() => ProvisionAsync("alpha", "Synthetic Firm Alpha"), ct),
+            Task.Run(() => ProvisionAsync("beta", "Synthetic Firm Beta"), ct),
+            Task.Run(() => ProvisionAsync("alpha", "Synthetic Firm Alpha"), ct)); // the same Tenant at the same time: idempotent
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var provisioner = scope.ServiceProvider.GetRequiredService<TenantProvisioner>();
-            await provisioner.ProvisionAsync("alpha", "Synthetic Firm Alpha", ct);
-            await provisioner.ProvisionAsync("beta", "Synthetic Firm Beta", ct);
-            await provisioner.ProvisionAsync("alpha", "Synthetic Firm Alpha", ct); // idempotent
-            await provisioner.MigrateAllAsync(ct);
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().MigrateAllAsync(ct);
         }
 
         var oracle = database.Provider == DatabaseProvider.Oracle;
@@ -50,7 +62,7 @@ public sealed class TenantProvisioningTests(DatabaseFixture database)
 
         // Unquoted names work on both databases: platform.tenant on PostgreSQL, PLATFORM.TENANT on Oracle.
         var tenants = await QueryAsync(connection, "SELECT slug FROM platform.tenant WHERE slug IN ('alpha', 'beta') ORDER BY slug", ct);
-        Assert.Equal(["alpha", "beta"], tenants);
+        Assert.Equal(["alpha", "beta"], tenants); // one row each: alpha's second caller found the first one's
     }
 
     // Test-only SQL with constant schema names (no user input).

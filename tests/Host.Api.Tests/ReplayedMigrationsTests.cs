@@ -24,26 +24,27 @@ public sealed partial class ReplayedMigrationsTests(DatabaseFixture database)
     public async Task A_replayed_Tenant_schema_is_the_schema_and_data_the_real_migrations_build()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using (var real = new ApiFactory(database) { RealMigrations = true })
-        await using (var scope = real.Services.CreateAsyncScope())
+        await using var realFactory = new ApiFactory(database) { RealMigrations = true };
+        await using var replayedFactory = new ApiFactory(database);
+        async Task ProvisionAsync(ApiFactory factory, string slug, string name)
         {
-            var provisioner = scope.ServiceProvider.GetRequiredService<TenantProvisioner>();
-            await provisioner.ProvisionAsync("rp_real_a", "Synthetic Firm A", ct);
-            await provisioner.ProvisionAsync("rp_real_b", "Synthetic Firm B", ct);
+            await using var scope = factory.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(slug, name, ct);
         }
 
-        await using (var replayed = new ApiFactory(database))
-        await using (var scope = replayed.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("rp_replayed", "Synthetic Firm C", ct);
-        }
+        // All three at once: Tenant schemas migrate in parallel (one lock per schema), so the two real ones also show that
+        // concurrent provisioning builds the same schema and data.
+        await Task.WhenAll(
+            Task.Run(() => ProvisionAsync(realFactory, "rp_real_a", "Synthetic Firm A"), ct),
+            Task.Run(() => ProvisionAsync(realFactory, "rp_real_b", "Synthetic Firm B"), ct),
+            Task.Run(() => ProvisionAsync(replayedFactory, "rp_replayed", "Synthetic Firm C"), ct));
 
         var a = await DescribeAsync("tenant_rp_real_a", ct);
         var b = await DescribeAsync("tenant_rp_real_b", ct);
         var c = await DescribeAsync("tenant_rp_replayed", ct);
 
         Assert.True(a.Catalog.Count > 500, $"only {a.Catalog.Count} catalog entries: the description misses the schema");
-        Assert.Equal(a.Catalog, b.Catalog); // two real runs agree: the description itself is stable
+        Assert.Equal(a.Catalog, b.Catalog); // two real runs at once agree: the description is stable, the runs independent
         Assert.Equal(a.Catalog, c.Catalog);
         Assert.Equal(a.Data.Keys.Order(StringComparer.Ordinal), c.Data.Keys.Order(StringComparer.Ordinal));
         Assert.Contains(a.Data, t => t.Key.Equals("municipality", StringComparison.OrdinalIgnoreCase) && t.Value.Rows > 5000);
