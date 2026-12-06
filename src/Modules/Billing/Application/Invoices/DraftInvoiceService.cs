@@ -338,7 +338,7 @@ internal sealed class DraftInvoiceService(
 
         // One Pre-bill: its row is locked first, so a second click waits for the first one's transaction and then sees its pending unit
         // (on 2026-12-05 a second click while the worker was down queued three requests for one Pre-bill; the later units were refused
-        // under the lock, but nothing should be queued twice). A selection keeps its documented behaviour: a Pre-bill pending in another
+        // under the lock, but nothing should be queued twice). A selection of several keeps its documented behaviour: a Pre-bill pending in another
         // request gets a unit refused already-issuing at once, the others are issued.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (ids.Count == 1)

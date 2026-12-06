@@ -20,7 +20,8 @@ export function BillingOfficeLabel({ officeId }: { officeId: string | null }) {
   const label = useOfficeLabel();
   const office = useGet<EntryRef>(officeId ? `/api/reference-lists/offices/${officeId}` : null);
   const helpId = useId();
-  // The help opens from the info button by keyboard, touch or pointer (FieldHelpTip), and is read with the label.
+  // The help opens from the info button by keyboard, touch or pointer (FieldHelpTip), and is read with the label: its describedby
+  // target is `hidden`, which aria-describedby still reads, so browse mode doesn't read the help a second time.
   return (
     <span
       className="inline-flex items-center gap-1"
@@ -32,7 +33,7 @@ export function BillingOfficeLabel({ officeId }: { officeId: string | null }) {
         <span className="text-foreground">{!officeId ? "—" : office.status === "ok" ? label(office.data) : "…"}</span>
       </span>
       <FieldHelpTip help={m.billingOfficeHelp} helpId={helpId} />
-      <span id={helpId} className="sr-only">
+      <span id={helpId} hidden>
         {m.billingOfficeHelp}
       </span>
     </span>
