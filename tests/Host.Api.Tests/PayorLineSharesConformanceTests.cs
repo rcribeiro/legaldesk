@@ -49,5 +49,9 @@ public sealed class PayorLineSharesConformanceTests
         }
     }
 
+    [Fact]
+    public void A_section_without_lines_has_no_remainder_line() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => PayorLineShares.Spread(10m, []));
+
     private static decimal Dec(JsonNode? node) => decimal.Parse((string)node!, NumberStyles.Number | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
 }

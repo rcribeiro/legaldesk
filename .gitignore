@@ -30,3 +30,7 @@ migration-reports/
 
 # Analytics: source documents kept outside Git; summary in docs/legacy/analytics-allocation-summary.md
 docs/analytics/
+
+# Mutation testing reports (make mutation)
+artifacts/
+StrykerOutput/

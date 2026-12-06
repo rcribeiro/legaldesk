@@ -6,7 +6,9 @@ namespace LegalDesk.TestSupport;
 
 /// <summary>
 /// One throwaway database per test run (ADR-0026): PostgreSQL by default, Oracle Database Free (23ai, run in 19c
-/// compatibility) when LEGALDESK_TEST_DATABASE=oracle. Same images as compose.yaml.
+/// compatibility) when LEGALDESK_TEST_DATABASE=oracle. Same images as compose.yaml. LEGALDESK_TEST_DATABASE=none starts
+/// no database and needs no Docker: only for runs filtered to pure tests (mutation testing, docs/testing/mutation.md),
+/// where a test that asks for <see cref="ConnectionString"/> fails at once.
 /// </summary>
 public sealed class DatabaseFixture : IAsyncLifetime
 {
@@ -17,9 +19,15 @@ public sealed class DatabaseFixture : IAsyncLifetime
 
     public DatabaseFixture()
     {
-        Provider = string.Equals(Environment.GetEnvironmentVariable("LEGALDESK_TEST_DATABASE"), "oracle", StringComparison.OrdinalIgnoreCase)
+        var database = Environment.GetEnvironmentVariable("LEGALDESK_TEST_DATABASE");
+        Provider = string.Equals(database, "oracle", StringComparison.OrdinalIgnoreCase)
             ? DatabaseProvider.Oracle
             : DatabaseProvider.PostgreSql;
+        if (string.Equals(database, "none", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         if (Provider == DatabaseProvider.Oracle)
         {
             oracle = new OracleBuilder("gvenzl/oracle-free:23.26.4-slim-faststart").WithPassword(OraclePassword).Build();
@@ -42,7 +50,9 @@ public sealed class DatabaseFixture : IAsyncLifetime
     /// PostgreSQL: the container's database. Oracle: SYSTEM on the FREEPDB1 pluggable database, because provisioning
     /// creates one schema (user) per Tenant, which needs CREATE USER.
     /// </summary>
-    public string ConnectionString => Provider == DatabaseProvider.Oracle
+    public string ConnectionString => oracle is null && postgres is null
+        ? throw new InvalidOperationException("LEGALDESK_TEST_DATABASE=none: this run has no database; filter it to pure tests.")
+        : Provider == DatabaseProvider.Oracle
         ? $"User Id=SYSTEM;Password={OraclePassword};Data Source={oracle!.Hostname}:{oracle.GetMappedPublicPort(1521)}/FREEPDB1"
         : postgres!.GetConnectionString() + IdlePoolPruning;
 

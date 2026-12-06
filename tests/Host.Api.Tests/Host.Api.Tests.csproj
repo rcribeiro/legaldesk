@@ -6,6 +6,9 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Host.Api/Host.Api.csproj" />
     <ProjectReference Include="../TestSupport/TestSupport.csproj" />
+    <!-- Already reached through Host.Api; direct so Stryker.NET can mutate them (docs/testing/mutation.md). -->
+    <ProjectReference Include="../../src/Modules/Billing/Billing.csproj" />
+    <ProjectReference Include="../../src/Modules/TimeExpense.Contracts/TimeExpense.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
