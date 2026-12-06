@@ -6,6 +6,11 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0.404-noble
 
 ARG GH_VERSION=2.106.0
 ARG PLAYWRIGHT_VERSION=1.65.1
+# Tilt (Apache-2.0), the optional local dev dashboard (`make tilt`, Tiltfile). SHA-256 of the release tarballs from
+# https://github.com/tilt-dev/tilt/releases/download/v0.38.0/checksums.txt
+ARG TILT_VERSION=0.38.0
+ARG TILT_SHA256_AMD64=678bb3fbe9fe4ce6a62f67fd7c560cdc661b324a72e82cfd57e2e9b20ff03261
+ARG TILT_SHA256_ARM64=73d77eb5f1a3e7677006c2e624c0373585840d306c4c0f84d5d054c174306952
 ARG CLAUDE_CODE_VERSION=2.1.332
 
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
@@ -28,6 +33,15 @@ RUN arch="$(dpkg --print-architecture)" \
     | tar -xz -C /tmp \
  && mv "/tmp/gh_${GH_VERSION}_linux_${arch}/bin/gh" /usr/local/bin/gh \
  && rm -rf /tmp/gh_*
+
+# Tilt, verified against the pinned checksum
+RUN arch="$(dpkg --print-architecture)" \
+ && if [ "$arch" = arm64 ]; then sum="${TILT_SHA256_ARM64}"; file="tilt.${TILT_VERSION}.linux.arm64.tar.gz"; \
+    else sum="${TILT_SHA256_AMD64}"; file="tilt.${TILT_VERSION}.linux.x86_64.tar.gz"; fi \
+ && curl -fsSL -o "/tmp/${file}" "https://github.com/tilt-dev/tilt/releases/download/v${TILT_VERSION}/${file}" \
+ && echo "${sum}  /tmp/${file}" | sha256sum -c - \
+ && tar -xzf "/tmp/${file}" -C /usr/local/bin tilt \
+ && rm "/tmp/${file}"
 
 # Playwright browsers (Chromium only) and their system dependencies
 RUN npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium \

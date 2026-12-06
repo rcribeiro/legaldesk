@@ -46,6 +46,8 @@ const compose = read("compose.yaml");
 const ports = new Set();
 for (const m of compose.matchAll(/^\s*(?:ports:\s*\[)?\s*-?\s*"?(\d{2,5}):\d{2,5}"?/gm)) ports.add(m[1]);
 for (const m of compose.matchAll(/"(\d{2,5}):\d{2,5}"/g)) ports.add(m[1]);
+// Ports of tools that are not compose services: Tilt's dashboard (Tiltfile).
+if (existsSync(join(root, "Tiltfile"))) ports.add("10350");
 const portDocs = [...DOCS, "CLAUDE.md"];
 for (const f of portDocs) {
   const text = read(f).replace(/```[\s\S]*?```/g, (b) => b);

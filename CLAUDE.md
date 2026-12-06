@@ -59,6 +59,7 @@ make help                              # every command (down, logs, migrate, for
 | Keycloak | http://localhost:8180/admin | realm `legaldesk`, from `infra/keycloak/realm-dev.json`; port 8180 because Windows often reserves 8080 |
 | Mailpit | http://localhost:8025 | all outgoing e-mail |
 | SeaweedFS | http://localhost:8888 (filer), :8333 (S3 API) | S3-compatible storage; MinIO's repository was archived in 2025 |
+| Tilt dashboard | http://localhost:10350 | optional: `make tilt` instead of `make up` (`Tiltfile`; `docs/LOCAL-DEV.md`) |
 | PostgreSQL | localhost:5432 | catalog in schema `platform`; one `tenant_<slug>` schema per Tenant |
 
 Code map:
