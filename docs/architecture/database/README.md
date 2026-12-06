@@ -153,7 +153,7 @@ Modules with no tables of their own yet: Automation, Audit, Receivables & Payabl
 | [prebill](billing.md#prebill) | Billing | 40 | 3 |
 | [prebill_arrangement_claim](billing.md#prebill_arrangement_claim) | Billing | 4 | 2 |
 | [prebill_batch](billing.md#prebill_batch) | Billing | 16 | 0 |
-| [prebill_batch_unit](billing.md#prebill_batch_unit) | Billing | 16 | 2 |
+| [prebill_batch_unit](billing.md#prebill_batch_unit) | Billing | 17 | 2 |
 | [prebill_discount](billing.md#prebill_discount) | Billing | 14 | 1 |
 | [prebill_event](billing.md#prebill_event) | Billing | 8 | 1 |
 | [prebill_exchange_rate](billing.md#prebill_exchange_rate) | Billing | 12 | 1 |
@@ -161,7 +161,7 @@ Modules with no tables of their own yet: Automation, Audit, Receivables & Payabl
 | [prebill_instruction](billing.md#prebill_instruction) | Billing | 17 | 3 |
 | [prebill_item_sync](time-expense.md#prebill_item_sync) | Time & Expense | 9 | 0 |
 | [prebill_line](billing.md#prebill_line) | Billing | 35 | 1 |
-| [prebill_matter](billing.md#prebill_matter) | Billing | 24 | 1 |
+| [prebill_matter](billing.md#prebill_matter) | Billing | 25 | 1 |
 | [prebill_parity_amount](billing.md#prebill_parity_amount) | Billing | 11 | 0 |
 | [prebill_parity_line](billing.md#prebill_parity_line) | Billing | 9 | 0 |
 | [prebill_parity_unit](billing.md#prebill_parity_unit) | Billing | 18 | 0 |

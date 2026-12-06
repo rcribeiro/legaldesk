@@ -216,7 +216,7 @@ erDiagram
     uuid id PK
     uuid batch_id FK
     uuid arrangement_id FK
-    etc more_columns "13 more"
+    etc more_columns "14 more"
   }
   prebill_discount {
     uuid id PK
@@ -255,7 +255,7 @@ erDiagram
   prebill_matter {
     uuid id PK
     uuid prebill_id FK
-    etc more_columns "22 more"
+    etc more_columns "23 more"
   }
   prebill_parity_amount {
     uuid id PK
@@ -1313,6 +1313,7 @@ Checks:
 | `started_at` | timestamp with time zone | yes |  |  |
 | `finished_at` | timestamp with time zone | yes |  |  |
 | `version` | integer |  |  |  |
+| `sections_without_reviewer` | integer |  |  |  |
 
 Unique: `batch_id, arrangement_id`.
 
@@ -1507,11 +1508,13 @@ Checks:
 | `reviewer_step` | integer |  |  |  |
 | `state` | character varying(30) |  |  |  |
 | `edited_lines` | integer |  |  |  |
+| `reviewer_origin` | character varying(20) |  |  |  |
 
 Unique: `prebill_id, "position"`.
 
 Checks:
 
+- `CK_PREBILL_MATTER_REVIEWER_ORIGIN`: `CHECK (((reviewer_origin)::text = ANY ((ARRAY['Matter'::character varying, 'ParentMatter'::character varying, 'Arrangement'::character varying, 'Client'::chara…`
 - `CK_PREBILL_MATTER_STATE`: `CHECK (((state)::text = ANY ((ARRAY['Pending'::character varying, 'InReview'::character varying, 'Returned'::character varying, 'Concluded'::character varying,…`
 
 ### prebill_parity_amount
