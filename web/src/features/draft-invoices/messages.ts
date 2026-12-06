@@ -127,6 +127,8 @@ export const draftMessages = defineMessages({
     issueAnywayRecord:
       "As faturas saem com os valores das minutas. A emissão sem aprovação fica registrada no histórico da pré-fatura e de cada uma dessas minutas, com o seu nome.",
     issueAnywayTooMany: "Mais de {max} minutas aguardam aprovação: registre as aprovações antes de emitir",
+    "issueError.no-active-profile":
+      "Escolha um perfil ativo em Trocar de perfil, no alto da página, para emitir sem a aprovação do cliente.",
     "issueError.anyway-forbidden":
       "Seu perfil não permite mais emitir faturas de minutas não aprovadas. Atualizamos a tela.",
     "issueError.anyway-changed":
@@ -258,6 +260,8 @@ export const draftMessages = defineMessages({
     issueAnywayRecord:
       "The invoices carry the draft invoices' amounts. Issuing without approval is recorded in the history of the prebill and of each of these draft invoices, under your name.",
     issueAnywayTooMany: "More than {max} draft invoices await approval: record their approvals before issuing",
+    "issueError.no-active-profile":
+      "Choose a role in Switch role, at the top of the page, to issue without client approval.",
     "issueError.anyway-forbidden":
       "Your role no longer allows issuing invoices from unapproved draft invoices. We refreshed the page.",
     "issueError.anyway-changed":
@@ -392,6 +396,8 @@ export const draftMessages = defineMessages({
     issueAnywayRecord:
       "Las facturas salen con los importes de los borradores. La emisión sin aprobación queda registrada en el historial de la prefactura y de cada uno de estos borradores, con tu nombre.",
     issueAnywayTooMany: "Más de {max} borradores esperan aprobación: registra las aprobaciones antes de emitir",
+    "issueError.no-active-profile":
+      "Elige un perfil activo en Cambiar de perfil, arriba en la página, para emitir sin la aprobación del cliente.",
     "issueError.anyway-forbidden":
       "Tu perfil ya no permite emitir facturas de borradores no aprobados. Actualizamos la pantalla.",
     "issueError.anyway-changed":

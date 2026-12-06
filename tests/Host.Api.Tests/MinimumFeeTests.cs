@@ -91,5 +91,35 @@ public sealed class MinimumFeeTests
         Assert.Equal(300.00m, PrebillMath.Compute(input).Totals.Gross);
     }
 
+    /// <summary>
+    /// A Minimum Period holds its first and last day (billing-methods-m3.md §3.3: quarterly from January, Jan–Mar), and a periodicity is
+    /// at least one month (BA §4.2, <c>fixedPeriodicityMonths</c>).
+    /// </summary>
+    [Fact]
+    public void A_period_holds_its_first_and_last_day_and_a_periodicity_is_at_least_a_month()
+    {
+        var quarter = new MinimumPeriod(new(2027, 1, 1), new(2027, 3, 31));
+        Assert.True(quarter.Contains(new(2027, 1, 1)));
+        Assert.True(quarter.Contains(new(2027, 2, 15)));
+        Assert.True(quarter.Contains(new(2027, 3, 31)));
+        Assert.False(quarter.Contains(new(2026, 12, 31)));
+        Assert.False(quarter.Contains(new(2027, 4, 1)));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => MinimumFee.EndedPeriods(new(2027, 1, 1), 0, null, new(2027, 12, 31)));
+    }
+
+    /// <summary>A period that bills exactly its hours has no adjustment line: a part of zero is left out, even with no hours (§3.3 as built).</summary>
+    [Fact]
+    public void No_adjustment_means_no_adjustment_line()
+    {
+        var (m1, m2) = (Guid.NewGuid(), Guid.NewGuid());
+        Assert.Empty(MinimumFee.Spread(0m, [], m1));
+        Assert.Empty(MinimumFee.Spread(0m, [(m1, 0m)], m2));
+        Assert.Empty(MinimumFee.Spread(0m, [(m1, 13500m), (m2, 0m)], m1));
+
+        // A Matter with no hours in the period takes no part of the complement (Example 4: 10.000,00 minimum, 8.000,00 of hours).
+        Assert.Equal([(m1, 2000m)], MinimumFee.Spread(2000m, [(m1, 8000m), (m2, 0m)], m2));
+    }
+
     private static decimal? D(string? value) => value is null ? null : decimal.Parse(value, CultureInfo.InvariantCulture);
 }

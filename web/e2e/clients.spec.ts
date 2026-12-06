@@ -1,13 +1,16 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
+import { closeLater, closeRecord, test } from "./cleanup";
 import { randomCnpj, randomCpf, signIn } from "./sign-in";
 
 // Clients Acceptance Examples 1, 2 and 7 (docs/specs/clients-and-matters.md), through the screens. Synthetic data only.
 // Fields are found by accessible name (what screen readers announce), so the required-field asterisk is not part of it.
-test("a billing user adds a client, sees field errors, finds it and closes it with a reason", async ({ page }) => {
+test("a billing user adds a client, sees field errors, finds it and closes it with a reason", async ({
+  page,
+  cleanup,
+}) => {
   await signIn(page, "ana.admin");
   const name = `Empresa E2E ${Date.now()}`;
-
   await page.getByRole("link", { name: "Clientes" }).click();
   await page.getByRole("link", { name: "Novo cliente" }).click();
 
@@ -30,6 +33,7 @@ test("a billing user adds a client, sees field errors, finds it and closes it wi
   await expect(page.getByRole("combobox", { name: "Município" })).toHaveValue("Campinas");
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+  closeLater(cleanup, page);
   await expect(page.getByRole("combobox", { name: "Município" })).toHaveValue("Campinas");
   await expect(page.getByTestId("client-status")).toHaveText("Em andamento");
 
@@ -48,7 +52,7 @@ test("a billing user adds a client, sees field errors, finds it and closes it wi
   await expect(page.getByRole("row", { name: new RegExp(name) }).getByText("Encerrado")).toBeVisible();
 });
 
-test("a duplicate CNPJ offers to add the client as a branch of the existing person", async ({ page }) => {
+test("a duplicate CNPJ offers to add the client as a branch of the existing person", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const cnpj = randomCnpj();
   const name = `Matriz E2E ${Date.now()}`;
@@ -60,9 +64,11 @@ test("a duplicate CNPJ offers to add the client as a branch of the existing pers
   };
   await fill(name);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name); // the first one exists
+  closeLater(cleanup, page);
   await fill(`${name} filial`);
   await page.getByRole("button", { name: "Usar a pessoa existente (filial)" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name); // the branch shares the person's name
+  closeLater(cleanup, page);
 });
 
 // "Buscar dados" (ADR-0027). Our own lookup endpoint is intercepted in the browser, so the test never depends on BrasilAPI.
@@ -114,7 +120,7 @@ test("Buscar dados fills the company from the registry, and says so when the CNP
 });
 
 // Contact Points (ADR-0035; docs/specs/person-contacts-and-names.md, slice 1): several e-mails with one main, archived not deleted.
-test("a client keeps several e-mails, archives one and restores it", async ({ page }) => {
+test("a client keeps several e-mails, archives one and restores it", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const name = `Contatos E2E ${Date.now()}`;
   await page.goto("/clients/new");
@@ -134,6 +140,7 @@ test("a client keeps several e-mails, archives one and restores it", async ({ pa
   await page.getByRole("textbox", { name: "Telefone 1" }).fill("(11) 98765-4321");
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+  closeLater(cleanup, page);
 
   // Archiving a saved e-mail hides it; it is kept and can be restored.
   await page.getByRole("button", { name: "Arquivar 2" }).click();
@@ -151,6 +158,7 @@ test("a client keeps several e-mails, archives one and restores it", async ({ pa
 // financeiro sees it; the Advogado sees it masked, with the reason. Synthetic data only.
 test("an Advogado sees a client's CPF masked and the Administrador financeiro sees it whole", async ({
   page,
+  cleanup,
   browser,
 }) => {
   await signIn(page, "ana.admin");
@@ -175,6 +183,7 @@ test("an Advogado sees a client's CPF masked and the Administrador financeiro se
     },
     { cpf, stamp: Date.now() },
   );
+  cleanup.add(() => closeRecord(page, `/clients/${id}`));
 
   for (const [user, masked] of [
     ["bruno.lawyer", true],

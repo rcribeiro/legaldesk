@@ -110,6 +110,7 @@ erDiagram
     timestamptz added_at
     varchar legacy_source "null"
     varchar legacy_id "null"
+    int position
   }
   matter_search_term {
     uuid matter_id PK, FK
@@ -496,6 +497,11 @@ Checks:
 | `added_at` | timestamp with time zone |  |  |  |
 | `legacy_source` | character varying(60) | yes |  |  |
 | `legacy_id` | character varying(100) | yes |  |  |
+| `position` | integer |  |  |  |
+
+Checks:
+
+- `CK_MATTER_REVIEWER_POSITION`: `CHECK ((("position" >= 0) AND ("position" <= 9999)))`
 
 ### matter_search_term
 

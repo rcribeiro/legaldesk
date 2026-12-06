@@ -45,6 +45,7 @@ Research on SISJURI v11 and LegalDesk 12, and how their data maps to the new mod
 - [Query budgets](../tests/budgets.json): the database round trips each hot endpoint may make; they only go down (CLAUDE.md, "Query budgets").
 - [Conformance cases](../tests/conformance/): shared JSON cases that the C# and TypeScript code both run (expressions, Layouts, durations, valuation, Pre-bill math, invoice series, due dates, monetary correction, Payor line shares).
 - [Performance suites](../.github/workflows/performance.yml): synthetic data at the largest expected volume, nightly and weekly (`make test-performance`).
+- [Mutation testing](testing/mutation.md) of the pure money code (Stryker.NET): whether the tests would notice a change to valuation, Pre-bill math, Payor splits, due dates, Edit Total or invoice numbering; monthly and `make mutation`.
 - Golden billing scenarios: to be linked here once they land.
 - Architecture tests: [`tests/Architecture.Tests`](../tests/Architecture.Tests) (module boundaries, registration order).
 

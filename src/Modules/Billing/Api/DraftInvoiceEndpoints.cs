@@ -174,6 +174,7 @@ internal static class DraftInvoiceEndpoints
     private static IResult IssueHttp(Outcome<IssueRequestView> outcome) => outcome switch
     {
         { Value: { } value } => Results.Accepted($"/api/invoice-jobs/{value.Id}", new { jobId = value.Id, request = value }),
+        { Forbidden: true, Problems: [var p] } => Results.Json(new { message = p.Message, code = p.Code }, statusCode: StatusCodes.Status403Forbidden),
         { Forbidden: true } => Results.Json(new { message = "Your profile doesn't allow issuing invoices from draft invoices awaiting approval.", code = "forbidden" },
             statusCode: StatusCodes.Status403Forbidden),
         _ => Http(outcome),

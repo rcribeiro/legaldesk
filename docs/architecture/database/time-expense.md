@@ -127,7 +127,7 @@ erDiagram
     uuid billed_as_professional_id FK
     uuid matter_id FK
     uuid activity_type_id FK
-    etc more_columns "39 more"
+    etc more_columns "40 more"
   }
   time_entry_approval_history {
     uuid id PK
@@ -637,6 +637,7 @@ Checks:
 | `deferred_until` | date | yes |  |  |
 | `productive_minutes` | integer | yes |  |  |
 | `invoice_ref` | uuid | yes |  |  |
+| `legacy_fingerprint` | character varying(32) | yes |  |  |
 
 Unique: `legacy_source, legacy_id`.
 

@@ -1,10 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
+import { closeLater, test } from "./cleanup";
 import { randomCnpj, signIn } from "./sign-in";
 
 // Payment Terms (docs/specs/invoices.md §3.5): Ana (Administrador) sets a new client's default terms, sees the
 // example due date, sets its own foreign-currency days, and finds them copied to the arrangement of the client's first matter. Synthetic data only.
-test("an administrator sets a client's payment terms and its new arrangement copies them", async ({ page }) => {
+test("an administrator sets a client's payment terms and its new arrangement copies them", async ({
+  page,
+  cleanup,
+}) => {
   await signIn(page, "ana.admin");
   const name = `Empresa Prazo E2E ${Date.now()}`;
   await page.goto("/clients/new");
@@ -16,6 +20,7 @@ test("an administrator sets a client's payment terms and its new arrangement cop
   await page.getByRole("option", { name: "Campinas (SP)" }).click();
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+  closeLater(cleanup, page);
 
   const card = page.locator("[data-tour='client-payment-terms']");
   await expect(card).toContainText("Sem condição própria");
@@ -39,6 +44,7 @@ test("an administrator sets a client's payment terms and its new arrangement cop
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria de prazo");
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria de prazo");
+  closeLater(cleanup, page);
   await page
     .getByRole("region", { name: "Faturamento" })
     .getByRole("link", { name: /Consultoria de prazo/ })

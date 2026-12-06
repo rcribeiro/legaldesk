@@ -1,9 +1,17 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
+import {
+  deactivateFromList,
+  deactivateProfessional,
+  deactivateWorkGroup,
+  deactivateWorkGroupByName,
+  test,
+  type Cleanup,
+} from "./cleanup";
 import { randomCpf, signIn } from "./sign-in";
 
 /** Two new Professionals through the API with the page's own token (a Tenant Admin): their initials. */
-async function createProfessionals(page: Page, stamp: number): Promise<string[]> {
+async function createProfessionals(page: Page, stamp: number, cleanup: Cleanup): Promise<string[]> {
   const cpfs = [randomCpf(), randomCpf()];
   const result = await page.evaluate(
     async ({ stamp, cpfs }) => {
@@ -58,15 +66,20 @@ async function createProfessionals(page: Page, stamp: number): Promise<string[]>
     { stamp, cpfs },
   );
   expect(result).not.toBeNull();
+  // The Category first, so it is deactivated after its Professionals.
+  cleanup.add(() => deactivateFromList(page, "/professionals/categories", `G${stamp}`.slice(0, 10)));
+  for (const [i, initials] of result!.entries()) {
+    cleanup.add(() => deactivateProfessional(page, initials, `Pessoa WG ${i} ${stamp}`));
+  }
   return result!;
 }
 
 // Work Groups (ADR-0043; docs/specs/work-groups.md): create one with a leader and a member, see it on the list and in its
 // history, then deactivate it after confirming. Synthetic data only.
-test("a Tenant Admin creates a work group, changes its members and deactivates it", async ({ page }) => {
+test("a Tenant Admin creates a work group, changes its members and deactivates it", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
-  const [leader, member] = await createProfessionals(page, stamp);
+  const [leader, member] = await createProfessionals(page, stamp, cleanup);
   const name = `Grupo E2E ${stamp}`;
 
   await page.getByRole("link", { name: "Grupos de trabalho", exact: true }).click();
@@ -86,6 +99,7 @@ test("a Tenant Admin creates a work group, changes its members and deactivates i
   // More than three months back: the DS confirmation says what the Leaders get.
   await page.getByTestId("confirm-dialog").getByRole("button", { name: "Salvar com essas datas" }).click();
   await expect(page.getByText(`Grupo ${name} salvo.`)).toBeVisible();
+  cleanup.add(() => deactivateWorkGroupByName(page, name));
 
   await page.getByRole("searchbox", { name: "Buscar por nome" }).fill(name);
   await page.getByRole("searchbox", { name: "Buscar por nome" }).press("Enter");
@@ -118,10 +132,14 @@ test("a Tenant Admin creates a work group, changes its members and deactivates i
 // docs/specs/work-groups.md examples 1 and 5 through the Timesheet: Bruno leads a time-entries group, so "Minha equipe" shows.
 // Leading is scope, the Profile authority (ADR-0043 amendment 2026-12-01; docs/specs/access-by-permission.md example 11): with
 // Advogado he sees his team but neither records for it nor approves, and the group's screen says so. Synthetic data only.
-test("an Advogado who leads a work group sees the team's time but doesn't act on it", async ({ page, browser }) => {
+test("an Advogado who leads a work group sees the team's time but doesn't act on it", async ({
+  page,
+  cleanup,
+  browser,
+}) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
-  const [, member] = await createProfessionals(page, stamp);
+  const [, member] = await createProfessionals(page, stamp, cleanup);
   const outcome = await page.evaluate(
     async ({ stamp, cpf, member }) => {
       const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
@@ -172,7 +190,7 @@ test("an Advogado who leads a work group sees the team's time but doesn't act on
         bruno = (await created.json()) as { id: string; initials: string; login: string };
       }
       const memberId = (await find(member)).find((p) => p.initials === member)?.id;
-      await call("POST", "/api/activity-types", { name: `Atividade WG ${stamp}` });
+      await call("POST", "/api/activity-types", { name: `Atividade WG E2E ${stamp}` });
       const group = await call("POST", "/api/work-groups", {
         name: `Equipe E2E ${stamp}`,
         purposes: ["TimeEntries"],
@@ -189,6 +207,7 @@ test("an Advogado who leads a work group sees the team's time but doesn't act on
     { stamp, cpf: randomCpf(), member: member! },
   );
   expect(outcome).toMatch(/^ok:/);
+  cleanup.add(() => deactivateWorkGroup(page, `/work-groups/${outcome.slice(3)}`));
   await page.goto(`/work-groups/${outcome.slice(3)}`);
   await expect(page.getByRole("note").filter({ hasText: "não podem aprovar" })).toBeVisible();
 

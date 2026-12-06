@@ -1,5 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
+import { closeLater, closeRecord, deactivateFromList, test, type Cleanup } from "./cleanup";
 import { ensureOwnProfessional, randomCnpj, randomCpf, signIn } from "./sign-in";
 
 /** "h:mm" as minutes. */
@@ -8,20 +9,25 @@ const minutesOf = (text: string) => {
   return h! * 60 + m!;
 };
 
-async function createClientWithMatter(page: Page, client: string, title: string) {
+async function createClientWithMatter(page: Page, client: string, title: string, cleanup: Cleanup) {
   await page.goto("/clients/new");
   await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
   await page.getByRole("textbox", { name: "Razão social" }).fill(client);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  closeLater(cleanup, page);
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill(title);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
+  closeLater(cleanup, page);
 }
 
 // Time entries Acceptance Examples 1, 6 and 8 (docs/specs/time-entries.md), through the screens. Synthetic data only.
-test("a Tenant Admin records time from a matter, sees it in the week, edits and deletes it", async ({ page }) => {
+test("a Tenant Admin records time from a matter, sees it in the week, edits and deletes it", async ({
+  page,
+  cleanup,
+}) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   await ensureOwnProfessional(page, stamp, randomCpf());
@@ -33,6 +39,7 @@ test("a Tenant Admin records time from a matter, sees it in the week, edits and 
   await page.getByRole("textbox", { name: "Nome", exact: true }).fill(activity);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Tipo de atividade salvo.")).toBeVisible();
+  cleanup.add(() => deactivateFromList(page, "/time-entries/activity-types", activity, "Inativar", "name"));
 
   // The week's total before this run (a rerun on the same stack may find other entries).
   await page.goto("/time-entries");
@@ -42,7 +49,7 @@ test("a Tenant Admin records time from a matter, sees it in the week, edits and 
 
   // "Lançar horas" from the Matter: the Matter is preset, the day is today and 1:30 is typed.
   const title = `Consultoria horas ${stamp}`;
-  await createClientWithMatter(page, `Cliente horas ${stamp}`, title);
+  await createClientWithMatter(page, `Cliente horas E2E ${stamp}`, title, cleanup);
   await page.getByRole("link", { name: "Lançar horas" }).click();
   await expect(page.getByText(title).first()).toBeVisible();
   await page.getByRole("combobox", { name: "Tipo de atividade" }).selectOption({ label: activity });
@@ -90,10 +97,10 @@ test("a Tenant Admin records time from a matter, sees it in the week, edits and 
   await expect.poll(async () => minutesOf(await weekTotal.innerText())).toBe(before);
 });
 
-test("a matter with time entries blocked shows Lançar horas disabled, with the reason", async ({ page }) => {
+test("a matter with time entries blocked shows Lançar horas disabled, with the reason", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
-  await createClientWithMatter(page, `Cliente bloqueado ${stamp}`, `Caso bloqueado ${stamp}`);
+  await createClientWithMatter(page, `Cliente bloqueado E2E ${stamp}`, `Caso bloqueado ${stamp}`, cleanup);
   await expect(page.getByRole("link", { name: "Lançar horas" })).toBeVisible();
 
   await page.getByRole("button", { name: "Bloquear horas" }).click();
@@ -121,10 +128,10 @@ test("a lawyer sees Cobrável read-only, with the reason", async ({ page, browse
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-      await call("POST", "/api/activity-types", { name: `Atividade cobrável ${stamp}` });
+      await call("POST", "/api/activity-types", { name: `Atividade cobrável E2E ${stamp}` });
       const category = await call("POST", "/api/professional-categories", {
         code: `B${stamp}`.slice(0, 10),
-        name: `Categoria B ${stamp}`,
+        name: `Categoria B E2E ${stamp}`,
       });
       const person = await call("POST", "/api/persons", { kind: "Individual", name: `Bruno E2E ${stamp}`, taxId: cpf });
       if (!category.ok || !person.ok) return `setup failed: ${category.status} ${person.status}`;
@@ -174,12 +181,12 @@ test("a lawyer sees Cobrável read-only, with the reason", async ({ page, browse
 
 // The Matter picker (docs/specs/matter-search.md): words of the title find the Matter, the star makes it a Favourite, and
 // the empty box then lists it under Favoritos. Synthetic data only.
-test("the matter picker finds a matter by its words and keeps favorites", async ({ page }) => {
+test("the matter picker finds a matter by its words and keeps favorites", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   await ensureOwnProfessional(page, stamp, randomCpf());
   const title = `Parecer busca ${stamp}`;
-  await createClientWithMatter(page, `Cliente busca ${stamp}`, title);
+  await createClientWithMatter(page, `Cliente busca E2E ${stamp}`, title, cleanup);
 
   await page.goto("/time-entries/new");
   const box = page.getByRole("combobox", { name: "Caso" });
@@ -221,11 +228,11 @@ test("the matter picker finds a matter by its words and keeps favorites", async 
 
 // docs/specs/access-by-permission.md example 10: a secretary (Secretariado: record-for-others, no view-all) records for a
 // partner outside any Work Group of hers, so the Matter picker searches for that partner. Synthetic data only.
-test("a secretary picks a matter for the partner she records for", async ({ page, browser }) => {
+test("a secretary picks a matter for the partner she records for", async ({ page, cleanup, browser }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   const title = `Parecer secretaria ${stamp}`;
-  await createClientWithMatter(page, `Cliente secretaria ${stamp}`, title);
+  await createClientWithMatter(page, `Cliente secretaria E2E ${stamp}`, title, cleanup);
 
   const context = await browser.newContext();
   const secretary = await context.newPage();
@@ -250,12 +257,15 @@ const isoDay = (days: number) => {
 
 // docs/specs/timesheet-productivity.md §3.2, Acceptance Example 4: repeat an entry over several days; the refused day comes
 // back in the retry list and is created on another date.
-test("an entry is repeated over several days and a refused day is retried on another date", async ({ page }) => {
+test("an entry is repeated over several days and a refused day is retried on another date", async ({
+  page,
+  cleanup,
+}) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   await ensureOwnProfessional(page, stamp, randomCpf());
   const title = `Caso cópia ${stamp}`;
-  await createClientWithMatter(page, `Cliente cópia ${stamp}`, title);
+  await createClientWithMatter(page, `Cliente cópia E2E ${stamp}`, title, cleanup);
   const matterId = new URL(page.url()).pathname.split("/").pop()!;
   const source = isoDay(-10);
   const narrative = `Acompanhamento fictício ${stamp}`;
@@ -269,7 +279,7 @@ test("an entry is repeated over several days and a refused day is retried on ano
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-      const type = await call("POST", "/api/activity-types", { name: `Atividade cópia ${stamp}` });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade cópia E2E ${stamp}` });
       const me = await call("GET", "/api/professionals/me");
       if (!type.ok || !me.ok) return `setup failed: ${type.status} ${me.status}`;
       const entry = await call("POST", "/api/time-entries", {
@@ -325,12 +335,12 @@ const gridDay = (days: number) => {
 };
 
 // docs/specs/timesheet-productivity.md §3.6, Acceptance Example 10: typing a time into a cell of the week grid.
-test("the week grid changes an entry's time when a new time is typed into its cell", async ({ page }) => {
+test("the week grid changes an entry's time when a new time is typed into its cell", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   await ensureOwnProfessional(page, stamp, randomCpf());
   const title = `Caso grade ${stamp}`;
-  await createClientWithMatter(page, `Cliente grade ${stamp}`, title);
+  await createClientWithMatter(page, `Cliente grade E2E ${stamp}`, title, cleanup);
   const matterId = new URL(page.url()).pathname.split("/").pop()!;
   const day = gridDay(-1);
   const created = await page.evaluate(
@@ -343,7 +353,7 @@ test("the week grid changes an entry's time when a new time is typed into its ce
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-      const type = await call("POST", "/api/activity-types", { name: `Atividade grade ${stamp}` });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade grade E2E ${stamp}` });
       const me = await call("GET", "/api/professionals/me");
       if (!type.ok || !me.ok) return `setup failed: ${type.status} ${me.status}`;
       const entry = await call("POST", "/api/time-entries", {
@@ -382,14 +392,14 @@ test("the week grid changes an entry's time when a new time is typed into its ce
 });
 
 // docs/specs/timesheet-productivity.md §3.6: typing a time into an empty cell asks for the activity type and narrative.
-test("the week grid records a new entry typed into an empty cell", async ({ page }) => {
+test("the week grid records a new entry typed into an empty cell", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   await ensureOwnProfessional(page, stamp, randomCpf());
   const title = `Caso grade nova ${stamp}`;
-  await createClientWithMatter(page, `Cliente grade nova ${stamp}`, title);
+  await createClientWithMatter(page, `Cliente grade nova E2E ${stamp}`, title, cleanup);
   const matterId = new URL(page.url()).pathname.split("/").pop()!;
-  const activity = `Atividade grade nova ${stamp}`;
+  const activity = `Atividade grade nova E2E ${stamp}`;
   const created = await page.evaluate(
     async ({ matterId, activity }) => {
       const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
@@ -425,12 +435,12 @@ test("the week grid records a new entry typed into an empty cell", async ({ page
 });
 
 // docs/specs/timesheet-productivity.md §3.1, Acceptance Examples 1-2: a Timer from the header, saved as a time entry.
-test("a timer is started from the header and saved as a time entry", async ({ page }) => {
+test("a timer is started from the header and saved as a time entry", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   await ensureOwnProfessional(page, stamp, randomCpf());
   const title = `Caso cronômetro ${stamp}`;
-  await createClientWithMatter(page, `Cliente cronômetro ${stamp}`, title);
+  await createClientWithMatter(page, `Cliente cronômetro E2E ${stamp}`, title, cleanup);
   const matterId = new URL(page.url()).pathname.split("/").pop()!;
   const label = `Ligação ${stamp}`;
   const created = await page.evaluate(
@@ -443,7 +453,7 @@ test("a timer is started from the header and saved as a time entry", async ({ pa
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-      const type = await call("POST", "/api/activity-types", { name: `Atividade cronômetro ${stamp}` });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade cronômetro E2E ${stamp}` });
       if (!type.ok) return `type failed: ${type.status}`;
       const timer = await call("POST", "/api/timers", {
         title: label,
@@ -481,11 +491,11 @@ test("a timer is started from the header and saved as a time entry", async ({ pa
 });
 
 // docs/specs/timesheet-productivity.md §3.4, Acceptance Example 6: one entry copied to another matter of the same client.
-test("an entry is copied to another matter from its Actions menu", async ({ page }) => {
+test("an entry is copied to another matter from its Actions menu", async ({ page, cleanup }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   await ensureOwnProfessional(page, stamp, randomCpf());
-  await createClientWithMatter(page, `Cliente casos ${stamp}`, `Caso origem ${stamp}`);
+  await createClientWithMatter(page, `Cliente casos E2E ${stamp}`, `Caso origem ${stamp}`, cleanup);
   const matterId = new URL(page.url()).pathname.split("/").pop()!;
   const target = `Caso destino ${stamp}`;
   const narrative = `Reunião multi-caso ${stamp}`;
@@ -505,7 +515,8 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
         title: target,
         openedOn: "2024-01-02",
       });
-      const type = await call("POST", "/api/activity-types", { name: `Atividade casos ${stamp}` });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade casos E2E ${stamp}` });
+      const otherId = other.ok ? ((await other.json()) as { id: string }).id : "";
       const me = await call("GET", "/api/professionals/me");
       if (!other.ok || !type.ok || !me.ok) return `setup failed: ${other.status} ${type.status} ${me.status}`;
       const entry = await call("POST", "/api/time-entries", {
@@ -516,11 +527,12 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
         minutes: 60,
         narrative,
       });
-      return entry.ok ? "ok" : `entry failed: ${entry.status}`;
+      return entry.ok ? `ok:${otherId}` : `entry failed: ${entry.status}`;
     },
     { stamp, matterId, target, narrative, day: isoDay(-1) },
   );
-  expect(created).toBe("ok");
+  expect(created).toMatch(/^ok:/);
+  cleanup.add(() => closeRecord(page, `/matters/${created.slice(3)}`));
 
   await page.goto(`/time-entries?day=${isoDay(-1)}&from=${isoDay(-1)}`);
   const row = page.getByRole("row", { name: new RegExp(narrative) });
@@ -535,11 +547,14 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
 });
 
 // docs/specs/timesheet-productivity.md §3.5, Acceptance Example 8: the narrative the User wrote before on the Matter, Tab to accept.
-test("the narrative field suggests the user's earlier narrative on the matter and Tab accepts it", async ({ page }) => {
+test("the narrative field suggests the user's earlier narrative on the matter and Tab accepts it", async ({
+  page,
+  cleanup,
+}) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   await ensureOwnProfessional(page, stamp, randomCpf());
-  await createClientWithMatter(page, `Cliente sugestão ${stamp}`, `Caso sugestão ${stamp}`);
+  await createClientWithMatter(page, `Cliente sugestão E2E ${stamp}`, `Caso sugestão ${stamp}`, cleanup);
   const matterId = new URL(page.url()).pathname.split("/").pop()!;
   const narrative = `Zeta análise fictícia ${stamp}`;
   const created = await page.evaluate(
@@ -552,7 +567,7 @@ test("the narrative field suggests the user's earlier narrative on the matter an
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-      const type = await call("POST", "/api/activity-types", { name: `Atividade sugestão ${stamp}` });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade sugestão E2E ${stamp}` });
       const me = await call("GET", "/api/professionals/me");
       if (!type.ok || !me.ok) return `setup failed: ${type.status} ${me.status}`;
       const yesterday = new Date(Date.now() - 86_400_000).toLocaleDateString("en-CA", {
@@ -632,7 +647,7 @@ test("the vacations page opens the form to schedule a vacation", async ({ page }
 
 // docs/specs/timesheet-productivity.md §3.2: copying last week skips this week's future days and says how many, never offering
 // them to retry (time is recorded only up to today). A Professional of its own, so no other spec's week changes.
-test("copying last week leaves out this week's future days and says so", async ({ page }) => {
+test("copying last week leaves out this week's future days and says so", async ({ page, cleanup }) => {
   const today = isoDay(0);
   const weekday = ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7) + 1; // 1 Monday … 7 Sunday
   test.skip(weekday >= 5, "from Friday on, no business day of this week is still to come");
@@ -652,7 +667,7 @@ test("copying last week leaves out this week's future days and says so", async (
   }, tomorrow);
   test.skip(!tomorrowWorks, "tomorrow is not a business day for the demo Office");
   const stamp = Date.now() % 100_000_000;
-  await createClientWithMatter(page, `Cliente semana ${stamp}`, `Caso semana ${stamp}`);
+  await createClientWithMatter(page, `Cliente semana E2E ${stamp}`, `Caso semana ${stamp}`, cleanup);
   const matterId = new URL(page.url()).pathname.split("/").pop()!;
   // Last week's day after today's weekday: the same weekday of this week is a business day still to come.
   const sourceDay = (() => {
@@ -676,11 +691,11 @@ test("copying last week leaves out this week's future days and says so", async (
       };
       const category = await call("POST", "/api/professional-categories", {
         code: `W${stamp}`.slice(0, 10),
-        name: `Categoria W ${stamp}`,
+        name: `Categoria W E2E ${stamp}`,
       });
       const person = await call("POST", "/api/persons", {
         kind: "Individual",
-        name: `Profissional semana ${stamp}`,
+        name: `Profissional semana E2E ${stamp}`,
         taxId: cpf,
       });
       const office = (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).items as { id: string }[];
@@ -697,7 +712,7 @@ test("copying last week leaves out this week's future days and says so", async (
           practiceGroupId: group[0].id,
         },
       });
-      const type = await call("POST", "/api/activity-types", { name: `Atividade semana ${stamp}` });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade semana E2E ${stamp}` });
       await call("POST", "/api/time-entries", {
         professionalId: professional.id,
         matterId,

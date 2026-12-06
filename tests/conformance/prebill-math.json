@@ -1514,6 +1514,27 @@
       }
     },
     {
+      "name": "Caps: a Matter without fees takes no part of a cut and gets no cap line",
+      "input": {
+        "matters": [
+          { "id": "M1", "time": [{ "billedAs": "BF", "rate": "500.00", "value": "1000.00" }] },
+          { "id": "M2" }
+        ],
+        "discounts": [],
+        "payors": [{ "id": "EF", "share": "100.00" }],
+        "cap": { "invoiceCap": "600.00", "carried": "0.00" }
+      },
+      "expected": {
+        "groups": ["M1/BF 1000.00"],
+        "matters": ["M1 600.00 0.00 600.00", "M2 0.00 0.00 0.00"],
+        "discounts": [],
+        "payors": ["EF M1 600.00 0.00 600.00", "EF M2 0.00 0.00 0.00"],
+        "totals": "600.00 0.00 600.00",
+        "issues": [],
+        "cap": { "outcome": "1000.00 600.00 0.00 400.00 0.00", "lines": ["M1 InvoiceCapExcess -400.00"] }
+      }
+    },
+    {
       "name": "Caps: fees exactly at the per-invoice cap carry nothing and draw nothing",
       "input": {
         "matters": [
