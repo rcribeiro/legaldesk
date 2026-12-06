@@ -657,7 +657,7 @@ Typing the amount a **Pre-bill** line, Matter section, Professional's work or th
 _Avoid_: Discount (a discount is an itemised line), write-down, rateio, ajuste de valor
 
 **Defer** (pt-BR: Acumular; es: Diferir; English UI: Hold for later):
-Taking work off a **Pre-bill** for a later one, whole entries or everything above an amount (splitting the entry at the boundary); the lines stay visible until the Pre-bill is forwarded, then their entries are Unbilled again (LegalDesk 12 "Acumulado"; ADR-0057).
+Taking work off a **Pre-bill** for a later one, whole entries or everything above an amount (splitting the entry at the boundary); the lines stay visible until the Pre-bill is forwarded, then their entries are Unbilled again (LegalDesk 12 "Acumulado"; ADR-0057). Everything above an amount is Edit Total's choice **Adiar os mais recentes** (en *Hold recent work for later*; es *Diferir lo más reciente*), LegalDesk 12's *Acumular* operation; "Adiar" is the pt-BR verb of the action, the line's state stays *Acumulado*.
 _Avoid_: Accumulate (a calque), postpone, write-off (that is never billed)
 
 **Write-off** (pt-BR: Write-off (W.O.); es: Castigo; English UI: Write-down):
