@@ -193,6 +193,14 @@ run_shard() {
     done
   fi
 
+  # The provisioning meter summary each test assembly appends to the step summary (tests/TestSupport/ProvisioningTimings.cs),
+  # also in the log: a passing test run does not show what its test host prints outside a test.
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f "$GITHUB_STEP_SUMMARY" ]] && grep -q '^Tenant provisioning on ' "$GITHUB_STEP_SUMMARY"; then
+    echo "::group::Tenant provisioning in shard $shard (meter LegalDesk.Tenancy)"
+    grep -E '^(Tenant provisioning on |Modules by total migration time: )' "$GITHUB_STEP_SUMMARY" || true
+    echo "::endgroup::"
+  fi
+
   local minutes=$(((SECONDS - start + 59) / 60)) reports=()
   mapfile -t reports < <(find "$results" -name '*.xml')
   if ((${#reports[@]})); then

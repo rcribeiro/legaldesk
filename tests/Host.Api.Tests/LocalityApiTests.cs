@@ -181,7 +181,7 @@ public sealed class LocalityApiTests(DatabaseFixture database)
     [Fact]
     public async Task Loading_a_release_again_changes_nothing_and_marks_Municipalities_missing_from_it_inactive_never_deleting_them()
     {
-        var (_, factory) = await ClientAsync("loc_release");
+        var (_, factory) = await ClientAsync("loc_release", realMigrations: true);
         var ct = TestContext.Current.CancellationToken;
         await using var scope = factory.Services.CreateTenantScope("loc_release");
         var db = scope.ServiceProvider.GetRequiredService<LocalitiesDbContext>();
@@ -234,9 +234,9 @@ public sealed class LocalityApiTests(DatabaseFixture database)
         return $"{problem["path"]}:{problem["code"]}";
     }
 
-    private async Task<(HttpClient Api, ApiFactory Factory)> ClientAsync(string tenant)
+    private async Task<(HttpClient Api, ApiFactory Factory)> ClientAsync(string tenant, bool realMigrations = false)
     {
-        var factory = new ApiFactory(database);
+        var factory = new ApiFactory(database) { RealMigrations = realMigrations };
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);

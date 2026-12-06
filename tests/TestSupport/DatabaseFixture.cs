@@ -19,6 +19,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
 
     public DatabaseFixture()
     {
+        ProvisioningTimings.Start();
         var database = Environment.GetEnvironmentVariable("LEGALDESK_TEST_DATABASE");
         Provider = string.Equals(database, "oracle", StringComparison.OrdinalIgnoreCase)
             ? DatabaseProvider.Oracle
@@ -78,6 +79,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
+        ProvisioningTimings.Report(Provider.ToString());
         if (oracle is not null)
         {
             await oracle.DisposeAsync();
