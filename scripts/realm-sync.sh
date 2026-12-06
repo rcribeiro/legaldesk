@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Apply infra/keycloak/realm-dev.json to the EXISTING local Keycloak realm (Keycloak only imports it once).
-# Never deletes or changes users, sessions or existing clients/roles. See docs/ONBOARDING.md, "Troubleshooting".
+# Never deletes or changes users, sessions or existing clients/roles. See docs/LOCAL-DEV.md, "Troubleshooting".
 #   syncs:   realm-level settings (loginTheme, rememberMe, resetPasswordAllowed, locales, SMTP host, ...),
 #            the User Profile (attributes), and clients / realm roles / demo users that don't exist yet (partial import, SKIP:
 #            a new demo user gets the DEMO_USER_PASSWORD of the Keycloak container, as on first import).

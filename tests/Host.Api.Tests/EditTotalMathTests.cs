@@ -52,6 +52,29 @@ public sealed class EditTotalMathTests
         Assert.All(EditTotalMath.Distribute(Section, 0m, 6).Shares, s => Assert.Equal(0L, s.Minutes));
     }
 
+    /// <summary>P and V are shown to the reviewer to the cent: fractional values in other currencies (value × factor) come through exactly.</summary>
+    [Fact]
+    public void Protected_and_adjustable_keep_their_fractions()
+    {
+        var spread = EditTotalMath.Distribute([new(A, 100.25m, 1m, 600m, true), new(B, 50.125m, 2m, 400m, false)], 300m, 6);
+        Assert.Equal((100.25m, 100.25m), (spread.Protected, spread.Adjustable));
+    }
+
+    [Fact]
+    public void An_increment_below_one_minute_or_a_negative_target_is_an_error()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => EditTotalMath.Distribute(Section, 2000m, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => EditTotalMath.Distribute(Section, -0.01m, 6));
+    }
+
+    [Fact]
+    public void Adjustable_lines_worth_nothing_leave_nothing_to_adjust()
+    {
+        var spread = EditTotalMath.Distribute([new(A, 0m, 1m, 600m, false), new(C, 400m, 1m, 400m, true)], 300m, 6);
+        Assert.Empty(spread.Shares);
+        Assert.Equal((400m, 0m), (spread.Protected, spread.Adjustable));
+    }
+
     [Fact]
     public void Only_protected_lines_leave_nothing_to_adjust()
     {

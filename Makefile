@@ -23,7 +23,7 @@ else
 TOOL =
 endif
 
-# Memory on an 11 GB laptop (docs/ONBOARDING.md, "Memory"). Locally, every dotnet process (MSBuild, the compiler
+# Memory on a 16 GB machine (docs/LOCAL-DEV.md, "Running on a machine with 16 GB"). Locally, every dotnet process (MSBuild, the compiler
 # server, test hosts) uses workstation GC and gives memory back sooner, MSBuild nodes exit after each build instead of
 # lingering for hours, the solution builds with 4 nodes rather than one per core (peak ~1.4 GB instead of ~3.5 GB, no
 # slower), and the build servers are shut down after test and lint. Same builds, same tests; CI (GitHub Actions sets
@@ -42,10 +42,14 @@ TEST_NO_BUILD :=
 BUILD_SERVERS_DOWN = true
 endif
 DOTNET = $(TOOL) env $(DEV_ENV) dotnet
+# The shared dotnet lock (agents on one laptop run one heavy .NET job at a time): long jobs such as `make mutation` wait for it.
+# Override with DOTNET_SLOT=; CI has no lock.
+DOTNET_SLOT ?= /tmp/claude-$(LOCAL_UID)/legaldesk-dotnet.slot
+SLOT = $(if $(CI),,$(if $(shell command -v flock 2>/dev/null),mkdir -p $(dir $(DOTNET_SLOT)) && flock $(DOTNET_SLOT)))
 # The docs generators (db-diagram, docs-index) need only Node: use the host's when it has one, else the dev container's.
 NODE = $(if $(shell command -v node 2>/dev/null),node,$(TOOL) node)
 
-.PHONY: db-diagram docs-index test-shard test-web test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
+.PHONY: db-diagram docs-index mutation test-shard test-web test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -120,6 +124,9 @@ test-oracle: ## Run backend tests on Oracle Database Free instead of PostgreSQL 
 test-oracle-shard: ## One Oracle shard as CI runs it: SHARD=1..8 (Host.Api.Tests and Migration.Tests packed by time; 8 adds the other projects; SHARD=plan shows the packing)
 	$(TOOL) env $(DEV_ENV) bash scripts/test-oracle-shard.sh $(SHARD); rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 
+mutation: ## Mutation testing of the pure money code (Stryker.NET; docs/testing/mutation.md): make mutation [CONFIG=billing|durations]
+	$(if $(SLOT),$(SLOT) )$(TOOL) env $(DEV_ENV) bash scripts/mutation.sh $(CONFIG); rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
+
 test-performance: ## Matter search on a synthetic Tenant at volume: make test-performance SIZE=pilot|large|limit [DB=oracle] (weekly in CI)
 	$(TOOL) env $(DEV_ENV) LEGALDESK_TEST_PERFORMANCE=1 LEGALDESK_PERF_SIZE=$(or $(SIZE),pilot) LEGALDESK_TEST_DATABASE=$(or $(DB),postgresql) \
 		dotnet test --project tests/Performance.Tests -c Release --output Detailed
@@ -129,6 +136,7 @@ lint: web/node_modules ## Check formatting and lint rules (dotnet format, ESLint
 	$(TOOL) npm --prefix web run lint
 	sh scripts/test-agent-model-hook.sh
 	$(NODE) scripts/docs-index.mjs --check
+	$(NODE) scripts/check-docs.mjs
 
 format: web/node_modules ## Fix formatting (dotnet format, Prettier)
 	$(DOTNET) format LegalDesk.sln

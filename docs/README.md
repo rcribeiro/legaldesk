@@ -6,7 +6,8 @@ The ADR and Spec indexes and the database pages are **generated** and checked by
 
 ## Getting started
 
-- [Onboarding](ONBOARDING.md): install, the local stack, demo Users, [memory on an 11 GB laptop](ONBOARDING.md#memory-an-11-gb-laptop), [troubleshooting](ONBOARDING.md#troubleshooting-the-local-stack).
+- [Onboarding](ONBOARDING.md): requirements, install, the local stack, demo Users.
+- [Local development reference](LOCAL-DEV.md): the demo Tenant's records, [memory on a 16 GB machine](LOCAL-DEV.md#running-on-a-machine-with-16-gb), [troubleshooting](LOCAL-DEV.md#troubleshooting-the-local-stack).
 - [CLAUDE.md](../CLAUDE.md): the rules every engineer and agent follows, the stack and the code map.
 - [Glossary](../GLOSSARY.md): the domain words to use in code, tests, docs and conversation.
 - Agent types and their models: [`.claude/agents/`](../.claude/agents/).
@@ -44,6 +45,7 @@ Research on SISJURI v11 and LegalDesk 12, and how their data maps to the new mod
 - [Query budgets](../tests/budgets.json): the database round trips each hot endpoint may make; they only go down (CLAUDE.md, "Query budgets").
 - [Conformance cases](../tests/conformance/): shared JSON cases that the C# and TypeScript code both run (expressions, Layouts, durations, valuation, Pre-bill math, invoice series, due dates, monetary correction, Payor line shares).
 - [Performance suites](../.github/workflows/performance.yml): synthetic data at the largest expected volume, nightly and weekly (`make test-performance`).
+- [Mutation testing](testing/mutation.md) of the pure money code (Stryker.NET): whether the tests would notice a change to valuation, Pre-bill math, Payor splits, due dates, Edit Total or invoice numbering; monthly and `make mutation`.
 - Golden billing scenarios: to be linked here once they land.
 - Architecture tests: [`tests/Architecture.Tests`](../tests/Architecture.Tests) (module boundaries, registration order).
 
