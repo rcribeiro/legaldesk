@@ -1,6 +1,9 @@
 # CI rules (billed minutes are what we optimise; no quality gate is dropped):
-# - A newer push to the same PR or to main cancels the run in progress (concurrency below); the newest
-#   commit is always tested in full, and it contains the cancelled ones.
+# - A newer push to the same PR cancels the run in progress (concurrency below); the newest commit is always tested in
+#   full, and it contains the cancelled ones. Every push to main has its own group (its SHA): a run on main is never
+#   cancelled or replaced by a newer push, so a red main commit is never lost, and a docs-only push classified against the
+#   previous commit can never skip a commit whose run was dropped. Concurrent main runs are the price; the docs-only filter
+#   keeps the cheap ones cheap.
 # - "Feature Guides" always runs and also classifies the PR's files (merge commit vs its base):
 #     docs only (docs/**, *.md outside web/)       -> guide check only; the other jobs are skipped
 #     web/**                                       -> + make lint test e2e (lint, web unit tests, e2e; no backend tests)
@@ -11,8 +14,9 @@
 #   docs/README.md and the onboarding documents match the Makefile, compose.yaml and docs/ (scripts/check-docs.mjs; it runs
 #   on docs-only PRs too), and the make lint
 #   test e2e job checks the database diagrams against its freshly migrated schema (make db-diagram).
-#   Pushes to main always run every job. A job skipped by `if:` reports Success, so the same check
-#   names can be required by branch protection.
+#   A push to main is classified the same way (the files of the merge against the previous main commit); a push that
+#   adds several commits at once, or that cannot be listed, runs every job. A job skipped by `if:` reports Success, so the
+#   same check names can be required by branch protection.
 # - The "Build" job compiles Release once and uploads bin/obj; the e2e stack and every test shard use that output.
 # - NuGet packages and Playwright's Chromium are cached (saved from main only, restored everywhere);
 #   Docker images, Playwright's system packages and freeing disk space run in the background.
@@ -27,8 +31,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }} # main: one group per commit, so no run is replaced
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -52,9 +56,15 @@ jobs:
         id: changes
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
           code=false backend=false
-          if [[ "$EVENT" != pull_request ]]; then
+          # A pull request checks out its merge commit and a merge to main is one too: parent 1 is the base branch / the
+          # previous main commit. A push of several commits (parent 1 is not the previous head) runs everything.
+          if [[ "$EVENT" != pull_request && "$EVENT" != push ]]; then
+            code=true backend=true
+          elif [[ "$EVENT" == push && "$(git rev-parse HEAD^1 2>/dev/null)" != "$BEFORE" ]]; then
+            echo "Push of several commits (or a first push): running everything."
             code=true backend=true
           elif ! changed="$(git diff --name-only HEAD^1 HEAD)"; then
             echo "Could not list the PR's files: running everything."
