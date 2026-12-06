@@ -261,7 +261,7 @@ When a matter, a timekeeper's work or the whole prebill should come to an agreed
 - **A timekeeper**: on the **Timekeepers** tab, **Actions › Adjust total…** on the row (that row's classification and rate, across every matter of the prebill).
 - **The prebill**: the **Adjust total** button at the top of the page.
 
-**How it works.** Type the new total (the scope's time fees, before the arrangement's discounts and caps). The dialog calculates a **preview** by itself, or with **Calculate**, and shows the total reached, each adjusted entry with its time and amount before → after, the entries that don't change and why, and each matter's net afterwards (or **recalculating**, when the arrangement has an allowance, a minimum fee or a cap). **Apply** is available only with the preview of the amount typed; if another reviewer changes a matter meanwhile, the preview is redone and the dialog asks you to check again.
+**How it works.** The dialog opens with the scope's **current total** (its time fees, before the arrangement's discounts and caps). Type the new total. It calculates a **preview** by itself, or with **Calculate**, and shows the total reached, each adjusted entry with its time and amount before → after, the entries that don't change and why, and each matter's net afterwards (or **recalculating**, when the arrangement has an allowance, a minimum fee or a cap). **Apply** is available only with the preview of the amount typed; if another reviewer changes a matter meanwhile, the preview is redone and the dialog asks you to check again.
 
 **The rule.** The difference between the current and the new total is split among the entries **in proportion to each one's amount**. Each entry's share is turned into time at its rate and rounded to the **nearest billing increment** (halves up). Each entry's amount then comes from the new time times the rate, as always.
 
@@ -284,7 +284,15 @@ If the new total is **below** those entries' amount, the others go to **zero**, 
 
 **Undo.** After applying, the message has **Undo**, which puts back the time of every adjusted entry. If one of those entries was changed afterwards, the undo is refused and nothing changes: undo the most recent change first. Undo needs no justification, even when your firm asks for one when time is cut: it only puts back the time the entries had before.
 
-**Up to 500 entries at a time.** If the scope has more time entries, adjust the total of one matter, one timekeeper or checked entries. The action is unavailable, and says why, when the matter, the timekeeper row or the prebill already has more than 500 entries.
+**What changes in each scope.**
+
+- **One entry**: the amount you type becomes its billable time.
+- **Checked entries**: the difference is spread **only over the checked entries**; the matter's other entries stay as they are.
+- **The matter**: over all the matter's time entries.
+- **A timekeeper**: only over that row's entries (the timekeeper, with its classification and rate), across every matter; other timekeepers' entries stay as they are.
+- **The prebill**: over all time entries of every matter.
+
+**Up to 500 entries at a time.** If the scope has more time entries, adjust the total of one matter, one timekeeper or checked entries. The action is unavailable when the matter, the timekeeper row or the prebill already has more than 500 entries, and it says how many: in a menu, the reason shows right under the action; for the **Adjust total** button at the top of the page, click it to read the reason.
 
 ## Instructions and invoice texts
 

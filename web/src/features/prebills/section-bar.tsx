@@ -25,6 +25,7 @@ import {
   type SectionAction,
   type SectionReview,
 } from "./api";
+import { EDIT_TOTAL_ITEM, EditTotalMenuLabel } from "./edit-total-trigger";
 import { StateDot } from "./navigator";
 import { reviewMessages } from "./review-messages";
 import { actError, useReviewPermissions, whyText, type ActDone } from "./review";
@@ -343,10 +344,11 @@ export function SectionBar({
                   disabled={editTotal.why !== undefined}
                   reason={editTotal.why}
                   onSelect={editTotal.onOpen}
+                  className={EDIT_TOTAL_ITEM}
                   data-testid="section-edit-total"
                   data-tour="workspace-edit-total"
                 >
-                  <Icon name="calculate" size="sm" /> {editTotal.label}
+                  <Icon name="calculate" size="sm" /> <EditTotalMenuLabel label={editTotal.label} why={editTotal.why} />
                 </DropdownMenuItem>
               )}
               {permissions.delegate && (

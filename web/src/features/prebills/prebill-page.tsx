@@ -51,6 +51,7 @@ import { CancelPrebillDialog } from "./cancel-dialog";
 import { editTotalWhyNot, type EditTotalScope, type EditTotalWhy } from "./edit-total";
 import { EditTotalDialog, type EditTotalApplied } from "./edit-total-dialog";
 import { editTotalMessages } from "./edit-total-messages";
+import { EditTotalHeaderButton } from "./edit-total-trigger";
 import type { ReviewEditResult } from "./line-edits";
 import { IssuePanel } from "./issue-panel";
 import { ExchangeRatesPanel } from "./exchange-rates";
@@ -126,8 +127,8 @@ type Message = {
   undoAct?: { eventId: string };
 };
 
-/** The Edit Total dialog open: its scope, its title and what the screen knows of the scope's gross. */
-type EditTotalOpen = { scope: EditTotalScope; title: string; current: number | null };
+/** The Edit Total dialog open: its scope and its title (the dialog reads the current total from the server). */
+type EditTotalOpen = { scope: EditTotalScope; title: string };
 
 /**
  * The Pre-bill review workspace (docs/specs/prebill-review-ux-v2.md §2, §5), at `/prebills/:id` and
@@ -411,12 +412,15 @@ export function PrebillPage() {
 
   const canCancel = can("prebills.cancel");
   const canRun = can("prebill-batches.run");
-  const totalWhy = (why: EditTotalWhy | null) => (why ? et[`why.${why}`] : undefined);
+  // "too-large" names the scope's line count, so the User sees why (owner, 2026-12-05).
+  const totalWhy = (why: EditTotalWhy | null, lines?: number) =>
+    why ? format(et[`why.${why}`], { n: lines === undefined ? "" : count(lines) }) : undefined;
   const sectionCtx = detail?.section.review
     ? { prebillState: prebill.state, review: detail.section.review, me: nav?.me ?? null, reviewAny, can }
     : null;
   const prebillTotalWhy = totalWhy(
     editTotalWhyNot({ scope: "prebill", prebillState: prebill.state, can, count: prebill.lines }),
+    prebill.lines,
   );
   const inReview = isOpenPrebill(prebill.state);
   const stateLabel =
@@ -548,15 +552,12 @@ export function PrebillPage() {
   /** Edit Total over the grid's checked lines, or its focused one (the value of one line). */
   function openLinesTotal(scope: "line" | "selection", lines: readonly PrebillLine[], matter: string) {
     const ids = lines.map((l) => l.id);
-    const sum = lines.reduce<number | null>((t, l) => (t === null || l.value === null ? null : t + l.value), 0);
     setEditTotal({
       scope:
         scope === "line"
           ? { scope: "line", matterId: matter, lineIds: [ids[0]!] }
           : { scope: "selection", matterId: matter, lineIds: ids },
       title: scope === "line" ? et["title.line"] : format(et["title.selection"], { n: String(ids.length) }),
-      // Summed in cents: the screen's figure only, the server's preview says the exact gross.
-      current: sum === null ? null : Math.round(sum * 100) / 100,
     });
   }
 
@@ -843,18 +844,14 @@ export function PrebillPage() {
               </button>
             ))}
           </div>
-          <span data-tour="prebill-edit-total" className="pb-1" title={prebillTotalWhy}>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={prebillTotalWhy !== undefined}
-              aria-description={prebillTotalWhy}
-              onClick={() => setEditTotal({ scope: { scope: "prebill" }, title: et["title.prebill"], current: null })}
-              data-testid="prebill-edit-total"
+          <span data-tour="prebill-edit-total" className="pb-1">
+            <EditTotalHeaderButton
+              why={prebillTotalWhy}
+              onOpen={() => setEditTotal({ scope: { scope: "prebill" }, title: et["title.prebill"] })}
             >
               <Icon name="calculate" size="sm" /> <span className="hidden xl:inline">{et.headerButton}</span>
               <span className="sr-only xl:hidden">{et["menu.prebill"]}</span>
-            </Button>
+            </EditTotalHeaderButton>
           </span>
           <span data-tour="prebill-export" className="pb-1">
             <ExportButton
@@ -1081,12 +1078,12 @@ export function PrebillPage() {
                       section: sectionCtx,
                       count: detail.section.lines,
                     }),
+                    detail.section.lines,
                   ),
                   onOpen: () =>
                     setEditTotal({
                       scope: { scope: "section", matterId: detail.section.matterId, code: detail.section.matterCode },
                       title: format(et["title.section"], { code: detail.section.matterCode }),
-                      current: null,
                     }),
                 }}
               />
@@ -1355,6 +1352,7 @@ export function PrebillPage() {
                     why: (row) =>
                       totalWhy(
                         editTotalWhyNot({ scope: "professional", prebillState: prebill.state, can, count: row.lines }),
+                        row.lines,
                       ),
                     open: (row) => {
                       const name = row.name ?? row.initials ?? "—";
@@ -1367,7 +1365,6 @@ export function PrebillPage() {
                           rate: row.rate,
                         },
                         title: format(et["title.professional"], { name }),
-                        current: row.value,
                       });
                     },
                   }}
@@ -1404,7 +1401,6 @@ export function PrebillPage() {
           currency={prebill.currency}
           scope={editTotal.scope}
           title={editTotal.title}
-          current={editTotal.current}
           netBefore={prebill.totals?.feesNet ?? null}
           onClose={() => setEditTotal(null)}
           onApplied={editTotalApplied}

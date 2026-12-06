@@ -34,6 +34,7 @@
     "GET /api/prebills/{id}/exchange-rates": 2,
     "POST /api/prebills/{id}/review": 43,
     "POST /api/prebills/{id}/edit-total (one section)": 47,
+    "POST /api/prebills/{id}/edit-total/current": 5,
     "POST /api/prebills/{id}/review (200 lines, one section)": 42,
     "POST /api/prebills/{id}/sections/{matterId}/conclude": 23,
     "POST /api/prebills/{id}/sections/{matterId}/delegate": 17,

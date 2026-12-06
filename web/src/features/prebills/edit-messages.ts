@@ -38,7 +38,7 @@ export const editMessages = defineMessages({
       "A alteração vai para o lançamento de horas: se a pré-fatura for cancelada e gerada de novo, ela continua lá.",
     minutes: "Tempo revisado",
     minutesHelp:
-      "O tempo que será cobrado, em h:mm ou horas (1,5). É arredondado para cima ao incremento de cobrança; 0 zera. Pode passar do tempo trabalhado, até 24 horas.",
+      "O tempo que será cobrado, em h:mm ou horas (1,5). É arredondado para cima à unidade de tempo; 0 zera. Pode passar do tempo trabalhado, até 24 horas.",
     justification: "Justificativa",
     justificationHelp: "Diga por que o tempo cobrado fica abaixo do trabalhado. Seu escritório pode exigi-la.",
     productive: "Tempo produtivo",
@@ -94,7 +94,7 @@ export const editMessages = defineMessages({
     "shortcut.edit":
       "Enter, F2 ou duplo clique: alterar a célula em foco (Data, Cobrar como, Tipo de atividade, Descrição, Revis., Prod.)",
     "shortcut.type":
-      "Um número na Data, no Revis. ou no Prod. começa a alterar com ele; no tempo, ↑ / ↓ somam ou tiram um incremento",
+      "Um número na Data, no Revis. ou no Prod. começa a alterar com ele; no tempo, ↑ / ↓ somam ou tiram uma unidade de tempo",
     "shortcut.commit":
       "Tab / Shift + Tab: salvar e ir à próxima / anterior célula; Enter / Shift + Enter: salvar e descer / subir; Esc: desistir",
     "shortcut.fill": "Ctrl + D: copiar o valor da célula em foco para os lançamentos marcados",
@@ -384,7 +384,7 @@ export const editMessages = defineMessages({
     editBody: "El cambio va al registro de horas: si la prefactura se cancela y se genera de nuevo, se mantiene.",
     minutes: "Tiempo facturable",
     minutesHelp:
-      "El tiempo que se facturará, en h:mm u horas (1,5). Se redondea hacia arriba al incremento de facturación; 0 lo deja sin cargo. Puede superar el tiempo trabajado, hasta 24 horas.",
+      "El tiempo que se facturará, en h:mm u horas (1,5). Se redondea hacia arriba a la unidad de tiempo; 0 lo deja sin cargo. Puede superar el tiempo trabajado, hasta 24 horas.",
     justification: "Justificación",
     justificationHelp: "Di por qué el tiempo facturado queda por debajo del trabajado. Tu firma puede exigirla.",
     productive: "Tiempo productivo",
@@ -440,7 +440,7 @@ export const editMessages = defineMessages({
     "shortcut.edit":
       "Enter, F2 o doble clic: cambiar la celda enfocada (Fecha, Facturar como, Tipo de actividad, Descripción, Fact., Prod.)",
     "shortcut.type":
-      "Un número en Fecha, Fact. o Prod. empieza a cambiarla con él; en un tiempo, ↑ / ↓ suman o restan un incremento",
+      "Un número en Fecha, Fact. o Prod. empieza a cambiarla con él; en un tiempo, ↑ / ↓ suman o restan una unidad de tiempo",
     "shortcut.commit":
       "Tab / Shift + Tab: guardar e ir a la celda siguiente / anterior; Enter / Shift + Enter: guardar y bajar / subir; Esc: descartar",
     "shortcut.fill": "Ctrl + D: copiar el valor de la celda enfocada a los registros marcados",

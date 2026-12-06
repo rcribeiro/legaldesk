@@ -185,6 +185,13 @@ internal static class PrebillEndpoints
         prebills.MapPost("/{id:guid}/edit-total", async (Guid id, EditTotalRequest request, PrebillEditTotal editTotal, HttpContext http, CancellationToken ct) =>
             EditTotalHttp(await editTotal.EditAsync(id, request, await ActorAsync(http), http.Request.Headers["Idempotency-Key"].FirstOrDefault(), ct)))
             .RequireAuthorization().AddEndpointFilter(Visible);
+        // The scope's total before the change, the preview's grossBefore: what the dialog shows as it opens (§3.5 "As built"). A POST
+        // with Edit Total's own body (its target unread), since a selection's 500 line ids don't fit a URL; it saves nothing.
+        prebills.MapPost("/{id:guid}/edit-total/current", async (Guid id, EditTotalRequest request, PrebillEditTotal editTotal, HttpContext http, CancellationToken ct) =>
+        {
+            var (problem, view) = await editTotal.CurrentAsync(id, request, await ActorAsync(http), ct);
+            return problem is null ? Results.Ok(view) : EditTotalHttp(problem);
+        }).RequireAuthorization().AddEndpointFilter(Visible);
         prebills.MapPost("/{id:guid}/acts/{eventId:guid}/undo", async (Guid id, Guid eventId, PrebillEditTotal editTotal, HttpContext http, CancellationToken ct) =>
             EditTotalHttp(await editTotal.UndoAsync(id, eventId, await ActorAsync(http), http.Request.Headers["Idempotency-Key"].FirstOrDefault(), ct)))
             .RequireAuthorization().AddEndpointFilter(Visible);

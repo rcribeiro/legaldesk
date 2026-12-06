@@ -196,6 +196,48 @@ export function editTotalBody(
   return body;
 }
 
+/**
+ * `POST …/edit-total/current`'s answer: the scope's time fees gross before any change, in the Pre-bill's currency and rounded per
+ * rounding group as the preview's `grossBefore` (null when the scope is above 500 lines, `tooMany`, with its count in `lines`).
+ */
+export type EditTotalCurrent = {
+  scope: string;
+  currency: string;
+  lines: number;
+  tooMany: boolean;
+  gross: number | null;
+};
+
+/**
+ * The body that reads a scope's current total as the dialog opens: Edit Total's own body without a target. Every scope reads it from
+ * the server, so the browser never adds amounts up (a line's value is in its rate's currency, and the Pre-bill rounds per group).
+ */
+export function currentTotalBody(scope: EditTotalScope): Record<string, unknown> {
+  const body = editTotalBody(scope, 0, { preview: true });
+  delete body.target;
+  delete body.preview;
+  return body;
+}
+
+/** The dialog's opening words for its scope (the key in `edit-total-messages.ts` and what fills it), so each says what changes. */
+export function introOf(scope: EditTotalScope): {
+  key: `intro.${EditTotalScope["scope"]}`;
+  values: Record<string, string>;
+} {
+  switch (scope.scope) {
+    case "line":
+      return { key: "intro.line", values: {} };
+    case "selection":
+      return { key: "intro.selection", values: { n: String(scope.lineIds.length) } };
+    case "section":
+      return { key: "intro.section", values: { code: scope.code } };
+    case "professional":
+      return { key: "intro.professional", values: { name: scope.name } };
+    case "prebill":
+      return { key: "intro.prebill", values: {} };
+  }
+}
+
 /** A target the API takes: a number ≥ 0 with at most 2 decimals; null otherwise (blank, NaN, negative). */
 export function validTarget(value: number | null): number | null {
   if (value === null || !Number.isFinite(value) || value < 0) return null;

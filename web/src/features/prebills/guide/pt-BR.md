@@ -225,7 +225,7 @@ Na página do caso, o revisor do caso (ou quem pode revisar qualquer pré-fatura
 
 **Quando a célula não se altera**, uma mensagem logo abaixo dela diz por quê e o que fazer: por exemplo, um lançamento que não é de horas (uma parcela de honorário fixo), um lançamento marcado como revisado, ou um perfil sem a permissão daquela alteração (a mensagem diz qual alteração; peça a permissão a um administrador ou peça a alteração a um colega que a tenha). Tecle Esc ou mude de célula para fechá-la.
 
-- **Revis.** (tempo revisado) e **Prod.** (tempo produtivo): digite em horas (1,5), h:mm (1:30), minutos (90m) ou 1h30. Com ↑ e ↓ o tempo sobe ou desce um incremento de cobrança do escritório. O tempo revisado é arredondado para cima a esse incremento e pode passar do trabalhado; 0 cobra nada (**Zerar**). O tempo produtivo conta nos relatórios de produtividade, nunca passa do trabalhado e não muda valores; vazio volta a seguir o trabalhado. Se o escritório exige justificativa para cobrar menos que o trabalhado, um campo aparece logo abaixo da célula: escreva o motivo e tecle Enter para salvar os dois.
+- **Revis.** (tempo revisado) e **Prod.** (tempo produtivo): digite em horas (1,5), h:mm (1:30), minutos (90m) ou 1h30. Com ↑ e ↓ o tempo sobe ou desce uma unidade de tempo do escritório. O tempo revisado é arredondado para cima a essa unidade e pode passar do trabalhado; 0 cobra nada (**Zerar**). O tempo produtivo conta nos relatórios de produtividade, nunca passa do trabalhado e não muda valores; vazio volta a seguir o trabalhado. Se o escritório exige justificativa para cobrar menos que o trabalhado, um campo aparece logo abaixo da célula: escreva o motivo e tecle Enter para salvar os dois.
 - **Data**: digite só o dia (15, no mês do lançamento), dia/mês (15/11) ou a data inteira. Ou escolha no calendário que abre sob a célula: clique no dia, ou tecle ↓ para entrar nele, mova com as setas (Page Up e Page Down mudam o mês) e tecle Enter; Esc volta ao texto. Enquanto você altera, a data aparece inteira, mesmo com a coluna estreita. Ela precisa estar no período de honorários da pré-fatura (o calendário só deixa escolher esses dias e diz qual é o período) e num mês que o contrato cobre para o caso.
 - **Cobrar como** (o profissional revisado, em nome de quem as horas são cobradas) e **Tipo de atividade**: abre uma lista na célula. Digite parte do nome ou a sigla para filtrar (acentos não importam), escolha com ↑ e ↓ e tecle Enter ou Tab. A lista marca o valor atual com ✓, mostra a categoria de cada profissional no mês em que a pré-fatura termina e avisa os tipos que **zeram o revisado**.
 - **Descrição**: o texto que o cliente lê na fatura, numa linha.
@@ -261,13 +261,13 @@ Quando o caso, o trabalho de um profissional ou a pré-fatura inteira deve somar
 - **Um profissional**: na aba **Profissionais**, em **Ações › Editar total…** da linha (a categoria e o valor-hora daquela linha, em todos os casos da pré-fatura).
 - **A pré-fatura**: o botão **Editar total**, no alto da página.
 
-**Como funciona.** Digite o novo total (os honorários por tempo do escopo, antes de descontos e limites do contrato). A janela calcula uma **prévia** sozinha, ou com **Calcular**, e mostra o total obtido, cada lançamento ajustado com o tempo e o valor antes → depois, os lançamentos que não mudam e o motivo, e o líquido de cada caso depois (ou **recalculando**, quando o contrato tem franquia, valor mínimo ou limite). **Aplicar** só fica disponível com a prévia do valor digitado; se outro revisor alterar um caso nesse meio-tempo, a prévia é refeita e a janela pede que você confira de novo.
+**Como funciona.** A janela abre com o **total atual** do escopo (os honorários por tempo, antes de descontos e limites do contrato). Digite o novo total. Ela calcula uma **prévia** sozinha, ou com **Calcular**, e mostra o total obtido, cada lançamento ajustado com o tempo e o valor antes → depois, os lançamentos que não mudam e o motivo, e o líquido de cada caso depois (ou **recalculando**, quando o contrato tem franquia, valor mínimo ou limite). **Aplicar** só fica disponível com a prévia do valor digitado; se outro revisor alterar um caso nesse meio-tempo, a prévia é refeita e a janela pede que você confira de novo.
 
-**A regra.** A diferença entre o total atual e o novo é dividida entre os lançamentos **na proporção do valor de cada um**. A parte de cada lançamento é convertida em tempo pelo valor-hora dele e arredondada ao **incremento de cobrança mais próximo** (metade para cima). O valor de cada lançamento vem do novo tempo vezes o valor-hora, como sempre.
+**A regra.** A diferença entre o total atual e o novo é dividida entre os lançamentos **na proporção do valor de cada um**. A parte de cada lançamento é convertida em tempo pelo valor-hora dele e arredondada à **unidade de tempo mais próxima** (metade para cima). O valor de cada lançamento vem do novo tempo vezes o valor-hora, como sempre.
 
 **Por que as horas mudam.** O cliente vê menos (ou mais) horas, aos mesmos valores-hora: é isso que o LegalDesk 12 faz ao editar o total. O **tempo trabalhado nunca muda**: muda só o tempo revisado (cobrado). O tempo original e o revisado ficam no histórico de cada lançamento, para auditorias e para o faturamento eletrônico, quando o cliente confere as horas.
 
-**Por que o total pode ficar alguns reais longe do alvo.** Como o tempo anda em unidades inteiras do incremento de cobrança, nem sempre a soma bate exatamente. A diferença (o resíduo) aparece na prévia e não é escondida em nenhum lançamento. Exemplo, com incremento de 6 minutos: um caso de 2.200,00, com 400,00 de uma reunião com o cliente que não se ajusta; alvo 2.050,00. A tela mostra "Total obtido 2.040,00; alvo 2.050,00 (−10,00): o tempo anda em unidades de 6 minutos". Para chegar mais perto, ajuste um lançamento à mão.
+**Por que o total pode ficar alguns reais longe do alvo.** Como o tempo anda em unidades de tempo inteiras, nem sempre a soma bate exatamente. A diferença (o resíduo) aparece na prévia e não é escondida em nenhum lançamento. Exemplo, com unidade de tempo de 6 minutos: um caso de 2.200,00, com 400,00 de uma reunião com o cliente que não se ajusta; alvo 2.050,00. A tela mostra "Total obtido 2.040,00; alvo 2.050,00 (−10,00): o tempo anda em unidades de 6 minutos". Para chegar mais perto, ajuste um lançamento à mão.
 
 **Lançamentos que não mudam.** A prévia lista cada um com o motivo:
 
@@ -284,7 +284,15 @@ Se o novo total ficar **abaixo** do valor desses lançamentos, os demais vão a 
 
 **Desfazer.** Depois de aplicar, o aviso traz **Desfazer**, que devolve o tempo de todos os lançamentos ajustados. Se um desses lançamentos foi alterado depois, o desfazer é recusado e nada muda: desfaça antes a alteração mais recente. O desfazer não pede justificativa, mesmo quando o escritório a exige para cortes de tempo: ele só devolve o tempo que os lançamentos tinham antes.
 
-**Até 500 lançamentos por vez.** Se o escopo tem mais lançamentos de horas, edite o total de um caso, de um profissional ou de lançamentos marcados. A ação fica desativada, e diz por quê, quando o caso, a linha do profissional ou a pré-fatura já tem mais de 500 lançamentos.
+**O que muda em cada escopo.**
+
+- **Um lançamento**: o valor digitado vira o tempo revisado dele.
+- **Lançamentos marcados**: a diferença é distribuída **só entre os lançamentos marcados**; os não marcados do caso ficam como estão.
+- **O caso**: entre todos os lançamentos de horas do caso.
+- **Um profissional**: só entre os lançamentos daquela linha (o profissional, com a categoria e o valor-hora dela), em todos os casos; os de outros profissionais ficam como estão.
+- **A pré-fatura**: entre todos os lançamentos de horas de todos os casos.
+
+**Até 500 lançamentos por vez.** Se o escopo tem mais lançamentos de horas, edite o total de um caso, de um profissional ou de lançamentos marcados. A ação fica desativada quando o caso, a linha do profissional ou a pré-fatura já tem mais de 500 lançamentos, e diz quantos são: no menu, o motivo aparece logo abaixo da ação; no botão **Editar total** do alto da página, clique nele para ler o motivo.
 
 ## Instruções e textos da fatura
 

@@ -225,7 +225,7 @@ En la página del asunto, el revisor del asunto (o quien revisa cualquier prefac
 
 **Cuando una celda no se puede cambiar**, un mensaje justo debajo dice por qué y qué hacer: por ejemplo, una línea que no es de horas (una cuota de honorario fijo), una línea marcada como revisada, o un perfil sin el permiso para ese cambio (el mensaje nombra el cambio; pide el permiso a un administrador o pide el cambio a un colega que lo tenga). Pulsa Esc o pasa a otra celda para cerrarlo.
 
-- **Fact.** (tiempo facturable) y **Prod.** (tiempo productivo): escribe horas (1,5), h:mm (1:30), minutos (90m) o 1h30. Con ↑ y ↓ el tiempo sube o baja un incremento de facturación de la firma. El tiempo facturable se redondea hacia arriba a ese incremento y puede superar lo trabajado; 0 no factura nada (**Sin cargo**). El tiempo productivo cuenta en los informes de productividad, nunca supera lo trabajado y no cambia importes; vacío vuelve a seguir lo trabajado. Si tu firma exige una justificación para facturar menos que lo trabajado, se abre un campo justo debajo de la celda: escribe el motivo y pulsa Enter para guardar los dos.
+- **Fact.** (tiempo facturable) y **Prod.** (tiempo productivo): escribe horas (1,5), h:mm (1:30), minutos (90m) o 1h30. Con ↑ y ↓ el tiempo sube o baja una unidad de tiempo de la firma. El tiempo facturable se redondea hacia arriba a esa unidad y puede superar lo trabajado; 0 no factura nada (**Sin cargo**). El tiempo productivo cuenta en los informes de productividad, nunca supera lo trabajado y no cambia importes; vacío vuelve a seguir lo trabajado. Si tu firma exige una justificación para facturar menos que lo trabajado, se abre un campo justo debajo de la celda: escribe el motivo y pulsa Enter para guardar los dos.
 - **Fecha**: escribe solo el día (15, en el mes del registro), día/mes (15/11) o la fecha completa. O elígela en el calendario que se abre bajo la celda: haz clic en el día, o pulsa ↓ para entrar en él, muévete con las flechas (Re Pág y Av Pág cambian el mes) y pulsa Enter; Esc vuelve al texto. Mientras la cambias, la fecha se ve completa, aunque la columna sea angosta. Debe estar dentro del período de honorarios de la prefactura (el calendario solo deja elegir esos días y dice cuál es el período), en un mes que el contrato cubre para el asunto.
 - **Facturar como** (el profesional facturado, a cuyo nombre se facturan las horas) y **Tipo de actividad**: se abre una lista en la celda. Escribe parte del nombre o la sigla para filtrar (los acentos no importan), elige con ↑ y ↓ y pulsa Enter o Tab. La lista marca el valor actual con ✓, muestra la categoría de cada profesional en el mes en que termina la prefactura y avisa los tipos que **no facturan tiempo**.
 - **Descripción**: el texto que el cliente lee en la factura, en una línea.
@@ -261,7 +261,7 @@ Cuando un asunto, el trabajo de un profesional o toda la prefactura debe sumar u
 - **Un profesional**: en la pestaña **Profesionales**, en **Acciones › Ajustar total…** de la fila (la categoría y la tarifa de esa fila, en todos los asuntos de la prefactura).
 - **La prefactura**: el botón **Ajustar total**, arriba en la página.
 
-**Cómo funciona.** Escribe el nuevo total (los honorarios por tiempo del alcance, antes de los descuentos y topes del acuerdo). La ventana calcula una **vista previa** sola, o con **Calcular**, y muestra el total obtenido, cada registro ajustado con su tiempo y valor antes → después, los registros que no cambian y el motivo, y el neto de cada asunto después (o **recalculando**, cuando el acuerdo tiene franquicia, valor mínimo o tope). **Aplicar** solo está disponible con la vista previa del valor escrito; si otro revisor cambia un asunto mientras tanto, la vista previa se rehace y la ventana te pide revisarla de nuevo.
+**Cómo funciona.** La ventana se abre con el **total actual** del alcance (los honorarios por tiempo, antes de los descuentos y topes del acuerdo). Escribe el nuevo total. Calcula una **vista previa** sola, o con **Calcular**, y muestra el total obtenido, cada registro ajustado con su tiempo y valor antes → después, los registros que no cambian y el motivo, y el neto de cada asunto después (o **recalculando**, cuando el acuerdo tiene franquicia, valor mínimo o tope). **Aplicar** solo está disponible con la vista previa del valor escrito; si otro revisor cambia un asunto mientras tanto, la vista previa se rehace y la ventana te pide revisarla de nuevo.
 
 **La regla.** La diferencia entre el total actual y el nuevo se divide entre los registros **en proporción al valor de cada uno**. La parte de cada registro se convierte en tiempo con su tarifa y se redondea a la **unidad de tiempo más cercana** (la mitad hacia arriba). El valor de cada registro sale del nuevo tiempo por la tarifa, como siempre.
 
@@ -284,7 +284,15 @@ Si el nuevo total queda **por debajo** del valor de esos registros, los demás v
 
 **Deshacer.** Después de aplicar, el aviso trae **Deshacer**, que devuelve el tiempo de todos los registros ajustados. Si uno de esos registros se cambió después, se rechaza y nada cambia: deshaz antes el cambio más reciente. Deshacer no pide justificación, aunque tu firma la exija al recortar tiempo: solo devuelve el tiempo que los registros tenían antes.
 
-**Hasta 500 registros por vez.** Si el alcance tiene más registros de horas, ajusta el total de un asunto, de un profesional o de registros marcados. La acción queda desactivada, y dice por qué, cuando el asunto, la fila del profesional o la prefactura ya tiene más de 500 registros.
+**Qué cambia en cada alcance.**
+
+- **Un registro**: el valor que escribes se convierte en su tiempo facturable.
+- **Registros marcados**: la diferencia se reparte **solo entre los registros marcados**; los demás registros del asunto quedan como están.
+- **El asunto**: entre todos los registros de horas del asunto.
+- **Un profesional**: solo entre los registros de esa fila (el profesional, con su categoría y tarifa), en todos los asuntos; los de otros profesionales quedan como están.
+- **La prefactura**: entre todos los registros de horas de todos los asuntos.
+
+**Hasta 500 registros por vez.** Si el alcance tiene más registros de horas, ajusta el total de un asunto, de un profesional o de registros marcados. La acción queda desactivada cuando el asunto, la fila del profesional o la prefactura ya tiene más de 500 registros, y dice cuántos son: en un menú, el motivo aparece justo debajo de la acción; en el botón **Ajustar total** de arriba de la página, haz clic en él para leer el motivo.
 
 ## Instrucciones y textos de la factura
 
