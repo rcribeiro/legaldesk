@@ -85,7 +85,7 @@ logs: ## Follow service logs (make logs s=api for one service)
 	$(COMPOSE) logs -f --tail 100 $(s)
 
 migrate: ## Apply every module's migrations to every Tenant schema
-	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- migrate
+	$(COMPOSE) exec -T api dotnet run --no-build -c $(or $(APP_CONFIG),Debug) --no-launch-profile --project src/Host.Api -- migrate
 
 db-diagram: $(ENV_FILE) ## Regenerate the database diagrams in docs/architecture/database from the migrated local schema (after make migrate); commit them with every schema change (CI checks)
 	@mkdir -p .cache
@@ -97,10 +97,10 @@ docs-index: ## Regenerate the ADR and Spec indexes (docs/adr/README.md, docs/spe
 	$(NODE) scripts/docs-index.mjs
 
 seed: ## Provision the demo Tenant with SYNTHETIC data only (never real customer data)
-	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- seed
+	$(COMPOSE) exec -T api dotnet run --no-build -c $(or $(APP_CONFIG),Debug) --no-launch-profile --project src/Host.Api -- seed
 
 seed-volume: ## Add large SYNTHETIC Pre-bills to the demo Tenant (after `make seed`, worker up): PROFILE=small|medium|large (default medium, ~100k entries), RESET=1 makes them again
-	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- seed-volume $(or $(PROFILE),medium) $(if $(RESET),reset)
+	$(COMPOSE) exec -T api dotnet run --no-build -c $(or $(APP_CONFIG),Debug) --no-launch-profile --project src/Host.Api -- seed-volume $(or $(PROFILE),medium) $(if $(RESET),reset)
 
 build: web/node_modules ## Build backend and web
 	$(DOTNET) build LegalDesk.sln -nologo $(BUILD_NODES)

@@ -1,0 +1,9 @@
+# CI only (COMPOSE_FILE=compose.yaml:compose.ci.yaml, set by .github/workflows/ci.yml's e2e job): api and worker run the Release
+# output that the "Build" job made once (unpacked by .github/actions/use-build), instead of `dotnet watch`, which compiled the
+# whole solution again inside the container (~100 s before the API answered). Same image, same environment, same project
+# directory as working directory. Local `make up` does not read this file and keeps hot reload.
+services:
+  api:
+    command: ["dotnet", "run", "--no-build", "-c", "Release", "--project", "src/Host.Api", "--no-launch-profile"]
+  worker:
+    command: ["dotnet", "run", "--no-build", "-c", "Release", "--project", "src/Host.Worker", "--no-launch-profile"]
