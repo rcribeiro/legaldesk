@@ -20,20 +20,28 @@ type ReviewersView = { version: number; reviewers: Reviewer[] };
 
 /**
  * "Revisores da pré-fatura" on a Billing Arrangement (ADR-0060 §2.3; billing-arrangements.md §1.4): an ordered list of up to 10
- * people who may review Pre-bills, used for a section whose Matter's route (and its parent's) gives nobody. Saved on its own (the
- * arrangement's version goes up, so the page reloads the arrangement after). The picker lists only people who may review; one who
+ * people who may review Pre-bills, used for a section whose Matter's route (and its parent's) gives nobody. Saved on its own against
+ * the page's current arrangement version (`version`), and hands the new one back so the rule's and Cobertura's other saves keep working
+ * without losing their unsaved edits. The picker lists only people who may review; one who
  * later lost the Permission stays, marked, until removed (§5). Rows move with buttons that keep keyboard focus and announce the new
  * place, as Outros revisores on the Matter.
  */
 export function PrebillReviewersEditor({
   arrangementId,
-  canEdit,
+  version,
+  canEdit: mayEdit,
+  active,
   onSaved,
 }: {
   arrangementId: string;
+  /** The arrangement's version as the page has it now: every save on the page raises it. */
+  version: number;
   canEdit: boolean;
-  onSaved: (text: string) => void;
+  /** An inactive arrangement generates no Pre-bills, so its list is read-only, as its Cobertura (the reason is shown). */
+  active: boolean;
+  onSaved: (text: string, version: number) => void;
 }) {
+  const canEdit = mayEdit && active;
   const api = useApiClient();
   const { m, format, count, date } = useI18n(prebillReviewersMessages);
   const { m: pm } = useI18n(problemMessages);
@@ -102,20 +110,24 @@ export function PrebillReviewersEditor({
     setBusy(true);
     const result = await api
       .put<ReviewersView>(`/api/billing-arrangements/${arrangementId}/prebill-reviewers`, {
-        version: view.version,
+        version,
         professionalIds: rows.map((r) => r.professionalId),
       })
       .finally(() => setBusy(false));
     if (!result.ok) {
       setFailure(
-        result.status === 409 ? pm.conflict : ((result.problems[0] && message(result.problems[0])) ?? result.message),
+        result.status === 409
+          ? pm.conflict
+          : result.problems.length > 0
+            ? [...new Set(result.problems.map(message))].join(" ")
+            : result.message,
       );
       return;
     }
     setFailure(null);
     setView(result.data);
     setRows(result.data.reviewers);
-    onSaved(m.saved);
+    onSaved(m.saved, result.data.version);
   }
 
   return (
@@ -152,7 +164,7 @@ export function PrebillReviewersEditor({
         </Field>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {m.help} {m.readOnly}
+          {m.help} {mayEdit ? m.inactive : m.readOnly}
         </p>
       )}
       {view && rows.length === 0 && (

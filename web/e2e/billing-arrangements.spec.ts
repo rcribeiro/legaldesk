@@ -450,3 +450,65 @@ test("a client gets its own installment lead time, and blank goes back to the fi
   await expect(card.getByRole("status")).toHaveText("Antecedência do cliente salva.");
   await expect(card.getByRole("definition").first()).toHaveText("7");
 });
+
+// ADR-0060 R3 (billing-arrangements.md §1.4): the arrangement's Pre-bill Reviewers are saved on their own, between saves of the rule,
+// without a 409 and without losing the rule's unsaved edits; the order is kept.
+test("a Tenant Admin orders an arrangement's pre-bill reviewers between saves of the rule", async ({
+  page,
+  cleanup,
+}) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now();
+  const client = `Cliente Revisores E2E ${stamp}`;
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("textbox", { name: "Razão social" }).fill(client);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  closeLater(cleanup, page);
+  await page.getByRole("link", { name: "Novo caso" }).click();
+  await page.getByRole("textbox", { name: "Título" }).fill("Consultoria com revisores");
+  await pickOffice(page);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com revisores");
+  closeLater(cleanup, page);
+  await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com revisores");
+
+  // 1. The rule is saved first: its version goes up.
+  await page.getByRole("radio", { name: "Como um só caso" }).check();
+  await page.getByRole("textbox", { name: "Título", exact: true }).fill("Consultoria Geral");
+  await page.getByRole("button", { name: "Salvar regra" }).click();
+  await expect(page.getByText("Regra de faturamento salva.")).toBeVisible();
+
+  // 2. Then the reviewers, against that new version: Carla, then Marina moved before her.
+  const reviewers = page.locator("[data-tour='arrangement-prebill-reviewers']");
+  await expect(reviewers.getByTestId("prebill-reviewers-empty")).toBeVisible();
+  for (const initials of ["CAR", "MAR"]) {
+    await reviewers.getByRole("combobox", { name: "Adicionar revisor" }).fill(initials);
+    await page
+      .getByRole("option", { name: new RegExp(`^${initials}\\b`) })
+      .first()
+      .click();
+  }
+  const order = reviewers.getByRole("list", { name: "Revisores da pré-fatura, na ordem" }).getByRole("listitem");
+  await reviewers.getByRole("button", { name: "Subir MAR na ordem" }).click();
+  await expect(order).toHaveText([/MAR/, /CAR/]);
+  await reviewers.getByRole("button", { name: "Salvar revisores" }).click();
+  await expect(page.getByText("Revisores da pré-fatura salvos.")).toBeVisible();
+
+  // 3. An unsaved edit of the rule survives another reviewers save (Carla back first), and the rule then saves without a conflict.
+  await page.getByRole("textbox", { name: "Título", exact: true }).fill("Consultoria Revisada");
+  await reviewers.getByRole("button", { name: "Subir CAR na ordem" }).click();
+  await expect(order).toHaveText([/CAR/, /MAR/]);
+  await reviewers.getByRole("button", { name: "Salvar revisores" }).click();
+  await expect(reviewers.getByRole("button", { name: "Salvar revisores" })).toBeEnabled();
+  await expect(page.getByText("Revisores da pré-fatura salvos.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Título", exact: true })).toHaveValue("Consultoria Revisada");
+  await page.getByRole("button", { name: "Salvar regra" }).click();
+  await expect(page.getByText("Regra de faturamento salva.")).toBeVisible();
+
+  await page.reload();
+  await expect(order).toHaveText([/CAR/, /MAR/]);
+  await expect(page.getByRole("textbox", { name: "Título", exact: true })).toHaveValue("Consultoria Revisada");
+});

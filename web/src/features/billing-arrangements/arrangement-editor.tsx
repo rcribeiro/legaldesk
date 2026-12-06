@@ -208,6 +208,8 @@ export function ArrangementEditor() {
   const [lastMonth, setLastMonth] = useState(firmMonth);
   const [reason, setReason] = useState("");
   const [refresh, setRefresh] = useState(0);
+  // Remounts Cobertura only when the arrangement is reloaded (show), not when another section's save just raises the version.
+  const [coverageKey, setCoverageKey] = useState(0);
   const historyWords: HistoryWords = {
     fields: {
       name: m.name,
@@ -266,6 +268,7 @@ export function ArrangementEditor() {
     setStops(stopsOf(a));
     setClient(a.client);
     setRefresh((r) => r + 1);
+    setCoverageKey((k) => k + 1);
   };
 
   useEffect(() => {
@@ -851,7 +854,7 @@ export function ArrangementEditor() {
       {loaded && (
         <div data-tour="arrangement-coverage-section">
           <CoverageEditor
-            key={loaded.version}
+            key={coverageKey}
             arrangement={loaded}
             canEdit={canEdit && loaded.active}
             onDirtyChange={onCoverageDirty}
@@ -866,11 +869,14 @@ export function ArrangementEditor() {
       {loaded && (
         <PrebillReviewersEditor
           arrangementId={loaded.id}
+          version={loaded.version}
           canEdit={canEdit}
-          onSaved={(text) => {
+          active={loaded.active}
+          onSaved={(text, version) => {
+            // Only the version and the history change: the rule's and Cobertura's unsaved edits stay as they are.
             setBanner({ kind: "ok", text });
+            setLoaded((a) => (a ? { ...a, version } : a));
             setRefresh((n) => n + 1);
-            void api.get<Arrangement>(`/api/billing-arrangements/${loaded.id}`).then((r) => r.ok && show(r.data));
           }}
         />
       )}

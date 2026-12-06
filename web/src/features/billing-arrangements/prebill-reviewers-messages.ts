@@ -22,6 +22,7 @@ export const prebillReviewersMessages = defineMessages({
     saved: "Revisores da pré-fatura salvos.",
     noChanges: "Nada mudou na lista.",
     readOnly: "Só quem pode editar regras de faturamento muda esta lista.",
+    inactive: "A regra está inativa e não gera pré-faturas: reative-a para mudar esta lista.",
     "reviewer-not-permitted":
       "Este profissional não pode revisar pré-faturas: precisa estar ativo e ter um perfil com Revisar pré-faturas.",
     "duplicate-reviewer": "Este profissional já está na lista.",
@@ -47,6 +48,7 @@ export const prebillReviewersMessages = defineMessages({
     saved: "Pre-bill reviewers saved.",
     noChanges: "Nothing changed on the list.",
     readOnly: "Only those who may edit billing arrangements change this list.",
+    inactive: "This arrangement is inactive and generates no pre-bills: reactivate it to change this list.",
     "reviewer-not-permitted":
       "This timekeeper may not review pre-bills: they must be active and have a profile that reviews pre-bills.",
     "duplicate-reviewer": "This timekeeper is already on the list.",
@@ -72,6 +74,7 @@ export const prebillReviewersMessages = defineMessages({
     saved: "Revisores de la prefactura guardados.",
     noChanges: "Nada cambió en la lista.",
     readOnly: "Solo quien puede editar acuerdos de facturación cambia esta lista.",
+    inactive: "El acuerdo está inactivo y no genera prefacturas: reactívalo para cambiar esta lista.",
     "reviewer-not-permitted":
       "Este profesional no puede revisar prefacturas: debe estar activo y tener un perfil que revise prefacturas.",
     "duplicate-reviewer": "Este profesional ya está en la lista.",

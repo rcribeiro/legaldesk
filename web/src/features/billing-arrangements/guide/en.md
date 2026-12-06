@@ -222,6 +222,7 @@ On the pre-bill, each matter is reviewed by its own flow: the matter reviewer, t
 - Change the order with the arrows and click **Save reviewers**. The list is saved apart from the rest of the arrangement, and the change goes to the history.
 - Someone who loses the permission or leaves the firm stays on the list with the warning **May not review pre-bills** and is skipped at generation: remove or replace them.
 - It applies to the next pre-bills; those already in review keep the flow they were generated with.
+- On an inactive arrangement the list is read-only, like its coverage: reactivate the arrangement to change it.
 
 ## History
 

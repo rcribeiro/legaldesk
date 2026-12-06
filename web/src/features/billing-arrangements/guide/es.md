@@ -222,6 +222,7 @@ En la prefactura, cada asunto lo revisa su propio flujo: el revisor del asunto, 
 - Cambia el orden con las flechas y haz clic en **Guardar revisores**. La lista se guarda aparte del resto del acuerdo, y el cambio queda en el historial.
 - Quien pierda el permiso o deje el estudio sigue en la lista con el aviso **No puede revisar prefacturas** y se omite al generar: quítalo o cámbialo.
 - Vale para las próximas prefacturas; las que ya están en revisión mantienen el flujo con que se generaron.
+- En un acuerdo inactivo la lista solo se consulta, como la cobertura: reactiva el acuerdo para cambiarla.
 
 ## Historial
 

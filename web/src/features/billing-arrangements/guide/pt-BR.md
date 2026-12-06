@@ -222,6 +222,7 @@ Na pré-fatura, cada caso é revisado pelo fluxo do próprio caso: o revisor do 
 - Mude a ordem com as setas e clique em **Salvar revisores**. A lista é salva à parte do resto da regra, e a mudança entra no histórico.
 - Quem perder a permissão ou sair do escritório continua na lista com o aviso **Não pode revisar pré-faturas** e é pulado na geração: tire-o ou troque-o.
 - Vale para as próximas pré-faturas; as que já estão em revisão mantêm o fluxo com que foram geradas.
+- Numa regra inativa a lista só pode ser consultada, como a cobertura: reative a regra para mudá-la.
 
 ## Histórico
 
