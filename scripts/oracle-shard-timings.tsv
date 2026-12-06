@@ -148,6 +148,7 @@ RateRuleApiTests	497
 RateTableApiTests	206
 RecordForOthersScopeTests	38
 ReferenceListApiTests	118
+ReplayedMigrationsTests	150
 ReviewEditsApiTests	325
 S3FileStoreTests	0
 ScheduledVacationTeamTests	115

@@ -58,9 +58,10 @@ public abstract class BillingArrangementApiTestBase(DatabaseFixture database)
         await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title, openedOn, officeId = await StaffReferences.OfficeAsync(api) }, ct)
             .OkAsync(ct, HttpStatusCode.Created);
 
-    protected async Task<(ApiFactory Factory, HttpClient Api, CancellationToken Ct)> ApiAsync(string tenant)
+    /// <param name="realMigrations">For tests of the migrations themselves: the Tenant is provisioned with them (<see cref="ApiFactory.RealMigrations"/>).</param>
+    protected async Task<(ApiFactory Factory, HttpClient Api, CancellationToken Ct)> ApiAsync(string tenant, bool realMigrations = false)
     {
-        var factory = new ApiFactory(database);
+        var factory = new ApiFactory(database) { RealMigrations = realMigrations };
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);

@@ -21,7 +21,7 @@ public sealed class TenantProvisioningTests(DatabaseFixture database)
     public async Task Provisioning_two_Tenants_creates_two_schemas_with_every_module_migrated()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var factory = new ApiFactory(database);
+        await using var factory = new ApiFactory(database) { RealMigrations = true };
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var provisioner = scope.ServiceProvider.GetRequiredService<TenantProvisioner>();
