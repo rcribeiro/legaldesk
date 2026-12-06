@@ -723,7 +723,6 @@ All under `invoices.view` (or the visibility rule above); amounts need `billing.
 | `GET /api/invoices/{id}/reissue-preview` | the *Reemitir* dialog (§3.7.5 (iii)-(vi)): `{ issueDate, dueDate, originalDueDate, seriesKind, nameBefore, nameAfter, taxIdBefore, taxIdAfter, refusal }`, the dates and series `null` and `refusal` its code when the act would be refused (the codes of (iii) and (vi), `no-series`, `invalid-state`, `items-still-marking`); never a number. The Invoice's visibility first, as `GET /api/invoices/{id}` (404 when the User can't see it), then `invoices.reissue` (403): it carries a tax ID (a CPF for a person) |
 | `POST /api/invoices/{id}/{send\|reissue\|regenerate-document}` | reissue: `{ reason, texts?, dueDate?, seenTaxId?, seenDueDate?, version }` |
 | `POST /api/prebills/{id}/invoices/{cancel-and-correct\|cancel-and-release}` | `{ reason, instruction?, invoiceIds, version }` (§3.7.5 (x)) |
-
 | `POST /api/invoices/{id}/documents/{documentId}/download` | `200 { url }`: a 5-minute signed link, or the one-use token fallback (§3.8.4, ADR-0048 §4 as amended); `GET /api/invoice-documents/{documentId}/file?token=` redeems the token |
 | `POST /api/invoices/{id}/ledes` | an Export (ADR-0048) |
 | `GET/POST/PUT /api/invoice-series[/{id}]`, `POST /api/invoice-series/{id}/reserved` | §3.3 |
