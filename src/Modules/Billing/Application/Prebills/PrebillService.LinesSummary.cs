@@ -16,7 +16,8 @@ internal sealed partial class PrebillService
     public const int MaxSummaryPositions = 500;
 
     /// <param name="positions">The sections to add up (the navigator's listed ones), "1,2,3"; null or empty: every section.</param>
-    public async Task<Outcome<PrebillLinesSummary>> LinesSummaryAsync(Guid id, string? positions, Actor actor, CancellationToken ct, LineQuery? view = null)
+    /// <param name="after">Descrição only: where the previous part of its walk stopped (<c>walk.after</c>).</param>
+    public async Task<Outcome<PrebillLinesSummary>> LinesSummaryAsync(Guid id, string? positions, Actor actor, CancellationToken ct, LineQuery? view = null, string? after = null)
     {
         List<int>? list = null;
         if (!string.IsNullOrWhiteSpace(positions))
@@ -41,9 +42,22 @@ internal sealed partial class PrebillService
             list = [.. list.Distinct()];
         }
 
+        if (view is { Narrative: not null })
+        {
+            // Descrição is read inside one section only (ux-v2 §11), never kept in the cache.
+            return list is [var only]
+                ? await NarrativeSummaryAsync(id, only, await ResolvePlacesAsync(view, ct), after, actor, ct)
+                : Outcome<PrebillLinesSummary>.Invalid("positions", NarrativeNeedsSection, "Descrição filters the entries of one section: name one position.");
+        }
+
+        if (!string.IsNullOrEmpty(after))
+        {
+            return Outcome<PrebillLinesSummary>.Invalid("after", "invalid-cursor", "Only a Descrição filter's totals go on from a place.");
+        }
+
         if (view is { Active: true })
         {
-            return await FilteredSummaryAsync(id, list, view, actor, ct);
+            return await FilteredSummaryAsync(id, list, await ResolvePlacesAsync(view, ct), actor, ct);
         }
 
         var sections = db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id);
@@ -84,7 +98,8 @@ internal sealed partial class PrebillService
 /// </summary>
 public sealed record PrebillLinesSummary(
     int Rows, int Lines, int Minutes, decimal? Value, IReadOnlyList<PrebillSectionRows> Sections,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Unavailable = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Unavailable = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PrebillSummaryWalk? Walk = null);
 
 /// <summary>The marker of the filtered totals' cache (<c>billing.prebill-lines-summary</c>, ux-v2 §11).</summary>
 internal sealed class PrebillLineSummaries;

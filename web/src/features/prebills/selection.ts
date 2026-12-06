@@ -58,6 +58,16 @@ export function selectionSummary(lines: readonly PrebillLine[]): {
   return { count: lines.length, minutes, value: valued ? fromUnits(toCents(total)) : null };
 }
 
+/**
+ * The sum of exact decimal values (each at most 10 decimals, as the API sends them), rounded once to cents half away from zero:
+ * the parts of a Descrição totals walk (each part's unrounded `walk.value`) added as the server would add the whole.
+ */
+export function exactCents(values: readonly number[]): number {
+  let total = 0n;
+  for (const v of values) total += units(v);
+  return fromUnits(toCents(total));
+}
+
 /** A line as *Zerar* left it, and as it was before: what Desfazer works from. */
 export type ZeroedLine = { before: PrebillLine; after: PrebillLine };
 

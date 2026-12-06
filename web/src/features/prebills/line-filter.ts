@@ -26,7 +26,20 @@ export const FACT_FIELDS: ReadonlySet<string> = new Set([
   "productiveHours",
   "billingReviewed",
   "approval",
+  "office",
+  "practiceGroup",
 ]);
+
+/**
+ * Descrição (`narrative`, step 8b2b): read from the Time Entry inside one section only, never over Todos os casos, and only joined by
+ * E with the other conditions (the server walks the lines the others keep).
+ */
+export const NARRATIVE_FIELD = "narrative";
+
+/** The conditions use Descrição (`narrative:…`). */
+export function usesNarrative(conditions: readonly { field: string }[]): boolean {
+  return conditions.some((c) => c.field === NARRATIVE_FIELD);
+}
 
 /** The saved or built-in filter's conditions (`field:op:value`) read the entry's facts, so it needs a Pre-bill with `lineFacts`. */
 export function usesFacts(conditions: readonly string[]): boolean {
@@ -40,8 +53,13 @@ export const LINE_FACTS_MISSING = "line-facts-missing";
  * What a failed filtered read says: the entry's facts are missing on this Pre-bill (422 `line-facts-missing`, e.g. a pasted link
  * or a saved filter), the server refuses the filter (400), or the read failed.
  */
-export function filterFailure(httpStatus: number, code?: string): "factsMissing" | "refused" | "error" {
+export function filterFailure(
+  httpStatus: number,
+  code?: string,
+): "factsMissing" | "narrativeOr" | "narrativeSection" | "refused" | "error" {
   if (httpStatus === 422 && code === LINE_FACTS_MISSING) return "factsMissing";
+  if (code === "narrative-needs-and") return "narrativeOr";
+  if (code === "narrative-needs-section") return "narrativeSection";
   return httpStatus === 400 ? "refused" : "error";
 }
 
@@ -168,6 +186,9 @@ export type LineFieldText = {
   billingReviewed: string;
   approval: string;
   approvalStates: Record<ApprovalState, string>;
+  narrative: string;
+  office: string;
+  practiceGroup: string;
 };
 
 /**
@@ -185,6 +206,9 @@ export function lineFields(
     lineFacts: boolean;
     /** Every Activity Type, inactive ones too (a line keeps the type it was worked with), named by the screen. */
     activityTypes: readonly { id: string; name: string }[];
+    /** The Tenant's Offices and Practice Groups (Reference Lists), for Escritório and Grupo jurídico. */
+    offices?: readonly { id: string; name: string }[];
+    practiceGroups?: readonly { id: string; name: string }[];
     /**
      * Who worked: every Professional, those who have left too, searched on the server, with the labels of the values chosen;
      * the billed-as list when absent.
@@ -240,6 +264,8 @@ export function lineFields(
     { key: "aboveWorked", label: t.aboveWorked, type: "boolean" },
     { key: "instruction", label: t.instruction, type: "boolean" },
   );
+  // Descrição only inside one section (§11): Todos os casos doesn't offer it, and the bar says why.
+  if (!options.matters) fields.push({ key: NARRATIVE_FIELD, label: t.narrative, type: "longText" });
   if (options.lineFacts) {
     const types = options.activityTypes.map((a) => ({ value: a.id, label: a.name }));
     fields.push(
@@ -260,6 +286,18 @@ export function lineFields(
         label: t.approval,
         type: "enum",
         options: APPROVAL_STATES.map((s) => ({ value: s, label: t.approvalStates[s] })),
+      },
+      {
+        key: "office",
+        label: t.office,
+        type: "enum",
+        options: (options.offices ?? []).map((o) => ({ value: o.id, label: o.name })),
+      },
+      {
+        key: "practiceGroup",
+        label: t.practiceGroup,
+        type: "enum",
+        options: (options.practiceGroups ?? []).map((o) => ({ value: o.id, label: o.name })),
       },
     );
   }

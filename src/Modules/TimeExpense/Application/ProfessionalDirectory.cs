@@ -41,5 +41,56 @@ internal sealed class ProfessionalDirectory(TimeExpenseDbContext db, IPersonDire
         return result;
     }
 
+    public async Task<IReadOnlyList<IReadOnlyList<ProfessionalSpan>>> PeriodSpansAsync(IReadOnlyList<PeriodCondition> conditions, CancellationToken cancellationToken)
+    {
+        if (conditions.Count == 0)
+        {
+            return [];
+        }
+
+        // Every Period of every Professional, in one query: ≤ 2,000 Professionals with a few Periods each (≈ 60 B a row).
+        var periods = await db.Professionals.AsNoTracking()
+            .SelectMany(p => p.Periods.Select(x => new { ProfessionalId = p.Id, x.StartsOn, x.OfficeId, x.PracticeGroupId }))
+            .ToListAsync(cancellationToken);
+        var byProfessional = periods.GroupBy(p => p.ProfessionalId).Select(g => g.OrderBy(p => p.StartsOn).ToList()).ToList();
+        var answer = new List<IReadOnlyList<ProfessionalSpan>>(conditions.Count);
+        foreach (var condition in conditions)
+        {
+            var values = condition.Values.ToHashSet();
+            var spans = new List<ProfessionalSpan>();
+            foreach (var list in byProfessional)
+            {
+                DateOnly? open = null;
+                var opened = false;
+                for (var i = 0; i < list.Count; i++)
+                {
+                    var place = condition.Place == PeriodPlace.Office ? list[i].OfficeId : list[i].PracticeGroupId;
+                    var meets = (place is { } v && values.Contains(v)) != condition.Negate;
+                    // The first Period also holds before it starts (Professional.PeriodFor): its span opens at "since always".
+                    var from = i == 0 ? (DateOnly?)null : list[i].StartsOn;
+                    if (meets && !opened)
+                    {
+                        open = from;
+                        opened = true;
+                    }
+                    else if (!meets && opened)
+                    {
+                        spans.Add(new ProfessionalSpan(list[i].ProfessionalId, open, list[i].StartsOn));
+                        opened = false;
+                    }
+                }
+
+                if (opened)
+                {
+                    spans.Add(new ProfessionalSpan(list[0].ProfessionalId, open, null));
+                }
+            }
+
+            answer.Add(spans);
+        }
+
+        return answer;
+    }
+
     public Task<Guid?> OfLoginAsync(string login, CancellationToken cancellationToken) => TimeEntryScope.OwnProfessionalIdAsync(db, login, cancellationToken);
 }

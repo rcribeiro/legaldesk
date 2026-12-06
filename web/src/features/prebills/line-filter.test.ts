@@ -13,6 +13,8 @@ import {
   SAVED_FILTER_PREFIX,
   type LineFieldText,
   usesFacts,
+  usesNarrative,
+  NARRATIVE_FIELD,
 } from "./line-filter.ts";
 
 test("hours in the address are sent in whole minutes", () => {
@@ -87,7 +89,15 @@ test("the Time Entry's facts: Productive Time in minutes, approval as one condit
   const keys = (lineFacts: boolean) => lineFields(text as LineFieldText, { ...options, lineFacts }).map((f) => f.key);
   assert.deepEqual(
     keys(true).filter((k) => FACT_FIELDS.has(k)),
-    ["workedBy", "activityType", "productiveHours", "billingReviewed", "approval"],
+    ["workedBy", "activityType", "productiveHours", "billingReviewed", "approval", "office", "practiceGroup"],
+  );
+  // Descrição (step 8b2b) only inside one section: Todos os casos (a list of Matters) doesn't offer it.
+  assert.equal(keys(true).includes(NARRATIVE_FIELD), true);
+  assert.equal(
+    lineFields(text as LineFieldText, { ...options, lineFacts: true, matters: [] })
+      .map((f) => f.key)
+      .includes(NARRATIVE_FIELD),
+    false,
   );
   assert.deepEqual(
     keys(false).filter((k) => FACT_FIELDS.has(k)),
@@ -114,4 +124,12 @@ test("a 422 line-facts-missing says why; a 400 is a refused filter; anything els
   assert.equal(filterFailure(422, "other"), "error");
   assert.equal(filterFailure(400), "refused");
   assert.equal(filterFailure(500), "error");
+  // Descrição joined by OU, or over several sections: each says what to do.
+  assert.equal(filterFailure(400, "narrative-needs-and"), "narrativeOr");
+  assert.equal(filterFailure(422, "narrative-needs-section"), "narrativeSection");
+});
+
+test("Descrição is told apart in the conditions", () => {
+  assert.equal(usesNarrative([{ field: "narrative" }, { field: "day" }]), true);
+  assert.equal(usesNarrative([{ field: "day" }]), false);
 });

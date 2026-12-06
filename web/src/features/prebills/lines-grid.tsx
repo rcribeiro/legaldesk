@@ -51,7 +51,6 @@ import {
   reviewStates,
   summaryPath,
   type EditChoices,
-  type LinesSummary,
   type NavRow,
   type PrebillLine,
   type PrebillLinePage,
@@ -93,14 +92,15 @@ import {
   type ReviewEditResult,
   type WhyNot,
 } from "./line-edits";
-import { nextRead, pagesInView, pagesToKeepNear, pageKey, splitRead, viewRead } from "./line-pages";
+import { nextRead, pagesInView, pagesToKeepNear, pageKey, splitRead, viewRead, type ViewEnds } from "./line-pages";
 import { CorrectionMemory } from "./correction-memory";
 import { LinePanel } from "./detail-panel";
 import { useWidth } from "./use-width";
 import { panelMessages } from "./panel-messages";
 import { prebillMessages, type PrebillMessages } from "./messages";
 import { useGet } from "./use-get";
-import { filterFailure } from "./line-filter";
+import { useLinesSummary } from "./use-lines-summary";
+import { filterFailure, usesNarrative } from "./line-filter";
 import { lineFilterMessages } from "./line-filter-messages";
 
 /** What the grid needs to edit lines (docs/specs/prebill-review.md §3.4, §3.15); without it the grid is read-only. */
@@ -269,11 +269,17 @@ export function LinesGrid({
   const filterApi = lineView?.filter ?? "";
   const viewApi = [lineView?.filter, lineView?.sort].filter(Boolean).join("&");
   const filtered = filterApi !== "";
-  const summary = useGet<LinesSummary>(
+  // Descrição (step 8b2b) is counted by the server in parts of ≤ 5 s: `counting` until the walk ends ("x+ encontrados").
+  const summary = useLinesSummary(
     scope.kind === "all" && scope.sections.length === 0
       ? null
       : withQuery(summaryPath(prebillId, scope.kind === "all" && scope.everything ? null : sections), filterApi),
     version,
+  );
+  const counting = summary.status === "ok" && summary.counting === true;
+  const narrative = useMemo(
+    () => usesNarrative(new URLSearchParams(filterApi).getAll("f").map((f) => ({ field: f.split(":", 1)[0] ?? "" }))),
+    [filterApi],
   );
   const rowsOf = useMemo(() => {
     const map = new Map<number, number>();
@@ -287,6 +293,10 @@ export function LinesGrid({
 
   const [pages, setPages] = useState<ReadonlyMap<string, PrebillLine[]>>(new Map());
   const [cursors, setCursors] = useState<ReadonlyMap<string, ReadonlyMap<number, string>>>(new Map());
+  // Pages read from the end (step 8b2b, "Última página"): page → its `before` cursor, by section.
+  const [backs, setBacks] = useState<ReadonlyMap<string, ReadonlyMap<number, string>>>(new Map());
+  // Descrição pages the server answered by its budget before they were full: page key → the cursor that goes on filling them.
+  const [partials, setPartials] = useState<ReadonlyMap<string, string>>(new Map());
   // why the last page read failed (`filterFailure`): its message says what to do; false while none failed
   const [error, setError] = useState<false | ReturnType<typeof filterFailure>>(false);
   const loading = useRef(new Set<string>());
@@ -358,10 +368,32 @@ export function LinesGrid({
   // Fetch the pages in view, one request at a time (the next render asks for what is still missing); drop the far ones. It runs
   // after every render, which is cheap: it only looks at the few pages in view. Small neighbouring sections come in one request.
   const wanted = pagesInView(layout, sections, range.first, range.last);
+  // A filtered section is read from its end too (§11 "Última página"), once its count is final; Descrição only forward.
+  const ends: ViewEnds | undefined =
+    viewApi && !narrative && !counting
+      ? {
+          back: backs,
+          lastPage: (position) => {
+            const rows = rowsOf.get(position) ?? 0;
+            return rows > 0 ? Math.floor((rows - 1) / LINES_PAGE) : null;
+          },
+        }
+      : undefined;
+  /** How to ask for a page of a filtered section, by the cursor that reaches it; null when none is known yet. */
+  const viewPageQuery = (position: number, page: number, from?: "after" | "before" | "last"): string | null => {
+    const forward = cursors.get(String(position));
+    const back = backs.get(String(position))?.get(page);
+    if (from !== "before" && from !== "last" && (page === 0 || forward?.has(page)))
+      return `&pageSize=${LINES_PAGE}${page === 0 ? "" : `&after=${encodeURIComponent(forward!.get(page)!)}`}`;
+    if (from !== "last" && back) return `&pageSize=${LINES_PAGE}&before=${encodeURIComponent(back)}`;
+    const rows = rowsOf.get(position) ?? 0;
+    if (ends && rows > 0 && page === Math.floor((rows - 1) / LINES_PAGE)) return `&last=${rows - page * LINES_PAGE}`;
+    return null;
+  };
   useEffect(() => {
     if (error || loading.current.size > 0) return;
     const read = viewApi
-      ? viewRead(wanted, (key) => pages.has(key), cursors)
+      ? viewRead(wanted, (key) => pages.has(key) && !partials.has(key), cursors, ends)
       : nextRead(
           wanted,
           (key) => pages.has(key),
@@ -369,10 +401,21 @@ export function LinesGrid({
         );
     if (!read) return;
     const keys = read.kind === "section" ? [read.page.key] : read.pages.map((p) => p.key);
+    // A Descrição page the server left short goes on from where it stopped, for the lines it still lacks.
+    const have = read.kind === "section" && partials.has(read.page.key) ? pages.get(read.page.key) : undefined;
+    const sectionQuery =
+      read.kind !== "section"
+        ? null
+        : have
+          ? `&pageSize=${LINES_PAGE - have.length}&after=${encodeURIComponent(partials.get(read.page.key)!)}`
+          : viewApi
+            ? viewPageQuery(read.page.position, read.page.page, read.from)
+            : `&pageSize=${LINES_PAGE}${pageQuery(read.page.page, cursors.get(String(read.page.position)) ?? new Map<number, string>())}`;
+    if (read.kind === "section" && sectionQuery === null) return;
     for (const key of keys) loading.current.add(key);
     const path =
       read.kind === "section"
-        ? `matterPosition=${read.page.position}&pageSize=${LINES_PAGE}${pageQuery(read.page.page, cursors.get(String(read.page.position)) ?? new Map<number, string>())}${viewApi ? `&${viewApi}` : ""}`
+        ? `matterPosition=${read.page.position}${sectionQuery}${viewApi ? `&${viewApi}` : ""}`
         : `fromPosition=${read.position}&pageSize=${read.pageSize}`;
     void api.get<PrebillLinePage>(`/api/prebills/${prebillId}/lines?${path}`).then((r) => {
       for (const key of keys) loading.current.delete(key);
@@ -380,13 +423,26 @@ export function LinesGrid({
         setError(filterFailure(r.status, r.problems[0]?.code ?? r.code));
         return;
       }
-      if (read.kind === "section" && r.data.next) {
+      if (read.kind === "section") {
         const key = String(read.page.position);
-        setCursors((c) => new Map(c).set(key, new Map(c.get(key) ?? []).set(read.page.page + 1, r.data.next!)));
+        if (r.data.partial && r.data.next) {
+          setPartials((p) => new Map(p).set(read.page.key, r.data.next!));
+        } else {
+          if (partials.has(read.page.key))
+            setPartials((p) => {
+              const next = new Map(p);
+              next.delete(read.page.key);
+              return next;
+            });
+          if (r.data.next)
+            setCursors((c) => new Map(c).set(key, new Map(c.get(key) ?? []).set(read.page.page + 1, r.data.next!)));
+        }
+        if (r.data.previous)
+          setBacks((b) => new Map(b).set(key, new Map(b.get(key) ?? []).set(read.page.page - 1, r.data.previous!)));
       }
       const got =
         read.kind === "section"
-          ? new Map([[read.page.key, r.data.items]])
+          ? new Map([[read.page.key, have ? [...have, ...r.data.items] : r.data.items]])
           : splitRead(r.data.items, read.pages, (position) => rowsOf.get(position) ?? 0);
       if (read.kind === "from" && !got.has(read.pages[0]!.key)) {
         setError("error"); // the first section came back short: never ask again in a loop
@@ -509,6 +565,8 @@ export function LinesGrid({
     latest.current.clear();
     setPages(new Map());
     setCursors(new Map());
+    setBacks(new Map());
+    setPartials(new Map());
     setSelected(new Map());
   }
 
@@ -518,8 +576,12 @@ export function LinesGrid({
     for (const [key, lines] of pages) {
       if (!lines.some((l) => ids.has(l.id))) continue;
       const [position, page] = key.split(":").map(Number) as [number, number];
+      const query = viewApi
+        ? viewPageQuery(position, page)
+        : `&pageSize=${LINES_PAGE}${pageQuery(page, cursors.get(String(position)) ?? new Map())}`;
+      if (query === null) continue;
       const r = await api.get<PrebillLinePage>(
-        `/api/prebills/${prebillId}/lines?matterPosition=${position}&pageSize=${LINES_PAGE}${pageQuery(page, cursors.get(String(position)) ?? new Map())}${viewApi ? `&${viewApi}` : ""}`,
+        `/api/prebills/${prebillId}/lines?matterPosition=${position}${query}${viewApi ? `&${viewApi}` : ""}`,
       );
       if (!r.ok) continue;
       for (const l of r.data.items) {
@@ -1404,7 +1466,9 @@ export function LinesGrid({
                   matters:
                     sections.length === 1 ? g.totalsMattersOne : format(g.totalsMatters, { k: count(sections.length) }),
                 })
-              : linesText(g, format, count, summaryData.rows, "totals")}
+              : counting
+                ? format(g.totalsFound, { n: count(summaryData.rows) })
+                : linesText(g, format, count, summaryData.rows, "totals")}
           </span>
         ),
         narrative: (
@@ -1457,6 +1521,8 @@ export function LinesGrid({
         {summary.status === "error"
           ? {
               factsMissing: lf.factsMissing,
+              narrativeOr: lf.narrativeNeedsAnd,
+              narrativeSection: lf.narrativeNeedsSection,
               refused: g.filterRefused,
               error: m.linesError,
             }[filterFailure(summary.httpStatus, summary.code)]
@@ -1471,7 +1537,7 @@ export function LinesGrid({
       </p>
     );
   }
-  if (filtered && summaryData?.rows === 0) {
+  if (filtered && summaryData?.rows === 0 && !counting) {
     return (
       <p role="status" className="text-sm text-muted-foreground" data-testid="lines-filter-empty">
         {g.filterEmpty}
@@ -1481,7 +1547,15 @@ export function LinesGrid({
   if (error || (grouped && summary.status === "error")) {
     return (
       <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-        {error === "factsMissing" ? lf.factsMissing : error === "refused" ? g.filterRefused : m.linesError}
+        {error === "factsMissing"
+          ? lf.factsMissing
+          : error === "narrativeOr"
+            ? lf.narrativeNeedsAnd
+            : error === "narrativeSection"
+              ? lf.narrativeNeedsSection
+              : error === "refused"
+                ? g.filterRefused
+                : m.linesError}
         <Button
           variant="outline"
           size="sm"
@@ -1890,22 +1964,30 @@ export function LinesGrid({
             top={layout.lineAt(viewRows.top)}
             bottom={layout.lineAt(viewRows.bottom)}
             focusedLine={focusedSlot?.kind === "row" ? focusedSlot.line : null}
-            rangeText={(from, to, total) => format(g.range, { from, to, total })}
+            rangeText={(from, to, total) => format(counting ? g.rangeCounting : g.range, { from, to, total })}
             onGo={goToLine}
             tour="lines-pager"
             reach={
               viewApi
                 ? {
-                    // Under a filter or a view sort a page is read only after the one before it: a jump reaches at most
-                    // FILTER_REACH pages past the last one whose cursor is known, in its section.
+                    // Under a filter or a view sort a page is read only after the one before it, or before the one after it
+                    // from the section's end (step 8b2b): a jump reaches at most FILTER_REACH pages past those whose cursors
+                    // are known, either way. Descrição, and a count still growing, read only forward.
                     can: (line) => {
                       const slot = layout.at(layout.indexOfLine(line));
                       if (slot?.kind !== "row") return true;
-                      const known = cursors.get(String(sections[slot.group]));
+                      const position = sections[slot.group]!;
+                      const page = Math.floor(slot.offset / LINES_PAGE);
+                      const known = cursors.get(String(position));
                       const furthest = known ? Math.max(0, ...known.keys()) : 0;
-                      return Math.floor(slot.offset / LINES_PAGE) <= furthest + FILTER_REACH;
+                      if (page <= furthest + FILTER_REACH) return true;
+                      const last = ends?.lastPage(position) ?? null;
+                      if (last === null) return false;
+                      const back = backs.get(String(position));
+                      const nearest = back && back.size > 0 ? Math.min(last, ...back.keys()) : last;
+                      return page >= nearest - FILTER_REACH;
                     },
-                    why: g.filterReach,
+                    why: narrative || counting ? g.filterReachNarrative : g.filterReach,
                   }
                 : undefined
             }

@@ -131,6 +131,33 @@ internal sealed class PrebillItems(
         return texts;
     }
 
+    public async Task<IReadOnlySet<Guid>> NarrativeMatchesAsync(IReadOnlyCollection<Guid> ids, NarrativeTest test, CancellationToken ct)
+    {
+        if (ids.Count > NarrativeTest.MaxIds)
+        {
+            throw new ArgumentOutOfRangeException(nameof(ids), ids.Count, $"At most {NarrativeTest.MaxIds} ids a call.");
+        }
+
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var key = LegalDesk.Platform.Tenancy.Contracts.Lists.ListText.SearchKey(test.Text);
+        Expression<Func<TimeEntry, bool>> matches = test.Operator switch
+        {
+            "contains" when key is not null => e => e.NarrativeSearch != null && e.NarrativeSearch.Contains(key),
+            "notContains" when key is not null => e => e.NarrativeSearch == null || !e.NarrativeSearch.Contains(key),
+            "empty" => e => e.NarrativeSearch == null,
+            "notEmpty" => e => e.NarrativeSearch != null,
+            _ => throw new ArgumentException($"'{test.Operator}' with '{test.Text}' is no Narrative test.", nameof(test)),
+        };
+
+        // One statement: the primary key's IN, OR-ed by 500 (QueryableIn), then the test on the rows it found.
+        var found = await db.TimeEntries.AsNoTracking().WhereIn(e => e.Id, ids).Where(matches).Select(e => e.Id).ToListAsync(ct);
+        return found.ToHashSet();
+    }
+
     public async Task UnlinkAsync(IReadOnlyCollection<Guid> ids, DbTransaction transaction, CancellationToken ct)
     {
         await using var context = await EnlistAsync(transaction, ct);

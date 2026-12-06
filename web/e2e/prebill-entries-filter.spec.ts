@@ -6,7 +6,7 @@ import { accessToken, signIn } from "./sign-in";
 /**
  * The entries' filter (docs/specs/prebill-review-ux-v2.md §6, §11, step 8b1): the Situação quick choice, a condition from the address
  * and the builder, totals and pager of only the matching entries, a column's view sort, a saved filter, and the Profissionais name
- * opening its entries already filtered. A synthetic hourly Pre-bill of 250 half-hour entries over March 2025 (days 1–28 in turn, so
+ * opening its entries already filtered; Descrição, Escritório and "Última página" under a filter (step 8b2b). A synthetic hourly Pre-bill of 250 half-hour entries over March 2025 (days 1–28 in turn, so
  * the 1st has 9), as the administrator (who sees amounts). Synthetic data only.
  */
 test("the entries filter by situation and condition, sort in a matter, save a filter, and open from a timekeeper", async ({
@@ -71,10 +71,35 @@ test("the entries filter by situation and condition, sort in a matter, save a fi
       await page.request.delete(`/api/me/preferences/prebills.line-filter.${n}`, { headers });
   }
 
+  // Descrição (step 8b2b), inside the matter: "ficticia 25" (no accent, any case) finds the 25th and the 250th entries.
+  const base = `/prebills/${prebillId}/matters/${matterId}`;
+  await page.goto(`${base}?lf=${encodeURIComponent("narrative:contains:FICTICIA 25")}`);
+  await expect(totals).toHaveText("2 lançamentos");
+  await expect(page.getByTestId("prebill-line")).toHaveCount(2);
+  // Joined by OU with another condition, the bar says why it can't, and what to do.
+  await page.goto(`${base}?lf=${encodeURIComponent("narrative:contains:ficticia 25")}&lf=edited:eq:true&ljoin=or`);
+  await expect(page.getByTestId("lines-narrative-or")).toContainText("troque OU por E");
+
+  // Escritório: the timekeeper's period puts every entry in SP-DEMO.
+  const offices = (await (
+    await page.request.get("/api/reference-lists/offices?search=SP-DEMO", { headers })
+  ).json()) as { items: { id: string }[] };
+  await page.goto(`${base}?lf=office:in:${offices.items[0]!.id}`);
+  await expect(totals).toHaveText("250 lançamentos");
+
+  // "Última página" under a filter reads the end at once: page 3 of 3, its 50 entries, the last one in view.
+  await page.goto(`${base}?lf=state:in:Billable`);
+  await expect(totals).toHaveText("250 lançamentos");
+  await page.getByTestId("pager-last").click();
+  await expect(page.getByTestId("pager-page")).toHaveText("Página 3 de 3");
+  await expect(page.getByTestId("prebill-line").last()).toBeVisible();
+
   // Profissionais: the name opens Todos os casos › Lançamentos with that timekeeper's entries.
   await page.goto(`/prebills/${prebillId}?view=all`);
   await page.getByRole("tab", { name: "Profissionais" }).click();
   await page.getByTestId("professional-entries").first().click();
   await expect(page).toHaveURL(/lf=billedAs%3Ain%3A/);
   await expect(totals).toContainText("250 lançamentos");
+  // Over Todos os casos Descrição isn't offered, and the bar says how to use it.
+  await expect(page.getByTestId("lines-narrative-section")).toContainText("escolha o caso");
 });

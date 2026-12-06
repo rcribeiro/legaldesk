@@ -314,11 +314,23 @@ internal sealed partial class PrebillService(
     /// §11: Todos os casos reads many small sections in one page); the same seek. Only without a section, <paramref name="after"/> or
     /// <paramref name="at"/>.
     /// </param>
-    public async Task<Outcome<PrebillLinePage>> LinesAsync(Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int pageSize, Actor actor, CancellationToken ct, int? at = null, int? fromPosition = null, LineQuery? view = null)
+    /// <param name="before">
+    /// A filtered or sorted read from the end (ux-v2 §11 "Última página"): the lines before this cursor, a backward page's
+    /// <c>previous</c>. Only with a view, never with <paramref name="after"/> or <paramref name="last"/>.
+    /// </param>
+    /// <param name="last">A filtered or sorted read's last lines (1 to 200): the list's last page, read from its end.</param>
+    public async Task<Outcome<PrebillLinePage>> LinesAsync(Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int pageSize, Actor actor, CancellationToken ct, int? at = null, int? fromPosition = null, LineQuery? view = null, string? before = null, int? last = null)
     {
         if (view is { Active: true } && (matterId is null && matterPosition is null || at is not null || fromPosition is not null || kind is not null))
         {
             return Outcome<PrebillLinePage>.Invalid("f", "filter-needs-section", "A filtered or sorted read names one section, with no place, kind or first section.");
+        }
+
+        var backward = before is not null || last is not null;
+        if (backward && (view is not { Active: true } || view.Narrative is not null || !string.IsNullOrEmpty(after) || (before is not null && last is not null) || last is < 1 or > 200))
+        {
+            return Outcome<PrebillLinePage>.Invalid(last is null ? "before" : "last", "invalid-backward-read",
+                "Reading from the end needs a filter or sort without Descrição, and either last (1 to 200) or before, never after.");
         }
 
         if (at is not null && (at < 0 || !string.IsNullOrEmpty(after) || (matterId is null && matterPosition is null)))
@@ -350,7 +362,12 @@ internal sealed partial class PrebillService(
 
         if (view is { Active: true })
         {
-            return await FilteredLinesAsync(id, matterPosition!.Value, view, after, pageSize, actor, ct);
+            view = await ResolvePlacesAsync(view, ct);
+            return backward
+                ? await BackwardLinesAsync(id, matterPosition!.Value, view, before, last ?? pageSize, actor, ct)
+                : view.Narrative is not null
+                    ? await NarrativeLinesAsync(id, matterPosition!.Value, view, after, pageSize, actor, ct)
+                    : await FilteredLinesAsync(id, matterPosition!.Value, view, after, pageSize, actor, ct);
         }
 
         var query = db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id);
@@ -918,7 +935,16 @@ public sealed record PrebillLineView(
     public bool ActivityZeroesTime { get; init; }
 }
 
-public sealed record PrebillLinePage(IReadOnlyList<PrebillLineView> Items, string? Next, int PageSize);
+public sealed record PrebillLinePage(IReadOnlyList<PrebillLineView> Items, string? Next, int PageSize)
+{
+    /// <summary>Descrição stopped at its budget before the page was full (ux-v2 §11): <see cref="Next"/> goes on filling it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Partial { get; init; }
+
+    /// <summary>A page read from the end (<c>last</c> or <c>before</c>): the cursor of the page before it, null at the start.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Previous { get; init; }
+}
 
 public sealed record PrebillEventView(PrebillEventKind Kind, DateTimeOffset At, string By, int Version, string? Reason, string? Detail, Guid Id);
 

@@ -83,7 +83,7 @@ public sealed partial class ListCriteria<T>
     public string CursorAfter<TItem>(ListKeyed<TItem> row) => WriteCursor(row.Keys);
 
     /// <summary>The sort a cursor was read in ("-workedOn,createdAt"): a cursor of another order is refused.</summary>
-    private string Signature => string.Join(',', Sort.Select(k => (k.Descending ? "-" : "") + k.Field.Name));
+    private string Signature => string.Join(',', Sort.Select(k => (k.Descending ? "-" : "") + k.Field.Name)) + (backwards ? "~" : "");
 
     private string WriteCursor(object?[] values)
     {

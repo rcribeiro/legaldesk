@@ -64,7 +64,26 @@ export const CROSS_PAGE = 200;
 
 /** One request for lines: a page of one section, or several whole small sections read together from the first one's position. */
 export type LineRead =
-  { kind: "section"; page: LinePage } | { kind: "from"; position: number; pageSize: number; pages: LinePage[] };
+  | {
+      kind: "section";
+      page: LinePage;
+      /**
+       * Under a filter or a view sort (`viewRead`): after the cursor the page before gave (page 0 needs none), before the cursor
+       * the page after gave (a page read from the end), or the section's last page itself (`last=`).
+       */
+      from?: "after" | "before" | "last";
+    }
+  | { kind: "from"; position: number; pageSize: number; pages: LinePage[] };
+
+/**
+ * What lets a filtered section be read from its end (docs/specs/prebill-review-ux-v2.md §11 "Última página"): the cursors of the pages
+ * read backwards (page → its `before` cursor, the `previous` of the page after it) and the section's last page, null when it may not
+ * be read from the end (Descrição, read only forward; or a count still growing).
+ */
+export type ViewEnds = {
+  back: ReadonlyMap<string, ReadonlyMap<number, string>>;
+  lastPage: (position: number) => number | null;
+};
 
 /**
  * The next request (docs/specs/prebill-review-ux-v2.md §11), for the first page in view not loaded yet. When it is the whole of a small
@@ -125,17 +144,40 @@ export function viewRead(
   wanted: readonly LinePage[],
   loaded: (key: string) => boolean,
   cursors: ReadonlyMap<string, ReadonlyMap<number, string>>,
+  ends?: ViewEnds,
 ): LineRead | null {
   for (const first of wanted) {
     if (loaded(first.key)) continue;
+    // Forward: the nearest page at or before it whose cursor is known (page 0 needs none).
     const known = cursors.get(String(first.position));
     let page = first.page;
     while (page > 0 && !known?.has(page)) page--;
-    const key = pageKey(first.position, page);
-    if (page !== first.page && loaded(key)) continue; // that page had no next: nothing past it
+    const forward = page === first.page || !loaded(pageKey(first.position, page)) ? page : null; // loaded: it had no next
+    // Backward (step 8b2b): the nearest page at or after it read from the end, or the last page itself.
+    const last = ends?.lastPage(first.position) ?? null;
+    let backward: number | null = null;
+    let fromLast = false;
+    if (last !== null && first.page <= last) {
+      const backs = ends!.back.get(String(first.position));
+      let q = first.page;
+      while (q < last && !backs?.has(q)) q++;
+      if (q === first.page || !loaded(pageKey(first.position, q))) {
+        backward = q;
+        fromLast = !backs?.has(q);
+      }
+    }
+    if (forward === null && backward === null) continue;
+    const back = backward !== null && (forward === null || backward - first.page < first.page - forward);
+    const at = back ? backward! : forward!;
     return {
       kind: "section",
-      page: { key, position: first.position, page, start: first.start - (first.page - page) * LINES_PAGE },
+      page: {
+        key: pageKey(first.position, at),
+        position: first.position,
+        page: at,
+        start: first.start + (at - first.page) * LINES_PAGE,
+      },
+      from: back ? (fromLast ? "last" : "before") : "after",
     };
   }
   return null;

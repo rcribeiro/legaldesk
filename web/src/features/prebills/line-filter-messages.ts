@@ -38,9 +38,16 @@ export const lineFilterMessages = defineMessages({
     "approval.Approved": "Aprovado",
     "approval.Rejected": "Recusado",
     "builtIn.notReviewed": "Não revisados",
+    narrative: "Descrição",
+    office: "Escritório",
+    practiceGroup: "Grupo jurídico",
+    narrativeNeedsSection:
+      "Descrição filtra os lançamentos de um caso: escolha o caso no navegador para filtrar por ela.",
+    narrativeNeedsAnd:
+      "Descrição só combina com as outras condições usando E: troque OU por E, ou filtre só pela descrição.",
     inactive: "{name} (inativo)",
     factsMissing:
-      "Profissional que trabalhou, Tipo de atividade, Tempo produtivo, Marcado como revisado e Aprovação não aparecem no filtro: esta pré-fatura foi gerada antes deles. Para tê-los, use Cancelar e gerar de novo.",
+      "Profissional que trabalhou, Tipo de atividade, Tempo produtivo, Marcado como revisado, Aprovação, Escritório e Grupo jurídico não aparecem no filtro: esta pré-fatura foi gerada antes deles. Para tê-los, use Cancelar e gerar de novo.",
     "builtIn.edited": "Editados",
     mine: "Meus filtros",
     mineEmpty: "Nenhum ainda. Filtre e use Salvar filtro atual…",
@@ -91,9 +98,15 @@ export const lineFilterMessages = defineMessages({
     "approval.Approved": "Approved",
     "approval.Rejected": "Rejected",
     "builtIn.notReviewed": "Not reviewed",
+    narrative: "Narrative",
+    office: "Office",
+    practiceGroup: "Practice group",
+    narrativeNeedsSection: "Narrative filters one matter's entries: pick the matter in the navigator to filter by it.",
+    narrativeNeedsAnd:
+      "Narrative combines with the other conditions only with AND: change OR to AND, or filter by the narrative alone.",
     inactive: "{name} (inactive)",
     factsMissing:
-      "Timekeeper, Activity type, Productive time, Marked reviewed and Approval aren't in the filter: this pre-bill was generated before them. To get them, use Cancel and generate again.",
+      "Timekeeper, Activity type, Productive time, Marked reviewed, Approval, Office and Practice group aren't in the filter: this pre-bill was generated before them. To get them, use Cancel and generate again.",
     "builtIn.edited": "Edited",
     mine: "My filters",
     mineEmpty: "None yet. Filter, then use Save current filter…",
@@ -144,9 +157,16 @@ export const lineFilterMessages = defineMessages({
     "approval.Approved": "Aprobado",
     "approval.Rejected": "Rechazado",
     "builtIn.notReviewed": "No revisados",
+    narrative: "Descripción",
+    office: "Oficina",
+    practiceGroup: "Grupo de práctica",
+    narrativeNeedsSection:
+      "Descripción filtra los registros de un asunto: elige el asunto en el navegador para filtrar por ella.",
+    narrativeNeedsAnd:
+      "Descripción solo se combina con las otras condiciones usando Y: cambia O por Y, o filtra solo por la descripción.",
     inactive: "{name} (inactivo)",
     factsMissing:
-      "Profesional que trabajó, Tipo de actividad, Tiempo productivo, Marcado como revisado y Aprobación no aparecen en el filtro: esta prefactura se generó antes de ellos. Para tenerlos, usa Cancelar y generar de nuevo.",
+      "Profesional que trabajó, Tipo de actividad, Tiempo productivo, Marcado como revisado, Aprobación, Oficina y Grupo de práctica no aparecen en el filtro: esta prefactura se generó antes de ellos. Para tenerlos, usa Cancelar y generar de nuevo.",
     "builtIn.edited": "Editados",
     mine: "Mis filtros",
     mineEmpty: "Ninguno todavía. Filtra y usa Guardar filtro actual…",

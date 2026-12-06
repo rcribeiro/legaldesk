@@ -90,7 +90,11 @@ test("under a filter: the first page not loaded is read by its cursor, or the ne
   // Page 0 is loaded and page 1 has its cursor; page 3 has none yet, so page 1 is read first, then 2 by 1's next.
   const loaded = new Set([pageKey(2, 0)]);
   const read = viewRead(wanted, (k) => loaded.has(k), cursors);
-  assert.deepEqual(read, { kind: "section", page: { key: pageKey(2, 1), position: 2, page: 1, start: 1100 } });
+  assert.deepEqual(read, {
+    kind: "section",
+    page: { key: pageKey(2, 1), position: 2, page: 1, start: 1100 },
+    from: "after",
+  });
   // Once a page with no next is loaded, nothing past it is asked for.
   loaded.add(pageKey(2, 1));
   assert.equal(
@@ -101,4 +105,30 @@ test("under a filter: the first page not loaded is read by its cursor, or the ne
   cursors.get("2")!.set(3, "c3");
   const third = viewRead(wanted, (k) => loaded.has(k), cursors);
   assert.equal(third?.kind === "section" ? third.page.key : null, pageKey(2, 3));
+});
+
+test("under a filter: the last page is read from the end, and the pages before it backwards (step 8b2b)", () => {
+  const wanted = (pages: number[]) =>
+    pages.map((page) => ({ key: pageKey(2, page), position: 2, page, start: 1000 + page * 100 }));
+  const cursors = new Map([["2", new Map<number, string>()]]);
+  const back = new Map([["2", new Map<number, string>()]]);
+  const loaded = new Set([pageKey(2, 0)]);
+  const ends = { back, lastPage: () => 40 };
+  // "Última página": page 40 of 41, far from page 0, comes from the end.
+  const last = viewRead(wanted([40]), (k) => loaded.has(k), cursors, ends);
+  assert.deepEqual(last, {
+    kind: "section",
+    page: { key: pageKey(2, 40), position: 2, page: 40, start: 5000 },
+    from: "last",
+  });
+  // Its previous cursor reads page 39 backwards; page 38 then waits for 39's.
+  loaded.add(pageKey(2, 40));
+  back.get("2")!.set(39, "b39");
+  const before = viewRead(wanted([38, 39]), (k) => loaded.has(k), cursors, ends);
+  assert.equal(before?.kind === "section" ? `${before.page.page}:${before.from}` : null, "39:before");
+  // Near the start, the forward read wins; without ends (Descrição), never from the end.
+  assert.equal(viewRead(wanted([1]), (k) => loaded.has(k), cursors, ends)?.kind === "section", true);
+  assert.equal(viewRead(wanted([40]), () => false, new Map(), undefined)?.kind === "section", true);
+  const forwardOnly = viewRead(wanted([40]), (k) => loaded.has(k) && k !== pageKey(2, 40), cursors);
+  assert.equal(forwardOnly, null); // page 0 had no next: nothing past it
 });
