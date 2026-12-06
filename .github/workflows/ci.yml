@@ -1,7 +1,9 @@
 # CI rules (billed minutes are what we optimise; no quality gate is dropped):
 # - A newer push to the same PR cancels the run in progress (concurrency below); the newest commit is always tested in
-#   full, and it contains the cancelled ones. A run on main is never cancelled once started (a red main commit is never
-#   lost): a newer push waits, and only one waiting run is kept, which contains the ones it replaced.
+#   full, and it contains the cancelled ones. Every push to main has its own group (its SHA): a run on main is never
+#   cancelled or replaced by a newer push, so a red main commit is never lost, and a docs-only push classified against the
+#   previous commit can never skip a commit whose run was dropped. Concurrent main runs are the price; the docs-only filter
+#   keeps the cheap ones cheap.
 # - "Feature Guides" always runs and also classifies the PR's files (merge commit vs its base):
 #     docs only (docs/**, *.md outside web/)       -> guide check only; the other jobs are skipped
 #     web/**                                       -> + make lint test e2e (lint, web unit tests, e2e; no backend tests)
@@ -29,7 +31,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }} # main: one group per commit, so no run is replaced
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
