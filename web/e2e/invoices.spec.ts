@@ -23,6 +23,36 @@ test.describe("Invoices", () => {
     await expect(page.getByTestId("invoices-total").first()).toBeVisible();
   });
 
+  // docs/specs/invoices.md §3.7.5 (plan step 7): Reemitir from the Invoice page, then Cancelar e corrigir; each after its dialog.
+  test("Ana reissues an invoice, then cancels it to correct the pre-bill", async ({ page }) => {
+    await signIn(page, "ana.admin");
+    const { prebillId, invoiceId } = await issuedDraft(page, { document: "invoice" });
+    await page.goto(`/invoices/${invoiceId}`);
+    // The actions wait until the pre-bill's entries are marked billed (a few seconds in the worker).
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByTestId("invoice-reissue")).toBeEnabled({ timeout: 2_000 });
+    }).toPass({ timeout: 120_000 });
+
+    await page.getByTestId("invoice-reissue").click();
+    const reissue = page.getByRole("dialog");
+    await reissue.getByLabel("Motivo").fill("Endereço novo do pagador");
+    await reissue.getByRole("button", { name: "Reemitir" }).click();
+    await expect(page).not.toHaveURL(new RegExp(`/invoices/${invoiceId}$`));
+    await expect(page.getByTestId("invoice-replaces")).toBeVisible();
+    await expect(page.getByTestId("invoice-state")).toHaveText("Emitida");
+
+    await page.getByTestId("invoice-cancel-correct").click();
+    const cancel = page.getByRole("dialog");
+    await cancel.getByLabel("Motivo").fill("Valor errado");
+    await cancel.getByLabel("O que corrigir").fill("Rever a parcela");
+    await cancel.getByRole("button", { name: "Cancelar e corrigir" }).click();
+    await expect(page.getByTestId("invoice-banner")).toHaveText("Faturas canceladas. A pré-fatura voltou para ajuste.");
+    await expect(page.getByTestId("invoice-state")).toHaveText("Cancelada");
+    await page.goto(`/prebills/${prebillId}`);
+    await expect(page.getByTestId("prebill-issue")).toContainText("Rever a parcela");
+  });
+
   test("the Encaminhadas tab offers the bulk issue with the counts of each document", async ({ page }) => {
     await signIn(page, "ana.admin");
     await issuedDraft(page, { document: "invoice", issue: false });

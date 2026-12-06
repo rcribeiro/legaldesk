@@ -81,7 +81,37 @@ export type InvoiceView = {
   matters: number;
   createdBy: string;
   createdAt: string;
+  /** How it was cancelled (invoices.md §3.7.5); null while issued. */
+  cancelWay: InvoiceCancelWay | null;
+  /** *Substitui a fatura*: the Invoice this one replaces. */
+  replaces: InvoiceLink | null;
+  /** *Substituída por*: the Invoice that replaces this one. */
+  replacedBy: InvoiceLink | null;
+  /** Its Pre-bill's state and version: the cancels apply to an invoiced one, all its Invoices at once. */
+  prebillState: string | null;
+  prebillVersion: number | null;
+  /** Its Pre-bill's entries are still being updated by the last act: every act waits. */
+  itemsMarking: boolean;
+  /** Its Pre-bill's issued Invoices: what a cancel cancels, named in its dialog and sent back with it. */
+  prebillInvoices: InvoiceLink[];
 };
+
+export type InvoiceCancelWay = "Reissued" | "Corrected" | "Released";
+
+/** What a reissue would issue now (GET /api/invoices/{id}/reissue-preview, invoices.md §3.7.5 (iii)-(iv)). */
+export interface ReissuePreview {
+  issueDate: string | null;
+  dueDate: string | null;
+  originalDueDate: string;
+  nameBefore: string | null;
+  nameAfter: string | null;
+  taxIdBefore: string | null;
+  taxIdAfter: string | null;
+  /** A refusal the reissue would already meet (its code); null when it would go through. */
+  refusal: string | null;
+}
+
+export type InvoiceLink = { id: string; prefix: string | null; number: number };
 
 export type InvoiceMatterPage = Omit<DraftMatterPage, "next"> & { next: string | null };
 export type InvoiceEventPage = DraftEventPage;

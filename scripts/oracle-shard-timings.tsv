@@ -61,6 +61,7 @@ IndicatorsPreloadTests	145
 IntegrityApiTests	89
 IntentionalDivergenceCatalogueTests	65
 InvoiceApiTests	220
+InvoiceCancelMessagesTests	1
 InvoiceCancelTests	260
 InvoiceContactPersonApiTests	221
 InvoiceContactsApiTests	360

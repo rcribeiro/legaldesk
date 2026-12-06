@@ -118,6 +118,20 @@
           }
         },
         {
+          "target": "[data-tour='invoice-actions']",
+          "title": {
+            "pt-BR": "Reemitir ou cancelar",
+            "en": "Reissue or cancel",
+            "es": "Reemitir o anular"
+          },
+          "body": {
+            "pt-BR": "Reemitir troca esta fatura por outra com os mesmos valores e os dados atuais do pagador. Cancelar e corrigir devolve a pré-fatura para ajuste; Cancelar e liberar lançamentos cancela também a pré-fatura. Os cancelamentos valem para todas as faturas da pré-fatura.",
+            "en": "Reissue replaces this invoice with another for the same amounts and the payor's current details. Cancel and correct returns the pre-bill for changes; Cancel and release entries cancels the pre-bill too. The cancels apply to every invoice of the pre-bill.",
+            "es": "Reemitir cambia esta factura por otra con los mismos importes y los datos actuales del pagador. Anular y corregir devuelve la prefactura para ajuste; Anular y liberar registros anula también la prefactura. Las anulaciones valen para todas las facturas de la prefactura."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='invoice-addressee']",
           "title": {
             "pt-BR": "Destinatário",
