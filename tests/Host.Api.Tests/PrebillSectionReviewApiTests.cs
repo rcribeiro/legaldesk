@@ -347,6 +347,8 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
             await settings.GetAsync(ct); // cached, as on a unit that already read its settings
             var flows = scope.ServiceProvider.GetRequiredService<PrebillReviewerFlows>();
             var sections = new[] { s.M1, s.M2, s.M3, m4 }.Select((m, i) => PrebillMatter.Create(prebill, Guid.Parse(m), i + 1, 0m, 0m, 0m, 0, 0, DateTimeOffset.UtcNow)).ToList();
+            // The Matters' summaries are read, as on a unit whose emission already read them (the sections' names reuse that read).
+            await scope.ServiceProvider.GetRequiredService<UnitMatterSummaries>().GetAsync([.. sections.Select(x => x.MatterId)], ct);
             await QueryBudgets.MeasuredWorkAsync("Pre-bill reviewer resolution, per Pre-bill",
                 async () => Assert.Equal(0, await flows.AssignAsync(prebill, client, sections, new DateOnly(2026, 10, 31), ct)));
             Assert.Equal([ReviewerOrigin.Matter, ReviewerOrigin.Client, ReviewerOrigin.Matter, ReviewerOrigin.ParentMatter], sections.Select(x => x.ReviewerOrigin));

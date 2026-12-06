@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261206011413_PrebillSectionNames")]
+    [Migration("20261206072532_PrebillSectionNames")]
     partial class PrebillSectionNames
     {
         /// <inheritdoc />
@@ -3092,6 +3092,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("PREBILL_ID");
 
+                    b.Property<int>("SectionsWithoutReviewer")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("SECTIONS_WITHOUT_REVIEWER");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("STARTED_AT");
@@ -3841,6 +3845,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(255)")
                         .HasColumnName("REVIEWER_NAME");
 
+                    b.Property<string>("ReviewerOrigin")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("REVIEWER_ORIGIN");
+
                     b.Property<Guid?>("ReviewerProfessionalId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("REVIEWER_PROFESSIONAL_ID");
@@ -3883,6 +3893,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("PREBILL_MATTER", null, t =>
                         {
+                            t.HasCheckConstraint("CK_PREBILL_MATTER_REVIEWER_ORIGIN", "REVIEWER_ORIGIN IN ('Matter', 'ParentMatter', 'Arrangement', 'Client', 'FirmDefault', 'None')");
+
                             t.HasCheckConstraint("CK_PREBILL_MATTER_STATE", "STATE IN ('Pending', 'InReview', 'Returned', 'Concluded', 'ConcludedWithRestrictions')");
                         });
                 });
