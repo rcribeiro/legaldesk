@@ -48,7 +48,8 @@ internal sealed class InvoiceCancelService(
     /// position with the next number of its office's series, dated today, with the Payor's current data (<see cref="ReissueAddressee"/>), the
     /// typed texts and the typed (or recomputed) due date. Nothing else changes. Returns the new Invoice's page.
     /// </summary>
-    public async Task<Outcome<InvoiceView>> ReissueAsync(Guid invoiceId, int version, string? reason, string? texts, DateOnly? dueDate, Actor actor, CancellationToken ct)
+    public async Task<Outcome<InvoiceView>> ReissueAsync(
+        Guid invoiceId, int version, string? reason, string? texts, DateOnly? dueDate, Actor actor, CancellationToken ct, ReissueSeen? seen = null)
     {
         reason = reason?.Trim();
         texts = string.IsNullOrWhiteSpace(texts) ? null : texts.Trim();
@@ -77,6 +78,12 @@ internal sealed class InvoiceCancelService(
         var (old, choice, tenantCalendar, terms, payor, contacts, found, person, address) =
             (plan.Old, plan.Choice, plan.Calendar, plan.Terms, plan.Payor, plan.Contacts, plan.Found, plan.Person, plan.Address);
         var issueDate = plan.IssueDate;
+        // What the dialog showed (§3.7.5 (iii)): the Payor's tax ID now; another one since is refused stale, never issued unseen.
+        if (seen?.TaxId is { } seenTaxId && !string.Equals(seenTaxId, person.TaxId, StringComparison.Ordinal))
+        {
+            return Refused<InvoiceView>("stale", "The payor's data changed since the dialog opened; open it again.");
+        }
+
         if (old.Version != version)
         {
             return Outcome<InvoiceView>.Conflict();
@@ -147,6 +154,12 @@ internal sealed class InvoiceCancelService(
 
             // The due date (§3.7.5 (iv), owner decision B2 (c), 5 Dec): typed, else the arrangement's current Payment Terms on the new issue date.
             var rule = terms.For(old.PayorId, old.PayorCurrency ?? old.Currency, old.OfficeId, issueDate);
+            if (dueDate is null && seen?.DueDate is { } seenDue && seenDue != rule.DueDate)
+            {
+                // The computed due date differs from the one the dialog showed (the terms changed, or the date moved): open it again.
+                return Refused<InvoiceView>("stale", "The due date changed since the dialog opened; open it again.");
+            }
+
             var (due, origin) = dueDate is { } chosenDue ? (chosenDue, "Typed") : (rule.DueDate, rule.Origin);
             var addressee = ReissueAddressee.Build(invoice.Addressee, payor, contacts, person, address, found, rule, origin, texts);
             series.Dated(issueDate);
@@ -195,8 +208,19 @@ internal sealed class InvoiceCancelService(
     /// decisions B1 and B2, 5 Dec): the issue date, the due date the current Payment Terms give on it beside the original one, and the
     /// Payor's name and tax ID before (as issued) and after (now). A refusal it already sees comes back as <c>refusal</c>.
     /// </summary>
-    public async Task<Outcome<ReissuePreview>> PreviewAsync(Guid invoiceId, CancellationToken ct)
+    public async Task<Outcome<ReissuePreview>> PreviewAsync(Guid invoiceId, Actor actor, CancellationToken ct)
     {
+        // As GET /api/invoices/{id} (§3.13): an Invoice the User can't see is 404 before any Permission says 403; it carries a tax ID.
+        if (!await (await invoices.VisibleAsync(actor, ct)).AnyAsync(i => i.Id == invoiceId, ct))
+        {
+            return Outcome<ReissuePreview>.Missing();
+        }
+
+        if (actor.Permissions?.Contains(Platform.Identity.Contracts.Permissions.InvoicesReissue) != true)
+        {
+            return Outcome<ReissuePreview>.Forbid();
+        }
+
         var planned = await PlanAsync(invoiceId, ct);
         if (planned.NotFound)
         {
@@ -208,11 +232,25 @@ internal sealed class InvoiceCancelService(
         var (nameBefore, taxIdBefore) = ((string?)before?["name"], (string?)before?["taxId"]);
         if (planned.Value is not { } plan)
         {
-            return Outcome<ReissuePreview>.Ok(new ReissuePreview(null, null, issued.DueDate, nameBefore, null, taxIdBefore, null, planned.Problems.FirstOrDefault()?.Code ?? "stale"));
+            return Outcome<ReissuePreview>.Ok(new ReissuePreview(null, null, issued.DueDate, null, nameBefore, null, taxIdBefore, null, planned.Problems.FirstOrDefault()?.Code ?? "stale"));
         }
 
-        var rule = plan.Terms.For(plan.Old.PayorId, plan.Old.PayorCurrency ?? plan.Old.Currency, plan.Old.OfficeId, plan.IssueDate);
-        return Outcome<ReissuePreview>.Ok(new ReissuePreview(plan.IssueDate, rule.DueDate, issued.DueDate, nameBefore, plan.Person.Name, taxIdBefore, plan.Person.TaxId, null));
+        // The act's date rule on the series as it is now (no lock): a raise within the month dates it forward, into a new month refuses.
+        var (dateRefusal, required) = IssueDating.Check(plan.IssueDate, [plan.SeriesDate], plan.Calendar.DayOf(clock.Now), plan.Calendar.DayOf(plan.DatabaseNow),
+            plan.Calendar.DayOf(plan.DatabaseNow + DraftInvoiceIssuer.ClockAheadTolerance));
+        var refusal = plan.Kind is null ? "no-series"
+            : dateRefusal == DraftInvoiceIssuer.IssueDateChanged && !IssueDateRule.MayRedate(SeriesDocument.Invoice, plan.IssueDate, required) ? dateRefusal
+            : dateRefusal == DraftInvoiceIssuer.ClockAhead ? dateRefusal
+            : null;
+        if (refusal is not null)
+        {
+            return Outcome<ReissuePreview>.Ok(new ReissuePreview(null, null, issued.DueDate, null, nameBefore, plan.Person.Name, taxIdBefore, plan.Person.TaxId, refusal));
+        }
+
+        var issueDate = dateRefusal is null ? plan.IssueDate : required;
+        var rule = plan.Terms.For(plan.Old.PayorId, plan.Old.PayorCurrency ?? plan.Old.Currency, plan.Old.OfficeId, issueDate);
+        return Outcome<ReissuePreview>.Ok(new ReissuePreview(
+            issueDate, rule.DueDate, issued.DueDate, plan.Kind, nameBefore, plan.Person.Name, taxIdBefore, plan.Person.TaxId, null));
     }
 
     /// <summary>The pre-lock part of <i>Reemitir</i>, shared with <see cref="PreviewAsync"/>: state, issue date, series kind, the Payor now.</summary>
@@ -244,7 +282,10 @@ internal sealed class InvoiceCancelService(
             .Select(s => new { s.Kind, s.LastIssueDate }).ToListAsync(ct);
         var chosen = InvoiceSeries.Choose(choice with { ActiveKinds = kinds.Select(k => k.Kind).ToList() });
         var seriesDate = kinds.FirstOrDefault(k => k.Kind == chosen)?.LastIssueDate;
-        var issueDate = new[] { tenantCalendar.DayOf(clock.Now), tenantCalendar.DayOf(await databaseClock.NowAsync(db, ct)), seriesDate ?? DateOnly.MinValue }.Max();
+        // Today only, the later of this host's day and the database's (B3): never the original Invoice's date, and never raised to the
+        // series' date here; that raise goes through IssueDating.Check, holding the series, so a raise into a new month is refused.
+        var databaseNow = await databaseClock.NowAsync(db, ct);
+        var issueDate = new[] { tenantCalendar.DayOf(clock.Now), tenantCalendar.DayOf(databaseNow) }.Max();
 
         // The Payor's current data (§3.7.5 (iii)): the arrangement's Payor with the same id, the same Person. Another debtor is another
         // Invoice of a new Pre-bill: Cancelar e liberar lançamentos (Cancelar e corrigir keeps the Pre-bill's frozen Payors).
@@ -269,11 +310,11 @@ internal sealed class InvoiceCancelService(
             return Outcome<ReissuePlan>.Invalid("", PayorWithoutAddress, "The payor has no address.");
         }
 
-        return Outcome<ReissuePlan>.Ok(new ReissuePlan(old, choice, tenantCalendar, issueDate, terms, payor, contacts, found, person, address));
+        return Outcome<ReissuePlan>.Ok(new ReissuePlan(old, choice, chosen, seriesDate, databaseNow, tenantCalendar, issueDate, terms, payor, contacts, found, person, address));
     }
 
     private sealed record ReissuePlan(
-        Invoice Old, SeriesChoiceInput Choice, BusinessCalendar Calendar, DateOnly IssueDate, IssueTerms Terms, ArrangementPayor Payor,
+        Invoice Old, SeriesChoiceInput Choice, SeriesKind? Kind, DateOnly? SeriesDate, DateTimeOffset DatabaseNow, BusinessCalendar Calendar, DateOnly IssueDate, IssueTerms Terms, ArrangementPayor Payor,
         List<InvoiceContact> Contacts, IReadOnlyDictionary<Guid, PersonSummary> Found, PersonSummary Person, PersonAddressSummary Address);
 
     // ---- Cancelar e corrigir / Cancelar e liberar lançamentos ------------------------------------------------------------------------
@@ -355,12 +396,12 @@ internal sealed class InvoiceCancelService(
             await checkpoints.AtAsync(IssueCheckpoint.CancelLocked, prebillId);
 
             var moved = await db.CapLedger.AsNoTracking().Where(e => e.PrebillId == prebillId).ToListAsync(ct);
-            if (await CarriedBalanceRule.RefusedByAsync(db, prebill, moved, ct) is { Refused: true } carried)
+            if (await CarriedBalanceRule.RefusedByAsync(db, prebill, moved, way, ct) is { Refused: true } carried)
             {
-                var named = string.Join(", ", carried.Later.Select(n => n.ToString(CultureInfo.InvariantCulture)));
+                var named = string.Join(", ", carried.Named.Select(n => n.ToString(CultureInfo.InvariantCulture)));
                 var more = carried.More.ToString(CultureInfo.InvariantCulture);
                 return new(default, [new FieldProblem("", CarriedBalanceUsed,
-                    $"Later prebills already drew the balance this one carried forward ({named}); cancel them first.",
+                    $"Other prebills already drew the balance this one carried forward ({named}); cancel them first.",
                     new Dictionary<string, string> { ["prebills"] = named, ["more"] = more })], Stale: true);
             }
 
@@ -510,4 +551,7 @@ internal sealed class InvoiceCancelService(
 
 /// <summary>What a <i>Reemitir</i> would issue now (§3.7.5 (iii)-(iv)): null dates and <paramref name="Refusal"/> when it would be refused.</summary>
 public sealed record ReissuePreview(
-    DateOnly? IssueDate, DateOnly? DueDate, DateOnly OriginalDueDate, string? NameBefore, string? NameAfter, string? TaxIdBefore, string? TaxIdAfter, string? Refusal);
+    DateOnly? IssueDate, DateOnly? DueDate, DateOnly OriginalDueDate, SeriesKind? SeriesKind, string? NameBefore, string? NameAfter, string? TaxIdBefore, string? TaxIdAfter, string? Refusal);
+
+/// <summary>What the <i>Reemitir</i> dialog showed from the preview: a different value at the act is refused <c>stale</c> (§3.7.5 (iii)).</summary>
+public sealed record ReissueSeen(string? TaxId, DateOnly? DueDate);

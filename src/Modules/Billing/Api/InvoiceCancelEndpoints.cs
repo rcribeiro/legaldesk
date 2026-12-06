@@ -18,11 +18,19 @@ internal static class InvoiceCancelEndpoints
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/api/invoices/{id:guid}/reissue", async (Guid id, ReissueRequest request, InvoiceCancelService service, HttpContext http, CancellationToken ct) =>
-            await Busy(async () => Http(await service.ReissueAsync(id, request.Version ?? 0, request.Reason, request.Texts, request.DueDate, await ActorAsync(http), ct))))
+            await Busy(async () => Http(await service.ReissueAsync(id, request.Version ?? 0, request.Reason, request.Texts, request.DueDate, await ActorAsync(http), ct,
+                request.SeenTaxId is null && request.SeenDueDate is null ? null : new ReissueSeen(request.SeenTaxId, request.SeenDueDate)))))
             .WithTags("Invoices").RequirePermission(Permissions.InvoicesReissue);
-        endpoints.MapGet("/api/invoices/{id:guid}/reissue-preview", async (Guid id, InvoiceCancelService service, CancellationToken ct) =>
-            await service.PreviewAsync(id, ct) is { Value: { } preview } ? Results.Ok(preview) : Results.NotFound())
-            .WithTags("Invoices").RequirePermission(Permissions.InvoicesReissue);
+        // Visibility first (404), then invoices.reissue (403), as GET /api/invoices/{id} (§3.13, §3.14).
+        endpoints.MapGet("/api/invoices/{id:guid}/reissue-preview", async (Guid id, InvoiceCancelService service, HttpContext http, CancellationToken ct) =>
+            await service.PreviewAsync(id, await ActorAsync(http), ct) switch
+            {
+                { NotFound: true } => Results.NotFound(),
+                { Forbidden: true } => Results.Forbid(),
+                { Value: { } preview } => Results.Ok(preview),
+                _ => Results.NotFound(),
+            })
+            .WithTags("Invoices").RequireAuthorization();
         var prebills = endpoints.MapGroup("/api/prebills").WithTags("Invoices");
         prebills.MapPost("/{id:guid}/invoices/cancel-and-correct", async (Guid id, CancelInvoicesRequest request, InvoiceCancelService service, HttpContext http, CancellationToken ct) =>
             await Busy(async () => Http(await service.CancelAsync(id, InvoiceCancelWay.Corrected, request.Version ?? 0, request.InvoiceIds, request.Reason, request.Instruction, await ActorAsync(http), ct))))
@@ -62,7 +70,9 @@ internal static class InvoiceCancelEndpoints
 
 /// <param name="Texts">The invoice texts the new Invoice prints instead of the Pre-bill's; null keeps the Pre-bill's.</param>
 /// <param name="DueDate">The new due date; null recomputes it from the Payment Terms on the new issue date (§3.7.5 (iv)).</param>
-internal sealed record ReissueRequest(int? Version, string? Reason, string? Texts, DateOnly? DueDate);
+/// <param name="SeenTaxId">The Payor's tax ID the dialog showed (the preview's <c>taxIdAfter</c>); another one now is refused <c>stale</c>.</param>
+/// <param name="SeenDueDate">The computed due date the dialog showed; another one now (no due date typed) is refused <c>stale</c>.</param>
+internal sealed record ReissueRequest(int? Version, string? Reason, string? Texts, DateOnly? DueDate, string? SeenTaxId = null, DateOnly? SeenDueDate = null);
 
 /// <param name="Version">The Pre-bill's version.</param>
 /// <param name="InvoiceIds">The issued Invoices the User saw: any other set is refused <c>stale</c> (§3.7.5).</param>

@@ -63,20 +63,29 @@ internal static class ReissueAddressee
 }
 
 /// <summary>
-/// <c>carried-balance-used</c> (invoices.md §3.7.5 (vii), owner decision B4 (c), 5 Dec): a cancel is refused only when giving back this
-/// Pre-bill's net <c>Carry</c> would make its arrangement's Carried Balance negative, counting issued Pre-bills only, i.e. later issued
-/// Pre-bills already drew what it carried. SISJURI warns on the same case (<c>OperacaoFaturaDetalheFA.pas:171-201</c>, later invoices not cancelled). It
-/// names the later Pre-bills still drawing: <i>later</i> is the Pre-bill number, taken from a database counter at generation under the
-/// arrangement's lock (level 1), which is the order their Carry and Draw rows were written in, never the application's clock; only
-/// <i>Faturada</i> ones count, as SISJURI counts issued invoices. Read under level 1.
+/// <c>carried-balance-used</c> (invoices.md §3.7.5 (vii), owner decision B4 (c), 2026-12-05): a cancel is refused when giving back this
+/// Pre-bill's net <c>Carry</c> would make its arrangement's Carried Balance negative counting issued Pre-bills only (<see cref="Issued"/>:
+/// an issue commit in flight reads the same as one just done), i.e. issued Pre-bills already drew
+/// what it carried. SISJURI warns on the same case (<c>OperacaoFaturaDetalheFA.pas:171-201</c>, invoices not cancelled). Read under level 1,
+/// which every writer of <c>Carry</c> and <c>Draw</c> rows holds. Until the owner's (b) "flag and clamp" ships (step 7d), <i>Cancelar e
+/// liberar</i> is also refused while a Pre-bill not issued holds a draw on that balance (the stricter option (a), so nothing is billed twice
+/// meanwhile). The refusal names the drawing Pre-bills, whatever their number (first <see cref="NamedMax"/> by number, then a count).
 /// </summary>
 internal static class CarriedBalanceRule
 {
-    /// <summary>At most this many later Pre-bills are named; the rest are counted.</summary>
+    /// <summary>At most this many Pre-bills are named; the rest are counted.</summary>
     public const int NamedMax = 20;
 
-    /// <summary>Whether the cancel is refused, the later Pre-bills' numbers (≤ <see cref="NamedMax"/>) and how many more there are.</summary>
-    public static async Task<(bool Refused, IReadOnlyList<long> Later, int More)> RefusedByAsync(BillingDbContext db, Prebill prebill, IReadOnlyList<CapLedgerEntry> moved, CancellationToken ct)
+    /// <summary>
+    /// Counted as issued: <i>Faturada</i>, <i>Emitindo</i>, and the states committed to issue that no re-spread reaches before it (forwarded,
+    /// draft issued); the builder's reading of B4-gap (b), for the owner to confirm (§3.7.5 (vii)).
+    /// </summary>
+    private static readonly PrebillState[] Issued =
+        [PrebillState.Invoiced, PrebillState.Issuing, PrebillState.ForwardedDraft, PrebillState.DraftIssued, PrebillState.ForwardedInvoice];
+
+    /// <summary>Whether the cancel is refused, the drawing Pre-bills' numbers (≤ <paramref name="namedMax"/>) and how many more there are.</summary>
+    public static async Task<(bool Refused, IReadOnlyList<long> Named, int More)> RefusedByAsync(
+        BillingDbContext db, Prebill prebill, IReadOnlyList<CapLedgerEntry> moved, InvoiceCancelWay way, CancellationToken ct, int namedMax = NamedMax)
     {
         var numbers = new SortedSet<long>();
         var refused = false;
@@ -90,33 +99,43 @@ internal static class CarriedBalanceRule
             }
 
             var (arrangementId, currency) = carried.Key;
-            // The balance as issued Pre-bills (and the Pre-load) left it: the Carry and Draw of Pre-bills not Faturada, still in review or
-            // Em ajuste, are left out (owner, 5 Dec: "counting issued Pre-bills only"); a cancelled Pre-bill's rows already net to zero.
+            var others = db.CapLedger.AsNoTracking()
+                .Where(e => e.ArrangementId == arrangementId && e.Currency == currency && (e.Kind == CapLedgerKind.Carry || e.Kind == CapLedgerKind.Draw)
+                    && e.PrebillId != null && e.PrebillId != prebill.Id);
+            // One per-invoice cap per arrangement, in its single currency: carried_balance is that currency's running sum.
             var balance = await db.Arrangements.AsNoTracking().Where(a => a.Id == arrangementId).Select(a => a.CarriedBalance).FirstAsync(ct);
-            var unissued = await db.CapLedger.AsNoTracking()
-                .Where(e => e.ArrangementId == arrangementId && (e.Kind == CapLedgerKind.Carry || e.Kind == CapLedgerKind.Draw) && e.PrebillId != null && e.PrebillId != prebill.Id)
-                .Join(db.Prebills.AsNoTracking().Where(p => p.State != PrebillState.Invoiced), e => e.PrebillId, p => (Guid?)p.Id, (e, _) => e.Amount)
+            var unissued = await others
+                .Join(db.Prebills.AsNoTracking().Where(p => !Issued.Contains(p.State) && p.State != PrebillState.Canceled), e => e.PrebillId, p => (Guid?)p.Id, (e, _) => e.Amount)
                 .SumAsync(ct);
-            if (balance - unissued - net >= 0m)
+            var drawing = others.Where(e => e.Kind == CapLedgerKind.Draw).GroupBy(e => e.PrebillId!.Value).Where(g => g.Sum(e => e.Amount) < 0m).Select(g => g.Key);
+            IQueryable<long>? named = null;
+            if (balance - unissued - net < 0m)
+            {
+                // Issued Pre-bills drew what this one carried: they are cancelled first (any number: a drawer may precede it).
+                named = drawing.Join(db.Prebills.AsNoTracking().Where(p => Issued.Contains(p.State)), id => id, p => p.Id, (_, p) => p.Number);
+            }
+            else if (way == InvoiceCancelWay.Released)
+            {
+                // Interim (a) until 7d: a Pre-bill not issued that drew on this balance would keep an unbacked draw.
+                named = drawing.Join(db.Prebills.AsNoTracking().Where(p => !Issued.Contains(p.State) && p.State != PrebillState.Canceled), id => id, p => p.Id, (_, p) => p.Number);
+                if (!await named.AnyAsync(ct))
+                {
+                    continue;
+                }
+            }
+
+            if (named is null)
             {
                 continue;
             }
 
             refused = true;
-            var number = prebill.Number;
-            var drawing = db.CapLedger.AsNoTracking()
-                .Where(e => e.ArrangementId == arrangementId && e.Currency == currency && e.Kind == CapLedgerKind.Draw && e.PrebillId != null && e.PrebillId != prebill.Id)
-                .GroupBy(e => e.PrebillId!.Value)
-                .Where(g => g.Sum(e => e.Amount) < 0m)
-                .Select(g => g.Key)
-                .Join(db.Prebills.AsNoTracking().Where(p => p.Number > number && p.State == PrebillState.Invoiced), id => id, p => p.Id, (_, p) => p.Number);
-            // Refused even when no Faturada Pre-bill is named (one still in review drew it): the balance must never go negative.
             // Only on this rare refusal path: the first numbers, then a count for "and N more".
-            numbers.UnionWith(await drawing.OrderBy(n => n).Take(NamedMax).ToListAsync(ct));
-            total += await drawing.CountAsync(ct);
+            numbers.UnionWith(await named.OrderBy(n => n).Take(namedMax).ToListAsync(ct));
+            total += await named.CountAsync(ct);
         }
 
-        var named = numbers.Take(NamedMax).ToList();
-        return (refused, named, Math.Max(0, total - named.Count));
+        var first = numbers.Take(namedMax).ToList();
+        return (refused, first, Math.Max(0, total - first.Count));
     }
 }

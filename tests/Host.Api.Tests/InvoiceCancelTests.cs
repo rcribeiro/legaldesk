@@ -7,6 +7,7 @@ using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.TestSupport;
@@ -29,6 +30,7 @@ public sealed class InvoiceCancelTests(DatabaseFixture database)
     private const string ReissueBudget = "POST /api/invoices/{id}/reissue";
     private const string CorrectBudget = "POST /api/prebills/{id}/invoices/cancel-and-correct";
     private const string ReleaseBudget = "POST /api/prebills/{id}/invoices/cancel-and-release";
+    private const string PreviewBudget = "GET /api/invoices/{id}/reissue-preview";
 
     [Fact]
     [QueryBudget(ReissueBudget)]
@@ -253,14 +255,15 @@ public sealed class InvoiceCancelTests(DatabaseFixture database)
     }
 
     [Fact]
-    public async Task A_cancel_is_refused_while_later_issued_prebills_draw_on_the_balance_this_one_carried_forward()
+    public async Task A_cancel_is_refused_while_issued_prebills_draw_on_the_balance_this_one_carried_forward_whatever_their_number()
     {
         await using var s = await SetupAsync(database, "ic_carried");
         var diego = s.As("diego.billing");
         var arrangement = await TimeArrangementAsync(s, "Saldo Fictício");
-        var prebill = await IssuedAsync(s, diego, arrangement);
+        // The drawer is issued first (a lower number): it is still named (the balance went negative once a drawer in review was issued).
+        var later = await IssuedAsync(s, diego, await TimeArrangementAsync(s, "Anterior Fictícia"));
         await MarkedAsync(s);
-        var later = await IssuedAsync(s, diego, await TimeArrangementAsync(s, "Seguinte Fictícia"));
+        var prebill = await IssuedAsync(s, diego, arrangement);
         await MarkedAsync(s);
         var reviewing = (await GenerateAsync(s, [await TimeArrangementAsync(s, "Em Revisão Fictícia")]))[0];
 
@@ -288,7 +291,8 @@ public sealed class InvoiceCancelTests(DatabaseFixture database)
             await ConflictAsync(diego, Correct(prebill), new { version = await VersionAsync(s, prebill), invoiceIds = await IdsAsync(s, prebill), reason = "Erro", instruction = "Corrigir" }));
         Assert.All(await InvoicesAsync(s, prebill), i => Assert.Equal(InvoiceState.Issued, i.State));
 
-        // Without the issued draw, the one in review does not refuse: the cancel goes through.
+        // Without the issued draw, the balance counting issued Pre-bills is 500. The one in review: Cancelar e corrigir keeps the carry
+        // and goes through; Cancelar e liberar would leave its draw unbacked and is refused naming it until 7d flags and clamps it (§3.7.5 (vii)).
         await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
         {
             var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
@@ -296,7 +300,71 @@ public sealed class InvoiceCancelTests(DatabaseFixture database)
             await db.Arrangements.Where(a => a.Id == Guid.Parse(arrangement)).ExecuteUpdateAsync(u => u.SetProperty(a => a.CarriedBalance, 100m), s.Ct);
         }
 
-        await PostAsync(diego, Release(prebill), new { version = await VersionAsync(s, prebill), invoiceIds = await IdsAsync(s, prebill), reason = "Erro" }, HttpStatusCode.OK);
+        var interim = await PostAsync(diego, Release(prebill), new { version = await VersionAsync(s, prebill), invoiceIds = await IdsAsync(s, prebill), reason = "Erro" }, HttpStatusCode.Conflict);
+        var reviewingNumber = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{reviewing}", s.Ct))!["number"]!.ToString();
+        Assert.Equal((InvoiceCancelService.CarriedBalanceUsed, reviewingNumber), ((string)interim["code"]!, (string)interim["params"]!["prebills"]!));
+        await PostAsync(diego, Correct(prebill), new { version = await VersionAsync(s, prebill), invoiceIds = await IdsAsync(s, prebill), reason = "Erro", instruction = "Corrigir" }, HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task The_carried_balance_counts_issued_prebills_and_the_preload_and_never_a_drawer_still_being_reviewed()
+    {
+        await using var s = await SetupAsync(database, "ic_issued_only");
+        var diego = s.As("diego.billing");
+        var arrangement = await TimeArrangementAsync(s, "Só Faturadas Fictícia");
+        var prebill = await IssuedAsync(s, diego, arrangement);
+        await MarkedAsync(s);
+        var later = await IssuedAsync(s, diego, await TimeArrangementAsync(s, "Faturada B Fictícia"));
+        await MarkedAsync(s);
+        var another = await IssuedAsync(s, diego, await TimeArrangementAsync(s, "Faturada D Fictícia"));
+        await MarkedAsync(s);
+        var adjusting = (await GenerateAsync(s, [await TimeArrangementAsync(s, "Em Ajuste Fictícia")]))[0];
+
+        // This Pre-bill carried 500; the Pre-load carried 300 (no Pre-bill: issued in the legacy); B and D, issued, drew 600 and 100; C, Em
+        // ajuste, drew 1.000. Running balance -900; counting issued only, 100: giving back 500 is refused, B and D named.
+        var id = Guid.Parse(arrangement);
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            db.CapLedger.AddRange(
+                CapLedgerEntry.Create(id, null, CapLedgerKind.Carry, 300m, "BRL", "preload", Now, ("SISJURI", "SALDO-1")),
+                CapLedgerEntry.Create(id, prebill, CapLedgerKind.Carry, 500m, "BRL", "system", Now),
+                CapLedgerEntry.Create(id, later, CapLedgerKind.Draw, -600m, "BRL", "system", Now),
+                CapLedgerEntry.Create(id, another, CapLedgerKind.Draw, -100m, "BRL", "system", Now),
+                CapLedgerEntry.Create(id, adjusting, CapLedgerKind.Draw, -1000m, "BRL", "system", Now));
+            await db.SaveChangesAsync(s.Ct);
+            await db.Prebills.Where(p => p.Id == adjusting).ExecuteUpdateAsync(u => u.SetProperty(p => p.State, PrebillState.Adjusting), s.Ct);
+            await db.Arrangements.Where(a => a.Id == id).ExecuteUpdateAsync(u => u.SetProperty(a => a.CarriedBalance, -900m), s.Ct);
+
+            // Named in number order, at most the limit, the rest counted ("e mais N").
+            var row = await db.Prebills.AsNoTracking().FirstAsync(p => p.Id == prebill, s.Ct);
+            var moved = await db.CapLedger.AsNoTracking().Where(e => e.PrebillId == prebill).ToListAsync(s.Ct);
+            var numbers = await db.Prebills.AsNoTracking().Where(p => p.Id == later || p.Id == another).OrderBy(p => p.Number).Select(p => p.Number).ToListAsync(s.Ct);
+            var one = await CarriedBalanceRule.RefusedByAsync(db, row, moved, InvoiceCancelWay.Released, s.Ct, namedMax: 1);
+            Assert.Equal((true, 1), (one.Refused, one.More));
+            Assert.Equal([numbers[0]], one.Named);
+            var all = await CarriedBalanceRule.RefusedByAsync(db, row, moved, InvoiceCancelWay.Released, s.Ct);
+            Assert.Equal(numbers, all.Named);
+            Assert.Equal(0, all.More);
+        }
+
+        Assert.Equal(InvoiceCancelService.CarriedBalanceUsed,
+            await ConflictAsync(diego, Release(prebill), new { version = await VersionAsync(s, prebill), invoiceIds = await IdsAsync(s, prebill), reason = "Erro" }));
+
+        // Another 400 carried by the Pre-load covers it (issued balance 500): C's draw in Em ajuste does not count. Cancelar e corrigir goes
+        // through; Cancelar e liberar is refused naming C until 7d flags and clamps it (interim (a)).
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            db.CapLedger.Add(CapLedgerEntry.Create(id, null, CapLedgerKind.Carry, 400m, "BRL", "preload", Now, ("SISJURI", "SALDO-2")));
+            await db.SaveChangesAsync(s.Ct);
+            await db.Arrangements.Where(a => a.Id == id).ExecuteUpdateAsync(u => u.SetProperty(a => a.CarriedBalance, -500m), s.Ct);
+        }
+
+        var interim = await PostAsync(diego, Release(prebill), new { version = await VersionAsync(s, prebill), invoiceIds = await IdsAsync(s, prebill), reason = "Erro" }, HttpStatusCode.Conflict);
+        var adjustingNumber = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{adjusting}", s.Ct))!["number"]!.ToString();
+        Assert.Equal(adjustingNumber, (string)interim["params"]!["prebills"]!);
+        await PostAsync(diego, Correct(prebill), new { version = await VersionAsync(s, prebill), invoiceIds = await IdsAsync(s, prebill), reason = "Erro", instruction = "Corrigir" }, HttpStatusCode.OK);
     }
 
     [Fact]
@@ -348,10 +416,27 @@ public sealed class InvoiceCancelTests(DatabaseFixture database)
         Assert.Equal(next, await NextNumberAsync(s));
         Assert.Equal(InvoiceState.Issued, (await InvoicesAsync(s, prebill)).Single(i => i.Id == Guid.Parse((string)forward["invoice"]!["id"]!)).State);
         s.Checkpoints.At = null;
+
+        // A series already dated the 1st (another worker's clock ahead, within the 5 minutes of clock-ahead) while today is still the 31st:
+        // the reissue is never dated into the new month from the series (B3); the preview says so and the act keeps no number.
+        s.Clock.Now = new DateTimeOffset(2027, 2, 1, 2, 57, 0, TimeSpan.Zero); // 23:57 of 31 January in Brasília
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().InvoiceSeries.Where(x => x.Document == SeriesDocument.Invoice)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.LastIssueDate, new DateOnly(2027, 2, 1)), s.Ct);
+        }
+
+        var forwardId = (string)forward["invoice"]!["id"]!;
+        var ahead = await diego.GetFromJsonAsync<JsonObject>($"/api/invoices/{forwardId}/reissue-preview", s.Ct);
+        Assert.Equal(DraftInvoiceIssuer.IssueDateChanged, (string?)ahead!["refusal"]);
+        next = await NextNumberAsync(s);
+        Assert.Equal(DraftInvoiceIssuer.IssueDateChanged, await ConflictAsync(diego, Reissue(forward), new { version = Version(forward), reason = "Série adiantada" }));
+        Assert.Equal(next, await NextNumberAsync(s));
         s.Clock.Now = Now;
     }
 
     [Fact]
+    [QueryBudget(PreviewBudget)]
     public async Task Reemitir_numbers_in_the_series_the_office_chooses_today()
     {
         await using var s = await SetupAsync(database, "ic_band");
@@ -365,7 +450,20 @@ public sealed class InvoiceCancelTests(DatabaseFixture database)
         var preview = await diego.GetFromJsonAsync<JsonObject>($"/api/invoices/{(string)old["invoice"]!["id"]!}/reissue-preview", s.Ct);
         Assert.Equal(("2027-01-05", (string?)null), ((string)preview!["issueDate"]!, (string?)preview["refusal"]));
         Assert.Equal((string?)preview["taxIdBefore"], (string?)preview["taxIdAfter"]);
-        Assert.Equal(HttpStatusCode.Forbidden, (await s.As("bruno.lawyer").GetAsync($"/api/invoices/{(string)old["invoice"]!["id"]!}/reissue-preview", s.Ct)).StatusCode);
+        Assert.Equal("Standard", (string)preview["seriesKind"]!);
+        // As GET /api/invoices/{id}: a User who can't see the Invoice gets 404 before any Permission says 403; one who sees it without
+        // invoices.reissue gets 403 (it carries a tax ID). It writes nothing: the Invoice's version and the series' next number stay.
+        var oldId = (string)old["invoice"]!["id"]!;
+        var bruno = s.As("bruno.lawyer");
+        Assert.Equal(HttpStatusCode.NotFound, (await bruno.GetAsync($"/api/invoices/{oldId}", s.Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bruno.GetAsync($"/api/invoices/{oldId}/reissue-preview", s.Ct)).StatusCode);
+        await WorkGroupTeam.GiveAsync(s.Admin, BuiltInProfiles.FinanceAdmin, ["fabio.finance"], s.Ct); // invoices.view, not invoices.reissue
+        var fabio = s.As("fabio.finance");
+        Assert.Equal(HttpStatusCode.OK, (await fabio.GetAsync($"/api/invoices/{oldId}", s.Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await fabio.GetAsync($"/api/invoices/{oldId}/reissue-preview", s.Ct)).StatusCode);
+        var nextBefore = await NextNumberAsync(s);
+        await diego.GetFromJsonAsync<JsonObject>($"/api/invoices/{oldId}/reissue-preview", s.Ct);
+        Assert.Equal((Version(old), nextBefore), (Version(await InvoiceAsync(diego, Guid.Parse(oldId))), await NextNumberAsync(s)));
 
         // The office's fees band activated since the issue (§3.7.5 (v)): the reissue takes it.
         var standard = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/invoice-series", s.Ct))!.Single(x => (string)x!["document"]! == "Invoice")!;
@@ -373,8 +471,22 @@ public sealed class InvoiceCancelTests(DatabaseFixture database)
             new { version = (int)standard["version"]!, nextNumber = (long)standard["nextNumber"]!, lastNumber = 5000, active = true }, s.Ct).OkAsync(s.Ct);
         await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = s.Office, document = "Invoice", kind = "FeesOnly", firstNumber = 5001 }, s.Ct)
             .OkAsync(s.Ct, HttpStatusCode.Created);
-        var reissued = await PostAsync(diego, Reissue(old), new { version = Version(old), reason = "Faixa nova" }, HttpStatusCode.OK);
+        // The preview says what the act then writes; it takes no number and dates no series.
+        var seriesBefore = await SeriesStateAsync(s);
+        var shown = await GetAsync(diego, $"/api/invoices/{oldId}/reissue-preview", PreviewBudget);
+        Assert.Equal(seriesBefore, await SeriesStateAsync(s));
+        var reissued = await PostAsync(diego, Reissue(old),
+            new { version = Version(old), reason = "Faixa nova", seenTaxId = (string?)shown["taxIdAfter"], seenDueDate = (string?)shown["dueDate"] }, HttpStatusCode.OK);
         Assert.Equal(("FeesOnly", 5001L), ((string)reissued["invoice"]!["seriesKind"]!, (long)reissued["invoice"]!["number"]!));
+        Assert.Equal(((string)shown["seriesKind"]!, (string)shown["issueDate"]!, (string)shown["dueDate"]!),
+            ((string)reissued["invoice"]!["seriesKind"]!, (string)reissued["invoice"]!["issueDate"]!, (string)reissued["invoice"]!["dueDate"]!));
+
+        // Deactivated again before the next reissue: an inactive band hands its Invoices to Standard (§3.3).
+        var fees = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/invoice-series", s.Ct))!.Single(x => (string)x!["document"]! == "Invoice" && (string)x["kind"]! == "FeesOnly")!;
+        await s.Admin.PutAsJsonAsync($"/api/invoice-series/{(string)fees["id"]!}",
+            new { version = (int)fees["version"]!, nextNumber = (long)fees["nextNumber"]!, lastNumber = (long?)fees["lastNumber"], active = false }, s.Ct).OkAsync(s.Ct);
+        var back = await PostAsync(diego, Reissue(reissued), new { version = Version(reissued), reason = "Faixa desativada" }, HttpStatusCode.OK);
+        Assert.Equal("Standard", (string)back["invoice"]!["seriesKind"]!);
     }
 
     [Fact]
@@ -423,6 +535,13 @@ public sealed class InvoiceCancelTests(DatabaseFixture database)
     private static string Correct(Guid prebill) => $"/api/prebills/{prebill}/invoices/cancel-and-correct";
 
     private static string Release(Guid prebill) => $"/api/prebills/{prebill}/invoices/cancel-and-release";
+
+    private static async Task<List<(Guid, long, DateOnly?)>> SeriesStateAsync(Setup s)
+    {
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        return (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().InvoiceSeries.AsNoTracking().OrderBy(x => x.Id)
+            .Select(x => new { x.Id, x.NextNumber, x.LastIssueDate }).ToListAsync(s.Ct)).Select(x => (x.Id, x.NextNumber, x.LastIssueDate)).ToList();
+    }
 
     private static async Task<List<Guid>> IdsAsync(Setup s, Guid prebill) =>
         [.. (await InvoicesAsync(s, prebill)).Where(i => i.State == InvoiceState.Issued).Select(i => i.Id)];
