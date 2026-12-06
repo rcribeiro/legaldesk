@@ -506,6 +506,88 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         Assert.Empty((await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/instructions?matterId={s.M2}", ct))!["items"]!.AsArray());
     }
 
+    /// <summary>
+    /// The names on the sections (prebill-review-ux-v2 §11, step 8b2c): written at generation from the Matter directory and the
+    /// Professionals; a reviewer change writes the new reviewer's name in its act; a Matter's title, a Client's code, a Person's name
+    /// and a Professional's display name reach the sections through the outbox (<c>matter-changed</c>, <c>person-renamed</c>,
+    /// <c>professional-renamed</c>), and the navigator sorts and filters by them on the server.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task Section_names_are_written_at_generation_and_follow_renames_and_reviewer_changes()
+    {
+        var s = await SetupAsync("pr_section_names");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var (m1, m2, m3) = (Guid.Parse(s.M1), Guid.Parse(s.M2), Guid.Parse(s.M3));
+
+        async Task<Dictionary<Guid, PrebillMatter>> SectionsOfAsync()
+        {
+            await using var scope = s.Scope();
+            return await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillMatters.AsNoTracking().Where(x => x.PrebillId == prebill).ToDictionaryAsync(x => x.MatterId, ct);
+        }
+
+        async Task DrainAsync()
+        {
+            await using var scope = s.Scope();
+            var drain = scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Messaging.Contracts.IOutboxDrain>();
+            foreach (var kind in new[] { LegalDesk.Modules.Legal.Contracts.MatterChanged.Kind, LegalDesk.Modules.Legal.Contracts.PersonRenamed.Kind, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalRenamed.Kind })
+            {
+                await drain.DrainAsync(kind, ct);
+            }
+        }
+
+        // Generation: search keys (upper case, no accents) of the directories' names.
+        var sections = await SectionsOfAsync();
+        var first = sections[m1];
+        Assert.Equal(("EMPRESA FICTICIA LTDA", "CONSULTORIA FICTICIA", Guid.Parse(s.Carla), "CARLA FICTICIA", "CARLA FICTICIA"),
+            (first.ClientName, first.MatterTitle, first.ResponsiblePartnerId, first.ResponsiblePartnerName, first.ReviewerName));
+        Assert.NotNull(first.ClientId);
+        Assert.NotNull(first.ClientCode);
+        Assert.NotNull(first.MatterCode);
+        Assert.Equal(("BRUNO FICTICIO", "MARINA FICTICIA"), (sections[m3].ResponsiblePartnerName, sections[m3].ReviewerName));
+        Assert.True((bool)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["sectionNames"]!);
+
+        // A reviewer change writes the new name in its own act.
+        await PostAsync(s.Admin, $"/api/prebills/{prebill}/sections/{s.M3}/delegate", new { professionalId = s.Bruno }, HttpStatusCode.OK);
+        Assert.Equal("BRUNO FICTICIO", (await SectionsOfAsync())[m3].ReviewerName);
+
+        // Renames in the registers, saved as their screens save them (the save publishes in its own transaction), then the outbox.
+        await using (var scope = s.Scope())
+        {
+            var legal = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Infrastructure.LegalDbContext>();
+            var matter = await legal.Matters.FirstAsync(m => m.Id == m1, ct);
+            legal.Entry(matter).Property(m => m.Title).CurrentValue = "Consultoria Renomeada";
+            var carlaPerson = await legal.Persons.FirstAsync(p => p.Name == "Carla Fictícia", ct);
+            legal.Entry(carlaPerson).Property(p => p.Name).CurrentValue = "Carla Árvore";
+            var client = await legal.Clients.FirstAsync(c => c.Id == first.ClientId, ct);
+            legal.Entry(client).Property(c => c.Code).CurrentValue = "ZZ-9";
+            await legal.SaveChangesAsync(ct);
+            var time = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+            var bruno = await time.Professionals.FirstAsync(p => p.Id == Guid.Parse(s.Bruno), ct);
+            time.Entry(bruno).Property(p => p.DisplayName).CurrentValue = "Dr. Bruno";
+            await time.SaveChangesAsync(ct);
+        }
+
+        Assert.Equal("CONSULTORIA FICTICIA", (await SectionsOfAsync())[m1].MatterTitle); // nothing yet: the outbox carries it
+        await DrainAsync();
+        sections = await SectionsOfAsync();
+        Assert.Equal(("CONSULTORIA RENOMEADA", "CARLA ARVORE", "CARLA ARVORE", "ZZ-9"),
+            (sections[m1].MatterTitle, sections[m1].ResponsiblePartnerName, sections[m1].ReviewerName, sections[m1].ClientCode));
+        Assert.Equal(("DR. BRUNO", "DR. BRUNO", "ZZ-9"), (sections[m2].ResponsiblePartnerName, sections[m3].ReviewerName, sections[m3].ClientCode));
+        Assert.Equal("CONTENCIOSO FICTICIO", sections[m2].MatterTitle); // the other Matters keep their own titles
+
+        // The navigator by those names, on the server: the reviewer's name descending ("DR. BRUNO" on M2 and M3 before "CARLA ARVORE"),
+        // the partner filter as a column, the search over the Matter's title.
+        var byReviewer = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/sections/nav?sort=-reviewer", ct))!;
+        var order = byReviewer["items"]!.AsArray().Select(x => (string)x!["matterId"]!).ToList();
+        Assert.Equal((3, s.M1), (order.Count, order[^1]));
+        var ofPartner = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/sections/nav?f=partner:in:{s.Carla}", ct))!;
+        Assert.Equal([s.M1], ofPartner["items"]!.AsArray().Select(x => (string)x!["matterId"]!));
+        var searched = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/sections/nav?q=renomeada", ct))!;
+        Assert.Equal([s.M1], searched["items"]!.AsArray().Select(x => (string)x!["matterId"]!));
+    }
+
     /// <summary>The navigator of <paramref name="prebill"/> as <paramref name="client"/> sees it, within its query budget.</summary>
     private static async Task<JsonObject> NavAsync(HttpClient client, Guid prebill)
     {

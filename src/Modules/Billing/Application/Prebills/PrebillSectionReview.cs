@@ -360,6 +360,15 @@ internal sealed class PrebillSectionReview(
                 break;
         }
 
+        // A new Section Reviewer: their name goes on the section for the navigator's sort (ux-v2 §11, step 8b2c), read once here and
+        // reused for the answer below, so the act reads no more than before.
+        IReadOnlyDictionary<Guid, ProfessionalSummary>? names = null;
+        if (section.ReviewerProfessionalId != reviewerBefore)
+        {
+            names = section.ReviewerProfessionalId is { } named ? await professionals.GetAsync([named], clock.Today, ct) : new Dictionary<Guid, ProfessionalSummary>();
+            section.NameReviewer(section.ReviewerProfessionalId is { } who ? names.GetValueOrDefault(who)?.Name : null);
+        }
+
         if (section.ReviewerProfessionalId is { } newReviewer && newReviewer != reviewerBefore
             && !await db.PrebillReviewers.AnyAsync(r => r.PrebillId == prebillId && r.MatterPosition == position && r.ProfessionalId == newReviewer, ct))
         {
@@ -414,7 +423,7 @@ internal sealed class PrebillSectionReview(
             }
         }
 
-        var names = section.ReviewerProfessionalId is { } r ? await professionals.GetAsync([r], clock.Today, ct) : new Dictionary<Guid, ProfessionalSummary>();
+        names ??= section.ReviewerProfessionalId is { } r ? await professionals.GetAsync([r], clock.Today, ct) : new Dictionary<Guid, ProfessionalSummary>();
         var result = new SectionActResult(matterId, SectionActStatus.Ok, null, null, PrebillService.ReviewView(section.State, section.ReviewerProfessionalId, section.Restriction, section.ReturnInstruction, section.ContentVersion, section.ReviewerStep, section.ReviewerFlow, names), state, section.ContentVersion);
         if (key is not null && hash is not null)
         {

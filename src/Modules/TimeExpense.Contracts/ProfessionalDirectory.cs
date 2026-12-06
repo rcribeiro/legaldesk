@@ -26,6 +26,9 @@ public interface IProfessionalDirectory
 
     /// <summary>The Professional whose User signs in as <paramref name="login"/> (case-insensitive), or null: one query by the unique index on login.</summary>
     Task<Guid?> OfLoginAsync(string login, CancellationToken cancellationToken);
+
+    /// <summary>The ids of the Professionals of these Persons (a renamed Person's Professionals).</summary>
+    Task<IReadOnlyList<Guid>> IdsOfPersonsAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken);
 }
 
 /// <summary>

@@ -836,6 +836,22 @@ Decided 2026-12-05: the Time Entry facts copied onto the line (coordinator, deci
     - Cliente and Sócio responsável filter as columns, replacing the 8a directory scan with its 5,000-section cap.
     - Search by name over `prebill_matter`.
   - No index on the names: the same measured argument as the other columns (20,000 sections, p95 ≤ 74 ms in CI with no index). The test is extended to the name sorts.
+  - *As built (8b2c):*
+    - **Columns:** `client_id`, `client_code`, `client_name`, `matter_code`, `matter_title`, `responsible_partner_id`, `responsible_partner_name` and `reviewer_name`, all search keys (`ListText.SearchKey`, cut to the column). The glossary's Responsible Partner names the columns; the English UI says "responsible attorney". `client_code` is extra: the Client sort follows the browser's, by code, and the search keeps finding a Client by its code.
+    - **Indexes:** `client_id` and `responsible_partner_id`, for the refresh. The reviewer already has `(reviewer_professional_id, state, prebill_id)`. About 230 B a section.
+    - **Generation:** `PrebillReviewerFlows.AssignAsync` writes the names. It adds one `IMatterDirectory.GetAsync` per 500 Matters (title, Client code and name) to the route reads; the partner's and reviewer's names come from the Professionals read it already makes.
+    - **`prebill.section_names`:** true from generation, false on older Pre-bills (no backfill, as for `line_facts`). On those, the navigator keeps the 8a directory scan for Cliente, Sócio responsável and the search. A name sort gets 422 `section-names-missing`, and the web disables it with the reason ("Cancelar e gerar de novo").
+    - **Refresh, through three outbox kinds.** Each message carries at most 90 ids (`OutboxIds`, under the 4,000-character scope).
+      - `person-names-changed` has no ids, and the dispatcher keeps one handler per kind (Time & Expense's), so Legal also publishes `person-renamed` with the Persons' ids.
+      - Legal publishes `matter-changed` with Matters (code, title, Client, Responsible Partner changed) or Clients (code changed), from the context's save, so the code rewrite (ADR-0049) publishes too.
+      - Time & Expense publishes `professional-renamed` when a Professional's display name or Person changes.
+      - Billing's handlers (`PrebillSectionNamesRefresh`) first find which of the ids sit on a Pre-bill still worked on (not canceled, draft issued or invoiced): one query by index, usually empty. They then read the current names and run one UPDATE per record over those Pre-bills (`WHERE client_id = ? AND prebill_id IN (…)`). They are idempotent and write what the directories say now.
+    - **Reviewer changes** (delegate, take over, next and previous, second review) write `reviewer_name` in the act. They reuse the one Professionals read the answer already made, so the delegate budget stays 17.
+    - **Known gap:** a Person merge moves Professionals with a bulk update that publishes nothing, so their sort trails until their next rename. The sort is the only thing affected.
+    - **Navigator:** a search, Client or partner condition, or name sort runs as one keyset query on the columns. The page query carries an `EXISTS` on `section_names`; the flag is read apart only when that page comes back empty, so an older Pre-bill falls back to the scan for 2 queries more. The navigator budget stays 8.
+    - **Tests:**
+      - `PrebillReadScaleTests`: the 1,200-section test walks `sort=reviewer` by keyset and runs the Client filter and the search in the budget, after the scan on the same Pre-bill without names. The 20,000-section test times `reviewer`, `partner` and `client` both ways, first page and 10,000 deep, against the same 150 ms p95.
+      - `PrebillSectionReviewApiTests.Section_names_are_written_at_generation_and_follow_renames_and_reviewer_changes`: generation, a delegation, a Matter title, a Client code, a Person rename and a display name through the outbox, then the navigator by those names.
 - **Budgets:**
   - Lines page: 4 (unchanged; new predicates in the same query, plus the Escritório and Grupo resolution through `IProfessionalDirectory`, only when those fields are used: at most 1 query more, inside a raised key "(Escritório/Grupo)" that this section justifies).
   - Filtered summary: 3 (unchanged).

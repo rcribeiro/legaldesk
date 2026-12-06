@@ -13,7 +13,7 @@ import {
   type SectionNav,
   type SectionReview,
 } from "./api.ts";
-import { navArrange, navFields, navNames } from "./nav-query.ts";
+import { navArrange, navFields, navNames, navServerSort } from "./nav-query.ts";
 
 /** Synthetic sections: A (mine, open), B (someone else's), C (mine, open, bigger), D (concluded, done by me). */
 function row(code: string, position: number, extra: Partial<NavRow> = {}): NavRow {
@@ -186,4 +186,15 @@ test("the navigator's columns filter and sort over the whole list: Client, partn
     "C",
     "A",
   ]);
+});
+
+test("a large Pre-bill sorts by name on the server only when its sections carry the names (step 8b2c)", () => {
+  for (const field of ["position", "state", "lines", "editedLines", "net"]) {
+    assert.equal(navServerSort(field, false), true);
+  }
+  for (const field of ["client", "reviewer", "partner"]) {
+    assert.equal(navServerSort(field, false), false);
+    assert.equal(navServerSort(field, true), true);
+  }
+  assert.equal(navServerSort("unknown", true), false);
 });

@@ -93,7 +93,7 @@ internal static class PrebillEndpoints
                 return ListResults.Problems(problems);
             }
 
-            return await service.NavigatorAsync(id, actor, ct, after, segment, q, query) is { } nav ? Results.Ok(nav) : Results.NotFound();
+            return Read(await service.NavigatorAsync(id, actor, ct, after, segment, q, query));
         })
             .RequireAuthorization().AddEndpointFilter(Visible);
         prebills.MapGet("/{id:guid}/matters/{matterId:guid}", async (Guid id, Guid matterId, PrebillService service, HttpContext http, CancellationToken ct) =>

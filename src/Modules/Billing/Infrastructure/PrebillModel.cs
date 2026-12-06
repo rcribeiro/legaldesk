@@ -68,6 +68,16 @@ internal static class PrebillModel
         section.Property(s => s.Restriction).HasMaxLength(PrebillMatter.TextMaxLength);
         section.Property(s => s.ReturnInstruction).HasMaxLength(PrebillMatter.TextMaxLength);
         section.Property(s => s.ReturnedBy).HasMaxLength(200);
+        // The names the navigator sorts and filters by on a large Pre-bill (ux-v2 §11, step 8b2c): search keys, no index for the sorts
+        // (every query stays inside the Pre-bill's (prebill_id, position) range); the ids are indexed for the outbox's refresh.
+        section.Property(s => s.ClientCode).HasMaxLength(PrebillMatter.CodeKeyMaxLength);
+        section.Property(s => s.ClientName).HasMaxLength(PrebillMatter.NameKeyMaxLength);
+        section.Property(s => s.MatterCode).HasMaxLength(PrebillMatter.CodeKeyMaxLength);
+        section.Property(s => s.MatterTitle).HasMaxLength(PrebillMatter.TitleKeyMaxLength);
+        section.Property(s => s.ResponsiblePartnerName).HasMaxLength(PrebillMatter.NameKeyMaxLength);
+        section.Property(s => s.ReviewerName).HasMaxLength(PrebillMatter.NameKeyMaxLength);
+        section.HasIndex(s => s.ClientId);
+        section.HasIndex(s => s.ResponsiblePartnerId);
 
         var reviewer = modelBuilder.Entity<PrebillReviewer>();
         reviewer.ToTable(context.PortableTable("prebill_reviewer"));

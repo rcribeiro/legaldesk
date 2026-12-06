@@ -9,6 +9,9 @@ public interface IClientDirectory
     /// <summary>The Clients with these ids.</summary>
     Task<IReadOnlyDictionary<Guid, ClientSummary>> GetAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
+    /// <summary>The Clients of these Persons (a renamed Person's Clients).</summary>
+    Task<IReadOnlyList<ClientSummary>> OfPersonsAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken);
+
     /// <summary>Pre-load: the Clients migrated from these legacy rows (source <see cref="LegalLegacySources.Client"/>), by legacy ID.</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
 }

@@ -133,10 +133,10 @@ PrebillItemStatusTests	100
 PrebillLayersTests	2
 PrebillMathTests	3
 PrebillParityTests	0
-PrebillReadScaleTests	600
+PrebillReadScaleTests	700
 PrebillRecomputeApiTests	248
 PrebillReviewEditsApiTests	184
-PrebillSectionReviewApiTests	117
+PrebillSectionReviewApiTests	150
 PrebillSetBasedPropertyTests	105
 PrebillSetBasedTests	24
 PrebillSnapshotJsonTests	0

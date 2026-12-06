@@ -109,7 +109,7 @@ export const workspaceMessages = defineMessages({
     toggleNavShow: "Mostrar a lista de casos ([)",
     toggleNavHide: "Ocultar a lista de casos ([)",
     sortPartial:
-      "Com mais de 400 casos, ordene por código, situação, linhas, editadas ou valor; por nome só uma lista inteira.",
+      "Este pré-faturamento foi gerado antes de os casos guardarem os nomes: com mais de 400 casos, ordene por código, situação, linhas, editadas ou valor, ou use “Cancelar e gerar de novo”.",
     navPartial: "{n} casos: a lista carrega 400 por vez ao rolar; a busca procura em todos.",
     navMore: "Carregar mais casos",
     navLoadingMore: "Carregando…",
@@ -221,7 +221,7 @@ export const workspaceMessages = defineMessages({
     toggleNavShow: "Show the matter list ([)",
     toggleNavHide: "Hide the matter list ([)",
     sortPartial:
-      "With more than 400 matters, sort by number, status, lines, edited or amount; sorting by name needs the whole list.",
+      "This pre-bill was generated before its matters kept their names: with more than 400 matters, sort by number, status, lines, edited or amount, or use “Cancel and generate again”.",
     navPartial: "{n} matters: the list loads 400 at a time as you scroll; the search looks in all of them.",
     navMore: "Load more matters",
     navLoadingMore: "Loading…",
@@ -333,7 +333,7 @@ export const workspaceMessages = defineMessages({
     toggleNavShow: "Mostrar la lista de asuntos ([)",
     toggleNavHide: "Ocultar la lista de asuntos ([)",
     sortPartial:
-      "Con más de 400 asuntos, ordena por número, situación, líneas, editadas o valor; por nombre solo una lista entera.",
+      "Esta prefactura se generó antes de que los asuntos guardaran sus nombres: con más de 400 asuntos, ordena por número, situación, líneas, editadas o valor, o usa “Cancelar y generar de nuevo”.",
     navPartial: "{n} asuntos: la lista carga 400 por vez al desplazarte; la búsqueda busca en todos.",
     navMore: "Cargar más asuntos",
     navLoadingMore: "Cargando…",

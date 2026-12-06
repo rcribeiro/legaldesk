@@ -278,6 +278,7 @@ internal sealed partial class PrebillService(
         {
             ItemStatus = await ItemStatusAsync(prebill, ct),
             LineFacts = prebill.LineFacts,
+            SectionNames = prebill.SectionNames,
         };
     }
 
@@ -870,6 +871,9 @@ public sealed record PrebillView(
 
     /// <summary>Its lines carry the entry's facts the filter reads (step 8b2a); false on older Pre-bills, whose filter doesn't offer them.</summary>
     public bool LineFacts { get; init; }
+
+    /// <summary>Its sections carry the names the navigator sorts by on the server (step 8b2c); false on older Pre-bills.</summary>
+    public bool SectionNames { get; init; }
 }
 
 /// <summary>
