@@ -94,8 +94,8 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         var undone = await PostAsync(diego, $"/api/draft-invoices/{id}/undo-approval", new { version = (int)approved["version"]!, reason = "Registrada por engano" }, HttpStatusCode.OK);
         Assert.Equal("AwaitingApproval", (string)undone["state"]!);
         var history = (await diego.GetFromJsonAsync<JsonObject>($"/api/draft-invoices/{id}/history", ct))!;
-        // The clock is fixed, so the three events share one instant: compare them as a set.
-        Assert.Equal(["ApprovalUndone", "Approved", "Issued"], history["items"]!.AsArray().Select(e => (string)e!["kind"]!).Order(StringComparer.Ordinal));
+        // The clock is fixed, so the events share one instant: compare them as a set (the PDF was generated when the jobs ran).
+        Assert.Equal(["ApprovalUndone", "Approved", "DocumentGenerated", "Issued"], history["items"]!.AsArray().Select(e => (string)e!["kind"]!).Order(StringComparer.Ordinal));
         Assert.Equal(HttpStatusCode.Forbidden, (await bruno.PostAsJsonAsync($"/api/draft-invoices/{id}/approve", new { version = (int)undone["version"]! }, ct)).StatusCode);
     }
 

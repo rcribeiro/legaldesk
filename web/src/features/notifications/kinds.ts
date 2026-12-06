@@ -1,5 +1,6 @@
 import { exportMessages } from "@/features/exports/messages";
 import { holidayNotificationMessages } from "@/features/firm-holidays/notification-messages";
+import { documentMessages } from "@/features/invoices/documents-messages";
 import { approvalNotificationMessages } from "@/features/time-entries/approval-notification-messages";
 import { reminderMessages } from "@/features/time-entries/reminder-messages";
 import { sharedNotificationMessages } from "@/features/time-entries/shared-notification-messages";
@@ -28,6 +29,20 @@ export type KindText = {
  * kinds here; a kind missing from this table still shows, with a generic text.
  */
 export const NOTIFICATION_KINDS: Record<string, KindText> = {
+  // A Draft Invoice's or Invoice's PDF failed after its retries (invoices.md §3.8.4): its number, and whether it is a Draft.
+  "invoices.document-failed": {
+    label: {
+      "pt-BR": documentMessages["pt-BR"].kindLabel,
+      en: documentMessages.en.kindLabel,
+      es: documentMessages.es.kindLabel,
+    },
+    text: (values, locale) => {
+      const m = documentMessages[locale];
+      return interpolate(values.document === "draft-invoice" ? m.notifyDraft : m.notifyInvoice, {
+        number: values.number ?? "",
+      });
+    },
+  },
   // An Export ended (ADR-0048 §7): the list's name comes in the values, in each language.
   "export.finished": {
     label: {

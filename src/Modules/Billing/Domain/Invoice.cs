@@ -72,6 +72,15 @@ public sealed class Invoice : IVersioned
     /// <summary>The Payor's data frozen at issue (JSON, ≤ 10 KB, invoices.md §3.2): never read from the Person again.</summary>
     public string Addressee { get; private set; }
 
+    /// <summary>
+    /// The billing office as printed, frozen in the issue's commit (invoices.md §3.8.2 <c>Issuer</c>): JSON with the office's id, code,
+    /// name, municipality, state and country. Null for documents issued before plan step 5a, whose documents read the office as it is.
+    /// </summary>
+    public string? Issuer { get; private set; }
+
+    /// <summary>Freezes the issuer in the issue's commit; never changed afterwards.</summary>
+    internal void FreezeIssuer(string issuer) => Issuer ??= issuer;
+
     /// <summary>A migrated Invoice's legacy key (the invoice history Pre-load, plan step 9); null for one the platform issued.</summary>
     public string? LegacyKey { get; private set; }
 

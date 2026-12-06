@@ -81,6 +81,7 @@ internal static class InvoiceModel
         Money(draft.Property(d => d.Net));
         Money(draft.Property(d => d.NetPayorCurrency));
         draft.JsonColumn(d => d.Addressee, context, "addressee");
+        draft.JsonColumn(d => d.Issuer, context, "issuer");
         draft.Property(d => d.ApprovedBy).HasMaxLength(200);
         draft.Property(d => d.ApproverName).HasMaxLength(DraftInvoice.ApproverMaxLength);
         draft.Property(d => d.ApprovalNote).HasMaxLength(DraftInvoice.TextMaxLength);
@@ -129,6 +130,7 @@ internal static class InvoiceModel
         Money(invoice.Property(i => i.Net));
         Money(invoice.Property(i => i.NetPayorCurrency));
         invoice.JsonColumn(i => i.Addressee, context, "addressee");
+        invoice.JsonColumn(i => i.Issuer, context, "issuer");
         invoice.Property(i => i.LegacyKey).HasMaxLength(100);
         invoice.Property(i => i.CanceledBy).HasMaxLength(200);
         invoice.Property(i => i.CancelReason).HasMaxLength(Invoice.TextMaxLength);
@@ -177,6 +179,41 @@ internal static class InvoiceModel
         invoiceEvent.Property(e => e.Reason).HasMaxLength(DraftInvoice.TextMaxLength);
         invoiceEvent.Property(e => e.Detail).HasMaxLength(InvoiceEvent.DetailMaxLength);
         invoiceEvent.HasIndex(e => new { e.DocumentId, e.At, e.Id });
+
+        // A Draft Invoice's or Invoice's PDFs (§3.8.4): owner by id (no foreign key: the owner is one of two tables), one row per part,
+        // language, volume and version; the Invoice page reads them by owner.
+        var document = modelBuilder.Entity<InvoiceDocument>();
+        document.ToTable(context.PortableTable("invoice_document"), t =>
+        {
+            t.HasAllowedValues<InvoiceDocumentState>(context, "state");
+            t.HasAllowedValues<InvoiceDocumentPart>(context, "part");
+            t.HasAllowedValues<SeriesDocument>(context, "owner_kind");
+            t.HasAllowedValues<InvoiceDocumentOrigin>(context, "origin");
+            t.HasRange(context, "volume", 1, 9999);
+            t.HasRange(context, "document_version", 0, 9999);
+        });
+        document.Property(d => d.Id).ValueGeneratedNever();
+        document.Property(d => d.OwnerKind).HasConversion<string>().HasMaxLength(20);
+        document.Property(d => d.Part).HasConversion<string>().HasMaxLength(20);
+        document.Property(d => d.State).HasConversion<string>().HasMaxLength(20);
+        document.Property(d => d.Origin).HasConversion<string>().HasMaxLength(20);
+        document.Property(d => d.Language).HasMaxLength(10);
+        document.JsonColumn(d => d.Sections, context, "sections");
+        document.Property(d => d.Renderer).HasMaxLength(20);
+        document.Property(d => d.FileKey).HasMaxLength(InvoiceDocument.FileKeyMaxLength);
+        document.Property(d => d.Sha256).HasMaxLength(64);
+        document.Property(d => d.ErrorCode).HasMaxLength(Issuance.CodeMaxLength);
+        document.Property(d => d.RequestedBy).HasMaxLength(200);
+        document.HasIndex(d => new { d.OwnerId, d.Part, d.Language, d.Volume, d.DocumentVersion }).IsUnique();
+
+        var download = modelBuilder.Entity<InvoiceDocumentDownload>();
+        download.ToTable(context.PortableTable("invoice_document_download"), t => t.HasAllowedValues<DocumentDownloadVia>(context, "via"));
+        download.Property(d => d.Id).ValueGeneratedNever();
+        download.Property(d => d.By).HasMaxLength(200);
+        download.Property(d => d.Via).HasConversion<string>().HasMaxLength(20);
+        download.Property(d => d.TokenHash).HasMaxLength(64);
+        download.HasOne<InvoiceDocument>().WithMany().HasForeignKey(d => d.DocumentId).OnDelete(DeleteBehavior.Restrict);
+        download.HasIndex(d => new { d.DocumentId, d.At });
 
         var request = modelBuilder.Entity<IssueRequest>();
         request.ToTable(context.PortableTable("issue_request"), t =>

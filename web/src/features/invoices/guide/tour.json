@@ -144,6 +144,19 @@
           }
         },
         {
+          "target": "[data-tour='invoice-documents']",
+          "title": {
+            "pt-BR": "Documentos",
+            "en": "Documents",
+            "es": "Documentos"
+          },
+          "body": {
+            "pt-BR": "O PDF da fatura: carta de cobrança e relatório, gerados logo após a emissão. Baixe aqui, ou gere de novo com o modelo atual.",
+            "en": "The invoice PDF: cover letter and report, generated right after the issue. Download it here, or generate it again with the current template.",
+            "es": "El PDF de la factura: carta de cobro e informe, generados justo después de la emisión. Descárgalo aquí o genéralo de nuevo con la plantilla actual."
+          }
+        },
+        {
           "target": "[data-tour='invoice-matters']",
           "title": {
             "pt-BR": "Casos",

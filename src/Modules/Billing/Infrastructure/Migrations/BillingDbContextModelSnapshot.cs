@@ -1240,6 +1240,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("issue_date");
 
+                    b.Property<string>("Issuer")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("issuer");
+
                     b.Property<decimal>("Net")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -1745,6 +1749,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("issue_date");
 
+                    b.Property<string>("Issuer")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("issuer");
+
                     b.Property<string>("LegacyKey")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -1888,6 +1896,182 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("Attempt")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DocumentVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("document_version");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("FileKey")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("file_key");
+
+                    b.Property<DateTimeOffset?>("GeneratedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("generated_at");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("language");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("origin");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("OwnerKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("owner_kind");
+
+                    b.Property<string>("Part")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("part");
+
+                    b.Property<int?>("PrintModelVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("print_model_version");
+
+                    b.Property<string>("Renderer")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("renderer");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("Sections")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sections");
+
+                    b.Property<string>("Sha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<long?>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.Property<int>("Volume")
+                        .HasColumnType("integer")
+                        .HasColumnName("volume");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id")
+                        .HasName("pk_invoice_document");
+
+                    b.HasIndex("OwnerId", "Part", "Language", "Volume", "DocumentVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invoice_document_owner_id_part_language_volume_document_ver");
+
+                    b.ToTable("invoice_document", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_INVOICE_DOCUMENT_DOCUMENT_VERSION", "document_version BETWEEN 0 AND 9999");
+
+                            t.HasCheckConstraint("CK_INVOICE_DOCUMENT_ORIGIN", "origin IN ('Platform', 'Legacy')");
+
+                            t.HasCheckConstraint("CK_INVOICE_DOCUMENT_OWNER_KIND", "owner_kind IN ('Invoice', 'Draft')");
+
+                            t.HasCheckConstraint("CK_INVOICE_DOCUMENT_PART", "part IN ('Letter', 'Report', 'Combined', 'TimeDetail')");
+
+                            t.HasCheckConstraint("CK_INVOICE_DOCUMENT_STATE", "state IN ('Queued', 'Ready', 'Failed')");
+
+                            t.HasCheckConstraint("CK_INVOICE_DOCUMENT_VOLUME", "volume BETWEEN 1 AND 9999");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceDocumentDownload", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("by");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<DateTimeOffset?>("RedeemedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("redeemed_at");
+
+                    b.Property<DateTimeOffset?>("TokenExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("token_expires_at");
+
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<string>("Via")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("via");
+
+                    b.HasKey("Id")
+                        .HasName("pk_invoice_document_download");
+
+                    b.HasIndex("DocumentId", "At")
+                        .HasDatabaseName("ix_invoice_document_download_document_id_at");
+
+                    b.ToTable("invoice_document_download", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_INVOICE_DOCUMENT_DOWNLOAD_VIA", "via IN ('SignedLink', 'ApiStream')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1940,7 +2124,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_INVOICE_EVENT_DOCUMENT", "document IN ('Invoice', 'Draft')");
 
-                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "kind IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled', 'Invoiced', 'ApprovalSkipped')");
+                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "kind IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled', 'Invoiced', 'ApprovalSkipped', 'DocumentGenerated', 'DocumentFailed', 'DocumentRequested')");
                         });
                 });
 
@@ -5417,6 +5601,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_invoice_invoice_series_series_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceDocumentDownload", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.InvoiceDocument", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_invoice_document_download_invoice_document_document_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceSeriesReservedRange", b =>

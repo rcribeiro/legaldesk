@@ -61,6 +61,7 @@ IntentionalDivergenceCatalogueTests	88
 InvoiceApiTests	120
 InvoiceContactPersonApiTests	184
 InvoiceContactsApiTests	353
+InvoiceDocumentTests	180
 InvoiceFromDraftsTests	240
 InvoiceListApiTests	500
 InvoiceSeriesApiTests	170

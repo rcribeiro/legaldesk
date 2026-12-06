@@ -17,6 +17,17 @@ The page shows the draft as it was issued:
 - **Matters**: each matter's share of this payor's amounts and the discounts applied to it.
 - **History**: who issued, approved, undid an approval or canceled, when, and why.
 
+### The draft invoice PDF
+
+Right after the issue, the platform generates the PDF of each draft invoice: the **cover letter** and the **invoice report** in one file, in the payor's language. In the **Documents** card you follow its status (**Generating**, **Ready** or **PDF not generated**) and use **Download PDF**.
+
+- The PDF's amounts are those of the issue: changing the records or the template later doesn't change them.
+- **Generate document again** creates a new version of the PDF with the current template. Earlier versions stay available under **Earlier versions**.
+- If the PDF isn't generated, whoever asked for it gets a notification. Use **Generate document again**.
+- Downloading the PDF requires seeing billing amounts, because the PDF shows amounts.
+- An installation without the report generator produces a **test document**, marked as such in the card, that must not go to the client.
+- A draft invoice's PDF carries the **DRAFT** watermark on every page.
+
 ## Numbers and dates
 
 - **Number**: drafts have their own numbering, separate from invoices, with **one continuous sequence per billing office** (Administration › [Invoice series](/invoice-series)). A pre-bill's drafts take consecutive numbers; a payor with [its own billing office](/billing-arrangements) takes its number from that office's sequence. A number is never reused: a canceled draft keeps its number, and a draft with a zero amount is numbered and issued like any other.
@@ -67,5 +78,7 @@ If the client asks for changes, open the pre-bill and choose **Cancel drafts and
 | Issue the invoices of draft invoices  | Issue invoices                                                    |
 | Issue anyway, without client approval | Issue invoices and Issue invoices from unapproved draft invoices  |
 | Cancel drafts and adjust              | Cancel draft invoices                                             |
+| Download the draft invoice PDF        | View billing amounts                                              |
+| Generate the draft invoice PDF again  | Issue draft invoices                                              |
 
 Without these, you see the drafts of the pre-bills you review, or of which you're the billing attorney.

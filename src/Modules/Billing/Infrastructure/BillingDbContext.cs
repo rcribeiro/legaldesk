@@ -80,6 +80,8 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
     public DbSet<DraftInvoice> DraftInvoices => Set<DraftInvoice>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceEvent> InvoiceEvents => Set<InvoiceEvent>();
+    public DbSet<InvoiceDocument> InvoiceDocuments => Set<InvoiceDocument>();
+    public DbSet<InvoiceDocumentDownload> InvoiceDocumentDownloads => Set<InvoiceDocumentDownload>();
     public DbSet<IssueRequest> IssueRequests => Set<IssueRequest>();
     public DbSet<IssueRequestUnit> IssueRequestUnits => Set<IssueRequestUnit>();
 

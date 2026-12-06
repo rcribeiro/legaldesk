@@ -172,6 +172,19 @@
           }
         },
         {
+          "target": "[data-tour='invoice-documents']",
+          "title": {
+            "pt-BR": "Documentos",
+            "en": "Documents",
+            "es": "Documentos"
+          },
+          "body": {
+            "pt-BR": "O PDF da minuta: carta de cobrança e relatório, gerados logo após a emissão. Baixe aqui, ou gere de novo com o modelo atual.",
+            "en": "The draft invoice PDF: cover letter and report, generated right after the issue. Download it here, or generate it again with the current template.",
+            "es": "El PDF del borrador: carta de cobro e informe, generados justo después de la emisión. Descárgalo aquí o genéralo de nuevo con la plantilla actual."
+          }
+        },
+        {
           "target": "[data-tour='draft-matters']",
           "title": {
             "pt-BR": "Casos",
