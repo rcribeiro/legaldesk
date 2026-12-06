@@ -690,8 +690,8 @@ The header (level 2) holds state, version and people. Its amounts live in the se
 | Issue, with or without an exchange-rate update (§3.10) | 1, 2 (refuses with `recalculating` while dirty), 3 (all, position order), 5, 6, 7, 8 (the rate update, `docs/specs/invoices.md` §3.4 step 2) |
 | Issue start (`invoices.md` §3.4 step 1: state *Emitindo*) | 2, 3 (all, position order) |
 | Issue commit (`invoices.md` §3.4 step 6: numbers, states, Cap Ledger `Consume`) | 2 (no level 1: the arrangement is not locked, `invoices.md` §3.4.4, amended 2026-12-05), 2a (when issuing from Draft Invoices: those Drafts, number order, re-checked *Aprovada* under the lock, else `draft-not-approved`), 3 (all), 7, 8, 9 (≤ 3 series rows, held ≤ 1 s). The new Invoice rows are inserted, not locked |
-| Reemitir (`invoices.md` §3.7.1) | 2, 2a (the Invoice), 9 |
-| Cancelar e corrigir / Cancelar e liberar lançamentos (`invoices.md` §3.7.2-§3.7.3) | 1, 2, 2a (all the Pre-bill's Invoices, number order), 3 (all), 7, 8. The item status changes after commit, one generation at a time (`invoices.md` §3.4.1); no level 4 in the transaction |
+| Reemitir (`invoices.md` §3.7.1, §3.7.5) | 2, 2a (the Invoice; the cancel guards run holding it), 9 (one series row). The new Invoice is inserted after the old one's cancel is flushed, not locked |
+| Cancelar e corrigir / Cancelar e liberar lançamentos (`invoices.md` §3.7.2-§3.7.3) | 1, 2, 2a (all the Pre-bill's Invoices, number order; the cancel guards run holding them), 3 (all), 8 (amended 2026-12-05, `invoices.md` §3.7.5: no level 7; the Cap Ledger rows are inserted and the running sums updated under level 1). The item status changes after commit, one generation at a time (`invoices.md` §3.4.1); no level 4 in the transaction |
 | Cancel the Draft Invoices and recall (`invoices.md` §3.1) | 2, 2a (all its Drafts), 3 (all) |
 | Approve / undo approval of a Draft; send; regenerate | 2a (that one document) |
 | Item-status acknowledgement (`invoices.md` §3.4.1) | 2 (header only) |
