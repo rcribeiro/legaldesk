@@ -2,7 +2,7 @@
 
 # Billing: database tables
 
-60 tables in every Tenant's schema, migrated by the Billing module (`src/Modules/Billing`; EF model: `src/Modules/Billing/Infrastructure/Migrations/BillingDbContextModelSnapshot.cs`).
+62 tables in every Tenant's schema, migrated by the Billing module (`src/Modules/Billing`; EF model: `src/Modules/Billing/Infrastructure/Migrations/BillingDbContextModelSnapshot.cs`).
 Oracle has the same tables and columns from the module's Oracle migrations (ADR-0026); names are upper case there and types map as the Oracle provider does.
 
 [All modules](README.md)
@@ -123,6 +123,14 @@ erDiagram
     uuid matter_id FK
     uuid billed_prebill_id FK "null"
     etc more_columns "21 more"
+  }
+  integrity_check_run {
+    uuid id PK
+    etc more_columns "10 more"
+  }
+  integrity_finding {
+    uuid id PK
+    etc more_columns "8 more"
   }
   invoice {
     uuid id PK
@@ -938,6 +946,36 @@ Unique: `legacy_source, legacy_id`; `arrangement_id, instalment_number`.
 Checks:
 
 - `CK_FIXED_FEE_INSTALMENT_STATUS`: `CHECK (((status)::text = ANY ((ARRAY['Pending'::character varying, 'OnPrebill'::character varying, 'Billed'::character varying, 'WrittenOff'::character varying…`
+
+### integrity_check_run
+
+| Column | Type | Null | Key | References |
+| --- | --- | --- | --- | --- |
+| `id` | uuid |  | PK |  |
+| `started_at` | timestamp with time zone |  |  |  |
+| `ended_at` | timestamp with time zone | yes |  |  |
+| `window_from` | timestamp with time zone |  |  |  |
+| `checked` | integer |  |  |  |
+| `found` | integer |  |  |  |
+| `resolved` | integer |  |  |  |
+| `skipped` | integer |  |  |  |
+| `dropped` | integer |  |  |  |
+| `carry` | jsonb |  |  |  |
+| `marks` | jsonb |  |  |  |
+
+### integrity_finding
+
+| Column | Type | Null | Key | References |
+| --- | --- | --- | --- | --- |
+| `id` | uuid |  | PK |  |
+| `check_code` | character varying(60) |  |  |  |
+| `subject_kind` | character varying(20) |  |  |  |
+| `subject_id` | uuid |  |  |  |
+| `detail` | character varying(4000) |  |  |  |
+| `first_seen_at` | timestamp with time zone |  |  |  |
+| `last_seen_at` | timestamp with time zone |  |  |  |
+| `occurrences` | integer |  |  |  |
+| `resolved_at` | timestamp with time zone | yes |  |  |
 
 ### invoice
 

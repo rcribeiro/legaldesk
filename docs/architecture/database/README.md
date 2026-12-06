@@ -2,7 +2,7 @@
 
 # Database
 
-142 tables in 16 modules: one PostgreSQL schema per Tenant (`tenant_<slug>`, ADR-0002) plus the `platform` catalog. Each module owns its tables through its own DbContext and migrations, and references another module's table only by a foreign key written as raw SQL in its migration (ADR-0031). 46 such foreign keys cross modules.
+144 tables in 16 modules: one PostgreSQL schema per Tenant (`tenant_<slug>`, ADR-0002) plus the `platform` catalog. Each module owns its tables through its own DbContext and migrations, and references another module's table only by a foreign key written as raw SQL in its migration (ADR-0031). 46 such foreign keys cross modules.
 
 **Oracle** (ADR-0026) uses the same model: every schema change ships a PostgreSQL and an Oracle migration of the same tables and columns, so these diagrams hold for both; names are upper case on Oracle and types are the Oracle provider's.
 
@@ -28,7 +28,7 @@ flowchart LR
   Calendar["Calendar<br/>2 tables"]
   Indicators["Indicators<br/>6 tables"]
   TimeExpense["Time & Expense<br/>29 tables"]
-  Billing["Billing<br/>60 tables"]
+  Billing["Billing<br/>62 tables"]
   Dashboard["Dashboard<br/>1 table"]
   Billing -->|25| Legal
   Billing -->|3| TimeExpense
@@ -57,7 +57,7 @@ flowchart LR
 | [Calendar](calendar.md) | Platform | 2 | Localities, Legal |  |
 | [Indicators](indicators.md) | Platform | 6 |  |  |
 | [Time & Expense](time-expense.md) | Business | 29 | Legal | Legal, Billing |
-| [Billing](billing.md) | Business | 60 | Legal, Time & Expense |  |
+| [Billing](billing.md) | Business | 62 | Legal, Time & Expense |  |
 | [Dashboard](dashboard.md) | Platform | 1 |  |  |
 
 Modules with no tables of their own yet: Automation, Audit, Receivables & Payables, Accounting Export.
@@ -114,6 +114,8 @@ Modules with no tables of their own yet: Automation, Audit, Receivables & Payabl
 | [home_dashboard_layout](dashboard.md#home_dashboard_layout) | Dashboard | 9 | 0 |
 | [indicator_change](indicators.md#indicator_change) | Indicators | 7 | 0 |
 | [indicator_stamp](indicators.md#indicator_stamp) | Indicators | 2 | 0 |
+| [integrity_check_run](billing.md#integrity_check_run) | Billing | 11 | 0 |
+| [integrity_finding](billing.md#integrity_finding) | Billing | 9 | 0 |
 | [invoice](billing.md#invoice) | Billing | 34 | 6 |
 | [invoice_event](billing.md#invoice_event) | Billing | 8 | 0 |
 | [invoice_series](billing.md#invoice_series) | Billing | 18 | 1 |
