@@ -26,6 +26,17 @@ internal sealed class ProfessionalDirectory(TimeExpenseDbContext db, IPersonDire
         });
     }
 
+    public async Task<IReadOnlyList<Guid>> IdsOfPersonsAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken)
+    {
+        var result = new List<Guid>();
+        foreach (var chunk in personIds.Distinct().Chunk(500))
+        {
+            result.AddRange(await db.Professionals.AsNoTracking().Where(p => chunk.Contains(p.PersonId)).Select(p => p.Id).ToListAsync(cancellationToken));
+        }
+
+        return result;
+    }
+
     public async Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken)
     {
         var result = new Dictionary<string, Guid>(StringComparer.Ordinal);

@@ -42,6 +42,10 @@ public static class BillingModule
         services.AddScoped<ValuationChecks>();
         services.AddScoped<IValuationReadiness, ValuationReadiness>();
         services.AddOutboxHandler<ValuationOutboxHandler>();
+        services.AddScoped<Application.Prebills.PrebillSectionNamesRefresh>();
+        services.AddOutboxHandler<Application.Prebills.MatterChangedHandler>(); // the sections' names (ux-v2 §11, step 8b2c)
+        services.AddOutboxHandler<Application.Prebills.PersonRenamedHandler>();
+        services.AddOutboxHandler<Application.Prebills.ProfessionalRenamedHandler>();
         // invoices.md §3.4.1 (plan step 4c): Time & Expense pages a Pre-bill's time lines and reports each generation done.
         services.AddScoped<IPrebillLineSources, Application.Invoices.PrebillLineSources>();
         services.AddOutboxHandler<Application.Invoices.PrebillItemStatusDoneHandler>();
@@ -130,6 +134,7 @@ public static class BillingModule
         services.AddScoped<Application.Prebills.PrebillEditTotal>(); // Edit Total and its undo (prebill-review §3.5, §3.8.7, plan step 10)
         services.TryAddSingleton(new Application.Prebills.EditTotalLimits()); // 500 lines synchronous; only tests change it
         services.AddScoped<Application.Prebills.PrebillReviewerFlows>();
+        services.AddScoped<Application.Prebills.UnitMatterSummaries>();
         services.AddScoped<Application.Prebills.PrebillReviewerRights>();
         services.AddScoped<Application.Prebills.PrebillSectionReview>();
         services.TryAddSingleton(new Application.Prebills.PrebillReviewOptions());

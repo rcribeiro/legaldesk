@@ -21,11 +21,12 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// section records its <see cref="ReviewerOrigin"/>. Set-based: two queries for the Matters' routes per 500 Matters, the same for their
 /// parents when there are child Matters, none for the setting (cached), one per 500 Professionals and one read of who may review for
 /// the whole Pre-bill, whatever the number of sections or lines; only when some section's routes give nobody, one more for the Client
-/// and, if its Responsible Partner is new, one Professional read and one read of who may review.
+/// and, if its Responsible Partner is new, one Professional read and one read of who may review. With the flow, the names the navigator
+/// sorts by (<see cref="PrebillMatter.Name"/>, ux-v2 §11 step 8b2c), from the Matters' summaries the emission already read (<see cref="UnitMatterSummaries"/>, no query more) and the Professionals read here.
 /// </summary>
 internal sealed class PrebillReviewerFlows(
-    BillingDbContext db, IMatterDirectory matters, IClientDirectory clients, IProfessionalDirectory professionals, PrebillReviewerRights rights,
-    ITenantSettings settings)
+    BillingDbContext db, IMatterDirectory matters, UnitMatterSummaries summariesRead, IClientDirectory clients, IProfessionalDirectory professionals,
+    PrebillReviewerRights rights, ITenantSettings settings)
 {
     /// <summary>
     /// Sets every section's flow and origin and adds the visibility rows (<see cref="PrebillReviewer"/>) to the context, unsaved.
@@ -38,7 +39,8 @@ internal sealed class PrebillReviewerFlows(
             return 0;
         }
 
-        var routes = (await matters.ReviewersAsync(sections.Select(s => s.MatterId).Distinct().ToList(), ct)).ToDictionary();
+        var matterIds = sections.Select(s => s.MatterId).Distinct().ToList();
+        var routes = (await matters.ReviewersAsync(matterIds, ct)).ToDictionary();
         var parentIds = routes.Values.Select(r => r.ParentMatterId).OfType<Guid>().Where(p => !routes.ContainsKey(p)).Distinct().ToList();
         if (parentIds.Count > 0)
         {
@@ -50,7 +52,8 @@ internal sealed class PrebillReviewerFlows(
 
         var firmDefault = (await settings.GetAsync(ct)).Id(PrebillReviewerSettings.DefaultReviewer);
         var people = routes.Values.SelectMany(r => r.PrebillFlowOrder()).Concat(new[] { firmDefault }.OfType<Guid>()).Distinct().ToList();
-        var mayReview = await WhoMayReviewAsync(people, on, ct);
+        var named = new Dictionary<Guid, ProfessionalSummary>(); // every Professional read here, for the sections' names
+        var mayReview = await WhoMayReviewAsync(people, on, named, ct);
         List<Guid> Eligible(IEnumerable<Guid> candidates) => candidates.Where(mayReview.Contains).Take(PrebillMatter.MaxFlow).ToList();
 
         // The Client is read only when a section's own and parent routes give nobody, so the usual Pre-bill costs no extra query.
@@ -60,15 +63,18 @@ internal sealed class PrebillReviewerFlows(
             clientPartner = (await clients.GetAsync([clientId], ct)).GetValueOrDefault(clientId)?.ResponsiblePartnerId;
             if (clientPartner is { } partner && !people.Contains(partner))
             {
-                mayReview.UnionWith(await WhoMayReviewAsync([partner], on, ct));
+                mayReview.UnionWith(await WhoMayReviewAsync([partner], on, named, ct));
             }
         }
 
+        var summaries = await summariesRead.GetAsync(matterIds, ct); // the names the navigator sorts by (ux-v2 §11, step 8b2c): the emission's own read
         var withoutReviewer = 0;
         foreach (var section in sections)
         {
             var (flow, origin) = Resolve(routes.GetValueOrDefault(section.MatterId), routes, clientPartner, firmDefault, Eligible);
             section.AssignFlow(flow, origin);
+            section.Name(PrebillSectionNames.Of(summaries.GetValueOrDefault(section.MatterId), named));
+            section.NameReviewer(section.ReviewerProfessionalId is { } r ? named.GetValueOrDefault(r)?.Name : null);
             db.PrebillReviewers.AddRange(flow.Select(p => PrebillReviewer.Of(prebillId, section.Position, p)));
             if (flow.Count == 0)
             {
@@ -79,9 +85,22 @@ internal sealed class PrebillReviewerFlows(
         return withoutReviewer;
     }
 
-    private async Task<HashSet<Guid>> WhoMayReviewAsync(IReadOnlyCollection<Guid> people, DateOnly on, CancellationToken ct) =>
-        people.Count == 0 ? []
-            : (await rights.WhoMayReviewAsync((await professionals.GetAsync(people, on, ct)).Values.Where(p => p.Login is not null && p.Active), ct)).ToHashSet();
+    /// <summary>Who of <paramref name="people"/> may review; every Professional read is kept in <paramref name="named"/>.</summary>
+    private async Task<HashSet<Guid>> WhoMayReviewAsync(IReadOnlyCollection<Guid> people, DateOnly on, Dictionary<Guid, ProfessionalSummary> named, CancellationToken ct)
+    {
+        if (people.Count == 0)
+        {
+            return [];
+        }
+
+        var found = await professionals.GetAsync(people, on, ct);
+        foreach (var (id, professional) in found)
+        {
+            named[id] = professional;
+        }
+
+        return (await rights.WhoMayReviewAsync(found.Values.Where(p => p.Login is not null && p.Active), ct)).ToHashSet();
+    }
 
     /// <summary>The first source of ADR-0060 §2 that gives someone who may review (<paramref name="eligible"/> filters a source).</summary>
     internal static (List<Guid> Flow, ReviewerOrigin Origin) Resolve(

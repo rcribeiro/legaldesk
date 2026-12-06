@@ -678,6 +678,7 @@ export function PrebillPage() {
         loadingMore={navState.loadingMore}
         onMore={navState.loadMore}
         refused={navState.refused}
+        sectionNames={prebill.sectionNames ?? false}
         current={matterId}
         segment={segment}
         sort={navQuery.sort}

@@ -199,7 +199,7 @@ erDiagram
     uuid client_id FK
     uuid billing_office_id FK "null"
     uuid batch_unit_id UK "null"
-    etc more_columns "34 more"
+    etc more_columns "35 more"
   }
   prebill_arrangement_claim {
     uuid arrangement_id PK, FK
@@ -255,7 +255,7 @@ erDiagram
   prebill_matter {
     uuid id PK
     uuid prebill_id FK
-    etc more_columns "23 more"
+    etc more_columns "31 more"
   }
   prebill_parity_amount {
     uuid id PK
@@ -1249,6 +1249,7 @@ Checks:
 | `item_status_done` | integer |  |  |  |
 | `item_status_generation` | integer |  |  |  |
 | `line_facts` | boolean |  |  |  |
+| `section_names` | boolean |  |  |  |
 
 Unique: `batch_unit_id`; `prebill_number`.
 
@@ -1509,6 +1510,14 @@ Checks:
 | `state` | character varying(30) |  |  |  |
 | `edited_lines` | integer |  |  |  |
 | `reviewer_origin` | character varying(20) |  |  |  |
+| `client_code` | character varying(120) | yes |  |  |
+| `client_id` | uuid | yes |  |  |
+| `client_name` | character varying(255) | yes |  |  |
+| `matter_code` | character varying(120) | yes |  |  |
+| `matter_title` | character varying(200) | yes |  |  |
+| `responsible_partner_id` | uuid | yes |  |  |
+| `responsible_partner_name` | character varying(255) | yes |  |  |
+| `reviewer_name` | character varying(255) | yes |  |  |
 
 Unique: `prebill_id, "position"`.
 

@@ -490,6 +490,8 @@ export type Prebill = {
   itemStatus?: { generation: number; done: number; progress: number | null } | null;
   /** Its lines carry the Time Entry's facts the entries' filter reads (step 8b2a); false on Pre-bills generated before. */
   lineFacts?: boolean;
+  /** Its sections carry the names the navigator sorts by on the server (step 8b2c); false on older Pre-bills. */
+  sectionNames?: boolean;
 };
 
 export type PrebillLine = {

@@ -23,7 +23,7 @@ import {
   type SectionNav,
 } from "./api";
 import { changeMessages } from "./change-messages";
-import { NAV_SERVER_SORTS, type NavNames } from "./nav-query";
+import { type NavNames, navServerSort } from "./nav-query";
 import { reviewMessages } from "./review-messages";
 import { workspaceMessages } from "./workspace-messages";
 
@@ -46,6 +46,7 @@ export function Navigator({
   loadingMore,
   onMore,
   refused = null,
+  sectionNames = false,
   current,
   segment,
   sort,
@@ -75,6 +76,8 @@ export function Navigator({
   onMore: () => void;
   /** The server refused the sort or filter (a large Pre-bill): said in words, with "Limpar filtros", instead of a skeleton. */
   refused?: { message: string; problems: ApiProblem[] } | null;
+  /** The sections carry the names, so the server sorts a large Pre-bill by reviewer and Client too (step 8b2c). */
+  sectionNames?: boolean;
   /** The open section's Matter, or null on "Todos os casos". */
   current: string | null;
   segment: NavSegment;
@@ -255,7 +258,7 @@ export function Navigator({
               label={col.label}
               sort={sort}
               onSort={onSort}
-              disabledReason={partial && !NAV_SERVER_SORTS.has(col.field) ? m.sortPartial : undefined}
+              disabledReason={partial && !navServerSort(col.field, sectionNames) ? m.sortPartial : undefined}
               className="font-normal"
             />
           ))}
@@ -343,7 +346,13 @@ export function Navigator({
         })}
         {refused ? (
           <li className="px-3 py-3 text-xs" data-testid="nav-refused">
-            <ListError message={refused.message} problems={refused.problems} onClear={onClearView} />
+            <ListError
+              message={
+                refused.problems.some((p) => p.code === "section-names-missing") ? m.sortPartial : refused.message
+              }
+              problems={refused.problems}
+              onClear={onClearView}
+            />
           </li>
         ) : (
           list === null && <li className="m-2 h-8 animate-pulse rounded-sm bg-muted" />

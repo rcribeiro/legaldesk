@@ -65,6 +65,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         PublishValuationChanges();
+        PublishNameChanges();
         if (!ChangesChoices())
         {
             return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -102,6 +103,30 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         ChangeTracker.DetectChanges();
         return ChangeTracker.Entries().Any(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
             && e.Entity is ActivityType or Professional or ProfessionalPeriod);
+    }
+
+    /// <summary>
+    /// A Professional whose name changed (display name, or moved to another Person): modules that mirror Professionals' names by record
+    /// (Billing's Pre-bill sections, ux-v2 §11) refresh them, through the outbox, in the same transaction.
+    /// </summary>
+    private void PublishNameChanges()
+    {
+        if (SuppressOutbox)
+        {
+            return;
+        }
+
+        var renamed = ChangeTracker.Entries<Professional>()
+            .Where(e => e.State == EntityState.Modified && (Changed(e.Property(p => p.DisplayName)) || Changed(e.Property(p => p.PersonId))))
+            .Select(e => e.Entity.Id);
+        var now = DateTimeOffset.UtcNow;
+        foreach (var scope in OutboxIds.Scopes(ProfessionalRenamed.Professionals, renamed))
+        {
+            Outbox.Add(LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create(ProfessionalRenamed.Kind, scope, now));
+        }
+
+        static bool Changed<TValue>(Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry<Professional, TValue> p) =>
+            p.IsModified && !Equals(p.OriginalValue, p.CurrentValue);
     }
 
     private void PublishValuationChanges()

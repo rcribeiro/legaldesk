@@ -40,8 +40,19 @@ export function navFields(names: NavNames): Record<string, LocalField<NavRow>> {
   };
 }
 
-/** The sort keys the server takes on a Pre-bill of more than one page: columns of the section, never a name. */
+/** The sort keys the server takes on a Pre-bill of more than one page: columns of the section. */
 export const NAV_SERVER_SORTS: ReadonlySet<string> = new Set(["position", "state", "lines", "editedLines", "net"]);
+
+/**
+ * The name sorts the server takes on a Pre-bill whose sections carry the names (`sectionNames`, step 8b2c): the reviewer's and the
+ * partner's names, the Client's code. A Pre-bill generated before them sorts by name only when the list is whole.
+ */
+export const NAV_NAME_SORTS: ReadonlySet<string> = new Set(["client", "reviewer", "partner"]);
+
+/** Whether the server can sort a Pre-bill of more than one page by this key. */
+export function navServerSort(field: string, sectionNames: boolean): boolean {
+  return NAV_SERVER_SORTS.has(field) || (sectionNames && NAV_NAME_SORTS.has(field));
+}
 
 /** The navigator's filter and sort over a list it holds whole, ties in the Pre-bill's order. */
 export function navArrange(

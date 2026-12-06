@@ -24,21 +24,32 @@ internal sealed partial class PrebillService
 
     /// <summary>
     /// The navigator's sort and filter on a large Pre-bill (ux-v2 §6 "Other grids", §11): the columns of <c>prebill_matter</c>, in the
-    /// Pre-bill's <c>(prebill_id, position)</c> range; <c>position</c> is the Pre-bill's order and the tiebreak. Client and Responsible
-    /// Partner are not columns here: <see cref="NavMatchFields"/> match them through the Matter directory. <c>net</c> needs amounts.
+    /// Pre-bill's <c>(prebill_id, position)</c> range; <c>position</c> is the Pre-bill's order and the tiebreak. The reviewer, the
+    /// Responsible Partner and the Client sort by the names mirrored on the section (step 8b2c: the reviewer's and partner's names, the
+    /// Client's code, as the small Pre-bill's sort in the browser does). <c>net</c> needs amounts.
     /// </summary>
     public static readonly ListFields<PrebillMatter> NavFields = new ListFields<PrebillMatter>()
         .Number("position", s => s.Position)
         .Enum("state", s => s.State)
-        .Reference("reviewer", s => s.ReviewerProfessionalId)
+        .Reference("reviewer", s => s.ReviewerProfessionalId, s => s.ReviewerName)
+        .Reference("partner", s => s.ResponsiblePartnerId, s => s.ResponsiblePartnerName)
+        .Reference("client", s => s.ClientId, s => s.ClientCode)
         .Number("lines", s => s.Lines)
         .Number("editedLines", s => s.EditedLines)
         .Boolean("edited", s => s.EditedLines > 0, sortable: false)
         .Number("net", s => s.FeesNet)
         .ThenBy(s => s.Position);
 
-    /// <summary>The navigator's conditions read through the Matter directory: the Matter's Client and its Responsible Partner.</summary>
+    /// <summary>
+    /// The conditions on the names mirrored on the section (<see cref="Prebill.SectionNames"/>): on a Pre-bill generated before them,
+    /// read through the Matter directory instead, as before step 8b2c.
+    /// </summary>
     public static readonly IReadOnlyList<string> NavMatchFields = ["client", "partner"];
+
+    /// <summary>The sorts that need the names mirrored on the section: refused on a Pre-bill generated before them.</summary>
+    public static readonly IReadOnlyList<string> NavNameSorts = ["reviewer", "partner", "client"];
+
+    internal const string SectionNamesMissing = "section-names-missing";
 
     /// <summary>
     /// The navigator's sort and filter from the request: the column conditions for <see cref="NavFields"/>, the Client and partner
@@ -60,7 +71,7 @@ internal sealed partial class PrebillService
             }
 
             var op = parts.Length > 1 ? parts[1] : "";
-            if (op is "empty" or "notEmpty" && parts[0] == "partner")
+            if (op is "empty" or "notEmpty")
             {
                 matches.Add(new NavMatch(parts[0], op, new HashSet<Guid>()));
                 continue;
@@ -78,7 +89,10 @@ internal sealed partial class PrebillService
             matches.Add(new NavMatch(parts[0], op, ids.Select(g => g!.Value).ToHashSet()));
         }
 
-        if (!NavFields.TryParse(sort, others, out var criteria, out var listProblems))
+        // On a Pre-bill with names every condition is a column (criteria); on an older one the Client and partner conditions go
+        // through the Matter directory (matches) over the other columns (legacy).
+        var conditions = (f ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+        if (!NavFields.TryParse(sort, conditions, out var criteria, out var listProblems) || !NavFields.TryParse(sort, others, out var legacy, out _))
         {
             found.AddRange(listProblems);
         }
@@ -90,12 +104,17 @@ internal sealed partial class PrebillService
         {
             found.AddRange(bad.Select(p => p with { Path = "cursor" }));
         }
+        else if (found.Count == 0)
+        {
+            problems = found;
+            return new NavQuery(criteria, matches, cursor) { Legacy = legacy };
+        }
 
         problems = found;
-        return found.Count == 0 ? new NavQuery(criteria, matches, cursor) : null;
+        return null;
     }
 
-    public async Task<PrebillSectionNav?> NavigatorAsync(Guid id, Actor actor, CancellationToken ct, int? after = null, string? segment = null, string? q = null,
+    public async Task<Outcome<PrebillSectionNav>> NavigatorAsync(Guid id, Actor actor, CancellationToken ct, int? after = null, string? segment = null, string? q = null,
         NavQuery? query = null)
     {
         var seg = segment is "mine" or "open" or "done" ? segment : "all";
@@ -108,7 +127,12 @@ internal sealed partial class PrebillService
         IReadOnlyDictionary<Guid, Legal.Contracts.MatterSummary> info;
         if (query is { Active: true })
         {
-            (rows, cursor, info) = await NavQueryAsync(id, me, seg, key, query, ct);
+            if (await NavQueryAsync(id, me, seg, key, query, ct) is not { } found)
+            {
+                return Outcome<PrebillSectionNav>.Invalid("sort", SectionNamesMissing, SectionNamesMissingMessage);
+            }
+
+            (rows, cursor, info) = found;
         }
         else if (key is not null)
         {
@@ -137,7 +161,7 @@ internal sealed partial class PrebillService
 
         if (rows.Count == 0 && (counts is null || counts.All == 0) && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
         {
-            return null;
+            return Outcome<PrebillSectionNav>.Missing();
         }
 
         // The reviewers and the Responsible Partners are named in one call (the filter's Sócio responsável, ux-v2 §6).
@@ -153,33 +177,57 @@ internal sealed partial class PrebillService
         }).ToList();
         var clients = info.Values.GroupBy(m => m.ClientId).Select(g => new PrebillNavClient(g.Key, g.First().ClientCode, g.First().ClientName))
             .OrderBy(c => c.Code, StringComparer.Ordinal).ToList();
-        return new PrebillSectionNav(items,
+        return Outcome<PrebillSectionNav>.Ok(new PrebillSectionNav(items,
             reviewers.Select(p => new PrebillNavReviewer(p.Key, p.Value.Initials, p.Value.Name)).OrderBy(p => p.Name, StringComparer.Ordinal).ToList(), me,
-            next, counts, cursor, clients);
+            next, counts, cursor, clients));
     }
+
+    private const string SectionNamesMissingMessage =
+        "This Pre-bill was generated before its sections carried the names to sort by: sort by reviewer, partner or Client after "
+        + "\"Cancelar e gerar de novo\", or on the sections read so far.";
+
+    /// <summary>The search over the names mirrored on the section (step 8b2c): the Matter's code and title, the Client's code and name.</summary>
+    private static System.Linq.Expressions.Expression<Func<PrebillMatter, bool>> NameSearch(string key) => s =>
+        (s.MatterCode != null && s.MatterCode.Contains(key)) || (s.MatterTitle != null && s.MatterTitle.Contains(key))
+        || (s.ClientCode != null && s.ClientCode.Contains(key)) || (s.ClientName != null && s.ClientName.Contains(key));
+
+    /// <summary>Only sections of a Pre-bill with names (an EXISTS in the page's own query; asked apart only when the page is empty).</summary>
+    private IQueryable<PrebillMatter> WithNames(IQueryable<PrebillMatter> sections, Guid id) =>
+        sections.Where(_ => db.Prebills.Any(p => p.Id == id && p.SectionNames));
+
+    private Task<bool> HasSectionNamesAsync(Guid id, CancellationToken ct) => db.Prebills.AsNoTracking().AnyAsync(p => p.Id == id && p.SectionNames, ct);
 
     private static readonly System.Linq.Expressions.Expression<Func<PrebillMatter, NavData>> NavColumns =
         s => new NavData(s.MatterId, s.Position, s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Lines, s.Minutes, s.FeesNet, s.EditedLines);
 
     /// <summary>
     /// A sorted or filtered page of a large Pre-bill's navigator (§11): a keyset page of ≤ <see cref="NavPage"/> sections in the
-    /// requested order with the column conditions (one query, then the names). With a search or a Client or partner condition, the
-    /// sections are read 400 at a time with their Matters, as the search does, until a page of matches is full or
-    /// <see cref="NavSearchScan"/> sections were read; the cursor then says where to go on (the last section looked at).
+    /// requested order with the column conditions, the search and the Client and partner conditions on the names mirrored on the section
+    /// (step 8b2c; one query, then the names to show). On a Pre-bill generated before those names (<see cref="Prebill.SectionNames"/>),
+    /// the search and the Client and partner conditions read the sections 400 at a time with their Matters, as before, until a page of
+    /// matches is full or <see cref="NavSearchScan"/> sections were read; the cursor then says where to go on. A name sort there: null.
     /// </summary>
-    private async Task<(List<NavData> Rows, string? Cursor, IReadOnlyDictionary<Guid, Legal.Contracts.MatterSummary> Info)> NavQueryAsync(
+    private async Task<(List<NavData> Rows, string? Cursor, IReadOnlyDictionary<Guid, Legal.Contracts.MatterSummary> Info)?> NavQueryAsync(
         Guid id, Guid? me, string seg, string? key, NavQuery query, CancellationToken ct)
     {
-        var criteria = query.Criteria;
-        var source = criteria.Filter(NavSections(id, me, seg));
-        if (key is null && query.Matches.Count == 0)
+        var named = key is not null || query.Matches.Count > 0 || query.Criteria.Sort.Any(k => NavNameSorts.Contains(k.Field.Name));
+        var sections = query.Criteria.Filter(NavSections(id, me, seg));
+        sections = key is null ? sections : sections.Where(NameSearch(key));
+        var page = await query.Criteria.PageAsync(named ? WithNames(sections, id) : sections, db.Database, NavColumns, query.Cursor, NavPage, ct);
+        if (page.Items.Count > 0 || !named || await HasSectionNamesAsync(id, ct))
         {
-            var page = await criteria.PageAsync(source, db.Database, NavColumns, query.Cursor, NavPage, ct);
             var rows = page.Items.ToList();
             var names = rows.Count == 0 ? new Dictionary<Guid, Legal.Contracts.MatterSummary>() : await matters.GetAsync(rows.Select(r => r.MatterId).ToList(), ct);
             return (rows, page.Next, names);
         }
 
+        if (query.Criteria.Sort.Any(k => NavNameSorts.Contains(k.Field.Name)))
+        {
+            return null;
+        }
+
+        var criteria = query.Legacy;
+        var source = criteria.Filter(NavSections(id, me, seg));
         var found = new List<NavData>();
         var info = new Dictionary<Guid, Legal.Contracts.MatterSummary>();
         var after = query.Cursor;
@@ -287,12 +335,29 @@ internal sealed partial class PrebillService
     }
 
     /// <summary>
-    /// A search over a large Pre-bill: the segment's sections after <paramref name="after"/>, 400 at a time with their Matters' names,
-    /// until a page of matches is full or <see cref="NavSearchScan"/> sections were read; then <c>next</c> says where to go on.
+    /// A search over a large Pre-bill: the segment's sections after <paramref name="after"/> whose mirrored names hold the text (step
+    /// 8b2c). On a Pre-bill generated before those names, 400 at a time with their Matters' names, until a page of matches is full or
+    /// <see cref="NavSearchScan"/> sections were read; then <c>next</c> says where to go on.
     /// </summary>
     private async Task<(List<NavData> Rows, int? Next, IReadOnlyDictionary<Guid, Legal.Contracts.MatterSummary> Info)> NavSearchAsync(
         Guid id, Guid? me, string seg, int? after, string key, CancellationToken ct)
     {
+        // The names mirrored on the section (step 8b2c): one seek in position order.
+        var hits = await WithNames(NavSections(id, me, seg).Where(s => s.Position > (after ?? 0)).Where(NameSearch(key)), id)
+            .OrderBy(s => s.Position).Take(NavPage + 1).Select(NavColumns).ToListAsync(ct);
+        if (hits.Count > 0 || await HasSectionNamesAsync(id, ct))
+        {
+            int? more = null;
+            if (hits.Count > NavPage)
+            {
+                hits.RemoveAt(NavPage);
+                more = hits[^1].Position;
+            }
+
+            return (hits, more, hits.Count == 0 ? new Dictionary<Guid, Legal.Contracts.MatterSummary>() : await matters.GetAsync(hits.Select(r => r.MatterId).ToList(), ct));
+        }
+
+        // A Pre-bill generated before the names: its Matters' names, 400 sections at a time.
         var found = new List<NavData>();
         var info = new Dictionary<Guid, Legal.Contracts.MatterSummary>();
         var from = after ?? 0;
@@ -414,6 +479,9 @@ internal sealed partial class PrebillService
 /// </summary>
 public sealed record NavQuery(ListCriteria<PrebillMatter> Criteria, IReadOnlyList<NavMatch> Matches, string? Cursor)
 {
+    /// <summary>The column criteria without the Client and partner conditions, for a Pre-bill generated before the names (step 8b2c).</summary>
+    public required ListCriteria<PrebillMatter> Legacy { get; init; }
+
     public bool Active => Criteria.Sort.Count > 0 || Criteria.Conditions.Count > 0 || Matches.Count > 0 || Cursor is not null;
 }
 

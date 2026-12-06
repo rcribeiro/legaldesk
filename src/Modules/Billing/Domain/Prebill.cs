@@ -1,4 +1,5 @@
 using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 
 namespace LegalDesk.Modules.Billing.Domain;
 
@@ -189,6 +190,13 @@ public sealed class Prebill : IVersioned
     /// </summary>
     public bool LineFacts { get; private set; }
 
+    /// <summary>
+    /// Its sections carry the names the navigator sorts and filters by on the server (<see cref="PrebillMatter.ClientName"/>; ux-v2
+    /// §11, step 8b2c): true for every Pre-bill generated since. False on older ones (the column's default): their navigator keeps
+    /// reading the Matter directory for Cliente, Sócio responsável and the search, and refuses the name sorts.
+    /// </summary>
+    public bool SectionNames { get; private set; }
+
     /// <summary>The difference the revaluations would make, in the Pre-bill's currency.</summary>
     public decimal? ValuesChangedBy { get; private set; }
 
@@ -337,6 +345,7 @@ public sealed class Prebill : IVersioned
             GeneratedAt = now,
             Version = 1,
             LineFacts = true,
+            SectionNames = true,
         };
 
     /// <summary>Totals are sums of the stored, rounded amounts of the sections; never rounded again (spec §3.6 step 7).</summary>
@@ -453,6 +462,40 @@ public sealed class PrebillMatter
     /// <summary>Where the flow came from at generation (ADR-0060); delegations and second reviews don't change it.</summary>
     public ReviewerOrigin ReviewerOrigin { get; private set; } = ReviewerOrigin.None;
 
+    /// <summary>
+    /// The names the navigator sorts, filters and searches by on a large Pre-bill (docs/specs/prebill-review-ux-v2.md §11, step 8b2c):
+    /// a read-only mirror of the Matter directory and the Professionals, each text as its search key (<see cref="ListText.SearchKey"/>),
+    /// written at generation and refreshed through the outbox (<c>matter-changed</c>, <c>person-renamed</c>, <c>professional-renamed</c>)
+    /// and by every reviewer change. Nothing shows them: screens name the section from the directories. All null on a Pre-bill generated
+    /// before they existed (<see cref="Prebill.SectionNames"/> false).
+    /// </summary>
+    public Guid? ClientId { get; private set; }
+
+    /// <summary>The Client's code, as a search key.</summary>
+    public string? ClientCode { get; private set; }
+
+    /// <summary>The Client's name, as a search key.</summary>
+    public string? ClientName { get; private set; }
+
+    /// <summary>The Matter's code, as a search key.</summary>
+    public string? MatterCode { get; private set; }
+
+    /// <summary>The Matter's title, as a search key.</summary>
+    public string? MatterTitle { get; private set; }
+
+    /// <summary>The Matter's Responsible Partner (a Professional).</summary>
+    public Guid? ResponsiblePartnerId { get; private set; }
+
+    /// <summary>The Responsible Partner's name, as a search key.</summary>
+    public string? ResponsiblePartnerName { get; private set; }
+
+    /// <summary>The Section Reviewer's name (<see cref="ReviewerProfessionalId"/>), as a search key.</summary>
+    public string? ReviewerName { get; private set; }
+
+    public const int CodeKeyMaxLength = 120;
+    public const int NameKeyMaxLength = 255;
+    public const int TitleKeyMaxLength = 200;
+
     public PrebillSectionState State { get; private set; }
     public string? ConcludedBy { get; private set; }
     public DateTimeOffset? ConcludedAt { get; private set; }
@@ -488,6 +531,26 @@ public sealed class PrebillMatter
     public const int FlowMaxLength = 1400;
 
     public const int TextMaxLength = 2000;
+
+    /// <summary>The names mirrored for the navigator (generation and the outbox's refresh): each text as its search key, cut to its column.</summary>
+    internal void Name(SectionNameSet names)
+    {
+        var keyed = names.Keyed();
+        ClientId = keyed.ClientId;
+        ClientCode = keyed.ClientCode;
+        ClientName = keyed.ClientName;
+        MatterCode = keyed.MatterCode;
+        MatterTitle = keyed.MatterTitle;
+        ResponsiblePartnerId = keyed.ResponsiblePartnerId;
+        ResponsiblePartnerName = keyed.ResponsiblePartnerName;
+    }
+
+    /// <summary>The Section Reviewer's name, after generation and every act that changes who reviews.</summary>
+    internal void NameReviewer(string? name) => ReviewerName = Key(name, NameKeyMaxLength);
+
+    /// <summary>A text as the mirror keeps it: its search key, at most <paramref name="max"/> characters.</summary>
+    public static string? Key(string? text, int max) => ListText.SearchKey(text) is { } key ? key.Length > max ? key[..max] : key : null;
+
 
     /// <summary>Generation: the flow, its first step as Section Reviewer, and where it came from (none when empty).</summary>
     internal void AssignFlow(IReadOnlyList<Guid> flow, ReviewerOrigin origin)
@@ -623,6 +686,20 @@ public sealed class PrebillMatter
         Expenses = expenses,
         Lines = lines,
         Minutes = minutes,
+    };
+}
+
+/// <summary>The names a section mirrors (<see cref="PrebillMatter.Name"/>), as the directories give them.</summary>
+internal sealed record SectionNameSet(Guid? ClientId, string? ClientCode, string? ClientName, string? MatterCode, string? MatterTitle, Guid? ResponsiblePartnerId, string? ResponsiblePartnerName)
+{
+    /// <summary>The same names as the columns keep them: search keys, cut to their columns.</summary>
+    public SectionNameSet Keyed() => this with
+    {
+        ClientCode = PrebillMatter.Key(ClientCode, PrebillMatter.CodeKeyMaxLength),
+        ClientName = PrebillMatter.Key(ClientName, PrebillMatter.NameKeyMaxLength),
+        MatterCode = PrebillMatter.Key(MatterCode, PrebillMatter.CodeKeyMaxLength),
+        MatterTitle = PrebillMatter.Key(MatterTitle, PrebillMatter.TitleKeyMaxLength),
+        ResponsiblePartnerName = PrebillMatter.Key(ResponsiblePartnerName, PrebillMatter.NameKeyMaxLength),
     };
 }
 

@@ -69,12 +69,40 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     /// </summary>
     private void PublishNameChanges()
     {
-        var renamed = ChangeTracker.Entries<Person>().Any(e => e.State == EntityState.Modified && e.Property(p => p.Name).IsModified
-            && !string.Equals(e.Property(p => p.Name).OriginalValue, e.Property(p => p.Name).CurrentValue, StringComparison.Ordinal));
-        if (renamed)
+        var renamed = ChangeTracker.Entries<Person>().Where(e => e.State == EntityState.Modified && e.Property(p => p.Name).IsModified
+            && !string.Equals(e.Property(p => p.Name).OriginalValue, e.Property(p => p.Name).CurrentValue, StringComparison.Ordinal))
+            .Select(e => e.Entity.Id).ToList();
+        var now = DateTimeOffset.UtcNow;
+        if (renamed.Count > 0)
         {
             Outbox.Add(LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create(
-                LegalDesk.Modules.Legal.Contracts.PersonNamesChanged.Kind, LegalDesk.Modules.Legal.Contracts.PersonNamesChanged.Scope, DateTimeOffset.UtcNow));
+                LegalDesk.Modules.Legal.Contracts.PersonNamesChanged.Kind, LegalDesk.Modules.Legal.Contracts.PersonNamesChanged.Scope, now));
+        }
+
+        // The same renames by Person, and the Matters whose code, title, Client or Responsible Partner changed, or whose Client's code
+        // did, for modules that mirror those names by record (Billing's Pre-bill sections, ux-v2 §11).
+        AddScopes(LegalDesk.Modules.Legal.Contracts.PersonRenamed.Kind, LegalDesk.Modules.Legal.Contracts.PersonRenamed.Persons, renamed, now);
+        var matters = ChangeTracker.Entries<Matter>().Where(e => e.State == EntityState.Modified
+                && (Changed(e, nameof(Matter.Code)) || Changed(e, nameof(Matter.Title)) || Changed(e, nameof(Matter.ClientId)) || Changed(e, nameof(Matter.ResponsiblePartnerId))))
+            .Select(e => e.Entity.Id);
+        AddScopes(LegalDesk.Modules.Legal.Contracts.MatterChanged.Kind, LegalDesk.Modules.Legal.Contracts.MatterChanged.Matters, matters, now);
+        // A Client's code, or its Person (a merge moves the Client to the kept Person, whose name it then shows).
+        var clients = ChangeTracker.Entries<Client>().Where(e => e.State == EntityState.Modified && (Changed(e, nameof(Client.Code)) || Changed(e, nameof(Client.PersonId))))
+            .Select(e => e.Entity.Id);
+        AddScopes(LegalDesk.Modules.Legal.Contracts.MatterChanged.Kind, LegalDesk.Modules.Legal.Contracts.MatterChanged.Clients, clients, now);
+    }
+
+    private static bool Changed(EntityEntry entry, string property)
+    {
+        var p = entry.Property(property);
+        return p.IsModified && !Equals(p.OriginalValue, p.CurrentValue);
+    }
+
+    private void AddScopes(string kind, string name, IEnumerable<Guid> ids, DateTimeOffset now)
+    {
+        foreach (var scope in LegalDesk.Platform.Messaging.Contracts.OutboxIds.Scopes(name, ids))
+        {
+            Outbox.Add(LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create(kind, scope, now));
         }
     }
 

@@ -353,6 +353,8 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             db.PrebillMatters.AddRange(sections);
             await db.SaveChangesAsync(ct);
             id = prebill.Id;
+            // First as a Pre-bill generated before the sections carried names (step 8b2c): the directory scan below.
+            await db.Prebills.Where(p => p.Id == id).ExecuteUpdateAsync(u => u.SetProperty(p => p.SectionNames, false), ct);
         }
 
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/me/access", ct)).StatusCode);
@@ -443,7 +445,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var others = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/sections/nav?f=client:notIn:{clientId}&sort=-net", ct))!;
         Assert.Empty(others["items"]!.AsArray());
         Assert.Null((string?)others["cursor"]);
-        // The Client and partner scan's cost, outside the page budget but bounded: one chunk (sections 1,001–1,200) against three (all
+        // The Client and partner scan's cost on a Pre-bill without names, outside the page budget but bounded: one chunk (sections 1,001–1,200) against three (all
         // 1,200) gives the commands per 400 sections read; at the scan cap (5,000 sections, 13 chunks) it stays within 8 + 2 per chunk.
         var (oneChunk, ofOne) = await admin.CountedGetAsync($"/api/prebills/{id}/sections/nav?f=client:notIn:{clientId}&f=net:gt:2000", ct);
         var (threeChunks, ofThree) = await admin.CountedGetAsync($"/api/prebills/{id}/sections/nav?f=client:notIn:{clientId}", ct);
@@ -456,11 +458,58 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         TestContext.Current.TestOutputHelper?.WriteLine($"Client scan: {ofOne} commands for 1 chunk, {ofThree} for 3, {perChunk} per chunk, {atCap} at the cap");
         Assert.Equal(ofThree - ofOne, 2 * perChunk); // linear in the sections read: nothing per row
         Assert.InRange(perChunk, 1, 2);
-        Assert.True(atCap <= QueryBudgets.Of(key) + 2 * chunksAtCap, $"The Client scan at its cap would run {atCap} commands.");
-        // Refused: a sort the server can't do over a large Pre-bill (by name), a cursor of another order, an unknown field.
-        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/sections/nav?sort=reviewer", ct)).StatusCode);
+        // + 2: on a Pre-bill without names, the column query and the flag read that find none come first (step 8b2c).
+        Assert.True(atCap <= QueryBudgets.Of(key) + 2 + 2 * chunksAtCap, $"The Client scan at its cap would run {atCap} commands.");
+        // Refused: a sort by name on a Pre-bill without the names (422 section-names-missing), a cursor of another order, an unknown field.
+        using (var byName = await admin.GetAsync($"/api/prebills/{id}/sections/nav?sort=reviewer", ct))
+        {
+            Assert.Equal((HttpStatusCode)422, byName.StatusCode);
+            Assert.Contains(PrebillService.SectionNamesMissing, await byName.Content.ReadAsStringAsync(ct));
+        }
+
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/sections/nav?sort=lines&cursor={(string)ofNet!}", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/sections/nav?f=client:in:x", ct)).StatusCode);
+
+        // The same Pre-bill with the names on its sections (step 8b2c): six reviewers' names in turn, section 700 naming the real Matter
+        // and Client. The name sort walks every section by keyset, and the Client filter and the search are one page query each.
+        await using (var scope = api.Services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            await db.Prebills.Where(p => p.Id == id).ExecuteUpdateAsync(u => u.SetProperty(p => p.SectionNames, true), ct);
+            for (var k = 0; k < 6; k++)
+            {
+                var name = $"REVISOR {k}";
+                await db.PrebillMatters.Where(x => x.PrebillId == id && x.Position % 6 == k).ExecuteUpdateAsync(u => u.SetProperty(x => x.ReviewerName, name), ct);
+            }
+
+            var real = Guid.Parse((string)matter["id"]!);
+            Guid? clientGuid = Guid.Parse(clientId);
+            await db.PrebillMatters.Where(x => x.PrebillId == id && x.MatterId == real).ExecuteUpdateAsync(u => u
+                .SetProperty(x => x.ClientId, clientGuid).SetProperty(x => x.ClientName, "EMPRESA FICTICIA DE MASSA").SetProperty(x => x.MatterTitle, "CONTENCIOSO DE MASSA FICTICIO"), ct);
+        }
+
+        var byReviewer = new List<int>();
+        var reviewerPage = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?sort=reviewer", ct);
+        while (true)
+        {
+            byReviewer.AddRange(reviewerPage["items"]!.AsArray().Select(x => (int)x!["position"]!));
+            if ((string?)reviewerPage["cursor"] is not { } cursor)
+            {
+                break;
+            }
+
+            reviewerPage = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?sort=reviewer&cursor={cursor}", ct);
+        }
+
+        Assert.Equal(Enumerable.Range(0, 6).SelectMany(k => Enumerable.Range(1, Many).Where(n => n % 6 == k)), byReviewer);
+        var named = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?f=client:in:{clientId}&sort=-net", ct);
+        Assert.Equal(700, (int)Assert.Single(named["items"]!.AsArray())!["position"]!);
+        Assert.Null((string?)named["cursor"]);
+        var massa = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?q=massa", ct);
+        Assert.Equal(700, (int)Assert.Single(massa["items"]!.AsArray())!["position"]!);
+        Assert.Null((int?)massa["next"]);
+        var none = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?q=inexistente", ct);
+        Assert.Empty(none["items"]!.AsArray());
     }
 
     /// <summary>
@@ -521,7 +570,26 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             for (var k = 0; k < reviewers.Length; k++)
             {
                 Guid? reviewer = reviewers[k];
-                await db.PrebillMatters.Where(s => s.PrebillId == id && s.Position % 9 == k).ExecuteUpdateAsync(u => u.SetProperty(s => s.ReviewerProfessionalId, reviewer), ct);
+                var name = $"REVISOR {(k * 5) % 8}"; // names in another order than the ids
+                await db.PrebillMatters.Where(s => s.PrebillId == id && s.Position % 9 == k)
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.ReviewerProfessionalId, reviewer).SetProperty(s => s.ReviewerName, name), ct);
+            }
+
+            // The names mirrored for the navigator (step 8b2c): 40 Clients' codes and 12 Responsible Partners' names, scattered.
+            for (var k = 0; k < 40; k++)
+            {
+                Guid? clientOf = Guid.NewGuid();
+                var code = $"{(k * 17) % 40:D4}";
+                await db.PrebillMatters.Where(s => s.PrebillId == id && s.Position % 40 == k)
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.ClientId, clientOf).SetProperty(s => s.ClientCode, code), ct);
+            }
+
+            for (var k = 0; k < 12; k++)
+            {
+                Guid? partner = Guid.NewGuid();
+                var name = $"SOCIO {(k * 7) % 12:D2}";
+                await db.PrebillMatters.Where(s => s.PrebillId == id && s.Position % 13 == k)
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.ResponsiblePartnerId, partner).SetProperty(s => s.ResponsiblePartnerName, name), ct);
             }
         }
 
@@ -552,7 +620,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             return (page, times[(int)Math.Ceiling(0.95 * Runs) - 1], times[Runs / 2]);
         }
 
-        foreach (var sort in new[] { "state", "-state", "lines", "-lines", "net", "-net", "editedLines", "-editedLines" })
+        foreach (var sort in new[] { "state", "-state", "lines", "-lines", "net", "-net", "editedLines", "-editedLines", "reviewer", "-reviewer", "partner", "-partner", "client", "-client" })
         {
             var (first, firstP95, firstMedian) = await TimeAsync($"/api/prebills/{id}/sections/nav?sort={sort}");
             Assert.Equal(PrebillNavPage, first["items"]!.AsArray().Count);
@@ -569,7 +637,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             Assert.True(firstP95 < NavSortP95 && deepP95 < NavSortP95, $"sort={sort}: p95 {firstP95:F0} / {deepP95:F0} ms over {NavSortP95} ms.");
         }
 
-        // The reviewer filter (a column condition: the sort by reviewer is by name, refused above 400 sections), sorted by amount.
+        // The reviewer filter (a column condition), sorted by amount.
         var (ofReviewer, reviewerP95, reviewerMedian) = await TimeAsync($"/api/prebills/{id}/sections/nav?f=reviewer:in:{reviewers[3]}&sort=-net");
         Assert.Equal(PrebillNavPage, ofReviewer["items"]!.AsArray().Count);
         Assert.All(ofReviewer["items"]!.AsArray(), x => Assert.Equal(reviewers[3].ToString(), (string?)x!["reviewerId"]));

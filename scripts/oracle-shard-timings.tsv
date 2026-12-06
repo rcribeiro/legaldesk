@@ -62,7 +62,7 @@ IntentionalDivergenceCatalogueTests	65
 InvoiceApiTests	220
 InvoiceContactPersonApiTests	221
 InvoiceContactsApiTests	360
-InvoiceFromDraftsTests	244
+InvoiceFromDraftsTests	900
 InvoiceListApiTests	92
 InvoiceSeriesApiTests	190
 InvoiceSeriesConformanceTests	0
@@ -133,10 +133,10 @@ PrebillItemStatusTests	100
 PrebillLayersTests	2
 PrebillMathTests	3
 PrebillParityTests	0
-PrebillReadScaleTests	600
+PrebillReadScaleTests	700
 PrebillRecomputeApiTests	248
 PrebillReviewEditsApiTests	184
-PrebillSectionReviewApiTests	117
+PrebillSectionReviewApiTests	150
 PrebillSetBasedPropertyTests	105
 PrebillSetBasedTests	24
 PrebillSnapshotJsonTests	0

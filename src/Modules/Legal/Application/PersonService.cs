@@ -451,6 +451,18 @@ internal sealed class ClientDirectory(LegalDbContext db) : IClientDirectory
         return result;
     }
 
+    public async Task<IReadOnlyList<ClientSummary>> OfPersonsAsync(IReadOnlyCollection<Guid> personIds, CancellationToken ct)
+    {
+        var result = new List<ClientSummary>();
+        foreach (var chunk in personIds.Distinct().Chunk(500))
+        {
+            result.AddRange(await db.Clients.AsNoTracking().Where(c => chunk.Contains(c.PersonId))
+                .Select(c => new ClientSummary(c.Id, c.Code, c.Person.Name, c.PersonId)).ToListAsync(ct));
+        }
+
+        return result;
+    }
+
     public async Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken ct)
     {
         var result = new Dictionary<string, Guid>(StringComparer.Ordinal);
