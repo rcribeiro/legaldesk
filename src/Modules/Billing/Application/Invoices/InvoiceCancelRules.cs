@@ -78,7 +78,7 @@ internal static class CarriedBalanceRule
 
     /// <summary>
     /// Counted as issued: <i>Faturada</i>, <i>Emitindo</i>, and the states committed to issue that no re-spread reaches before it (forwarded,
-    /// draft issued); the builder's reading of B4-gap (b), for the owner to confirm (§3.7.5 (vii)).
+    /// draft issued); owner decision of 5 Dec on B4-gap (b) (§3.7.5 (vii)).
     /// </summary>
     private static readonly PrebillState[] Issued =
         [PrebillState.Invoiced, PrebillState.Issuing, PrebillState.ForwardedDraft, PrebillState.DraftIssued, PrebillState.ForwardedInvoice];
