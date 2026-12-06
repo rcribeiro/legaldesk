@@ -196,6 +196,10 @@ internal static class PrebillEndpoints
             var outcome = await service.StartAsync(request, Actor(http, access), access.ActiveProfile?.Id, http.Request.Headers["Idempotency-Key"].FirstOrDefault(), ct);
             return BatchHttp(outcome, accepted: true);
         }).RequirePermission(Permissions.PrebillBatchesRun);
+        // Whether a batch may start now (ADR-0060 §3): { refusal: null } or { refusal: { code, message } }, the rule POST applies.
+        batches.MapGet("/readiness", async (PrebillBatchService service, CancellationToken ct) =>
+            Results.Ok(new { refusal = await service.RefusalAsync(ct) is { } r ? new { code = r.Code, message = r.Message } : null }))
+            .RequirePermission(Permissions.PrebillBatchesRun);
         // The User's batches, or everyone's with prebill-batches.view-all and everyone=true (ADR-0047 §14).
         batches.MapGet("/", async (string? tab, bool? everyone, string? after, int? pageSize, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
             Results.Ok(await service.ListAsync(tab, everyone ?? false, after, pageSize ?? 25, await ActorAsync(http), ct)))

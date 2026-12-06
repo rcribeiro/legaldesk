@@ -180,7 +180,7 @@ export const workspaceMessages = defineMessages({
     originParentMatter: "from the parent matter",
     originArrangement: "from the billing arrangement",
     originClient: "from the client's responsible attorney",
-    originFirmDefault: "firm's default reviewer",
+    originFirmDefault: "from the firm's default reviewer",
     originHelp:
       "At generation, the matter went to the first who may review pre-bills: the matter reviewer, the responsible attorney and the additional reviewers; the parent matter; the client's responsible attorney; and, last, the firm's default reviewer.",
     conclude: "Mark done",

@@ -23,6 +23,7 @@ import {
   type PrebillUnit,
   type PrebillUnitOutcome,
   type PrebillUnitPage,
+  withoutReviewerPath,
 } from "./api";
 import { prebillMessages } from "./messages";
 import { useGet } from "./use-get";
@@ -414,7 +415,7 @@ function UnitRow({
         )}
         {(unit.sectionsWithoutReviewer ?? 0) > 0 && unit.prebillId && (
           <Link
-            to={`/prebills/${unit.prebillId}?show=matters&reviewer=none`}
+            to={withoutReviewerPath(unit.prebillId)}
             className={`${link} block`}
             data-testid="unit-without-reviewer"
           >

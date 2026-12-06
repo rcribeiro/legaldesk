@@ -1075,3 +1075,16 @@ export function patchNav(nav: SectionNav, matterId: string, review: SectionRevie
     }),
   };
 }
+
+/** Why a Pre-bill Batch would be refused now (ADR-0060 §3), the rule POST /api/prebill-batches applies; null when it may start. */
+export type BatchReadiness = {
+  refusal: { code: "default-reviewer-required" | "default-reviewer-ineligible" | string; message: string } | null;
+};
+
+/**
+ * The Pre-bill on Casos filtered by Sem revisor (ADR-0060 §3), from a batch's unit. `view=all` keeps a User who reviews a section of
+ * that Pre-bill on the list instead of landing on their own section.
+ */
+export function withoutReviewerPath(prebillId: string): string {
+  return `/prebills/${prebillId}?view=all&show=matters&reviewer=none`;
+}

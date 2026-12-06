@@ -90,6 +90,8 @@ export const prebillMessages = defineMessages({
     inBatch: "Esta regra já está em um lote em andamento.",
     defaultReviewerRequired:
       "Antes da primeira pré-fatura, um administrador precisa definir o revisor padrão de pré-faturas em Administração › Configurações › Revisão de pré-faturas. Ele revisa os casos em que ninguém mais pode revisar.",
+    defaultReviewerIneligible:
+      "O revisor padrão de pré-faturas não pode mais revisar (inativo, sem usuário ou sem a permissão de revisar pré-faturas). Um administrador precisa escolher outro em Administração › Configurações › Revisão de pré-faturas.",
     seeBatch: "Ver o lote",
     noArrangementsView: "Seu perfil não permite buscar regras de faturamento",
     chooseOne: "Escolha ao menos uma regra ou cliente.",
@@ -420,6 +422,8 @@ export const prebillMessages = defineMessages({
     inBatch: "This arrangement is already in a running batch.",
     defaultReviewerRequired:
       "Before the first pre-bill, an administrator must set the default pre-bill reviewer in Administration › Settings › Pre-bill review. They review the matters nobody else may review.",
+    defaultReviewerIneligible:
+      "The default pre-bill reviewer can no longer review (inactive, without a user, or without the permission to review pre-bills). An administrator must choose another in Administration › Settings › Pre-bill review.",
     seeBatch: "View the batch",
     noArrangementsView: "Your profile can't search billing arrangements",
     chooseOne: "Choose at least one arrangement or client.",
@@ -751,6 +755,8 @@ export const prebillMessages = defineMessages({
     inBatch: "Este acuerdo ya está en un lote en curso.",
     defaultReviewerRequired:
       "Antes de la primera prefactura, un administrador debe definir el revisor predeterminado de prefacturas en Administración › Configuración › Revisión de prefacturas. Revisa los asuntos que nadie más puede revisar.",
+    defaultReviewerIneligible:
+      "El revisor predeterminado de prefacturas ya no puede revisar (inactivo, sin usuario o sin el permiso de revisar prefacturas). Un administrador debe elegir otro en Administración › Configuración › Revisión de prefacturas.",
     seeBatch: "Ver el lote",
     noArrangementsView: "Tu perfil no permite buscar acuerdos de facturación",
     chooseOne: "Elige al menos un acuerdo o cliente.",

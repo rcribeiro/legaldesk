@@ -60,7 +60,7 @@
     "GET /api/shared-entries (20 offers)": 14,
     "POST /api/shared-entries/accept (20 offers)": 230,
     "Pre-bill emission, per unit": 43,
-    "Pre-bill reviewer resolution, per Pre-bill": 10,
+    "Pre-bill reviewer resolution, per Pre-bill": 11,
     "Pre-bill edit, one line": 18,
     "Pre-bill re-spread, one pass": 25,
     "Missing time reminders, a run with nobody due": 5,

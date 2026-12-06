@@ -20,24 +20,54 @@ internal sealed class PrebillReviewerSettings(IProfessionalDirectory professiona
     public const string RequiredMessage =
         "Set the default pre-bill reviewer (Administration › Settings › Pre-bill review) before generating pre-bills: it reviews any matter that has nobody else who may review.";
 
+    /// <summary>The refusal of a batch while the saved default is inactive, has no User, or may not review (ADR-0060 §3).</summary>
+    public const string Ineligible = "default-reviewer-ineligible";
+
+    public const string IneligibleMessage =
+        "The default pre-bill reviewer can no longer review (inactive, without a user, or without the permission to review pre-bills): choose another in Administration › Settings › Pre-bill review before generating pre-bills.";
+
     public IReadOnlyList<TenantSettingDefinition> Definitions { get; } = [new(DefaultReviewer, TenantSettingType.Id)];
 
     public async Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, IReadOnlyCollection<string> keys, CancellationToken ct)
     {
-        if (!keys.Contains(DefaultReviewer) || values.Id(DefaultReviewer) is not { } id)
+        if (!keys.Contains(DefaultReviewer))
         {
             return [];
         }
 
+        // Required before the first batch and never cleared after (review of #343): a change that sends no Professional is refused.
+        if (values.Id(DefaultReviewer) is not { } id)
+        {
+            return [new($"settings.{DefaultReviewer}", Required, "Choose the default pre-bill reviewer: it can be replaced, not removed.")];
+        }
+
+        return await EligibilityAsync(id, ct) switch
+        {
+            null => [],
+            "not-found" => [new($"settings.{DefaultReviewer}", "not-found", "This professional doesn't exist.")],
+            var code => [new($"settings.{DefaultReviewer}", code,
+                "Choose an active professional whose user may review pre-bills (Review my matters on prebills or Review any prebill).")],
+        };
+    }
+
+    /// <summary>
+    /// Why a batch may not start now (ADR-0060 §3), or null: <see cref="Required"/> while no default is saved, <see cref="Ineligible"/>
+    /// when the saved one is inactive, has no User or may not review. Two reads (the Professional, who may review); the setting is cached.
+    /// </summary>
+    public async Task<(string Code, string Message)?> BatchRefusalAsync(TenantSettingValues values, CancellationToken ct) =>
+        values.Id(DefaultReviewer) is not { } id ? (Required, RequiredMessage)
+            : await EligibilityAsync(id, ct) is null ? null
+            : (Ineligible, IneligibleMessage);
+
+    /// <summary>null when <paramref name="id"/> is an active Professional with a User who may review; else "not-found" or <see cref="PrebillReviewerRights.NotPermitted"/>.</summary>
+    private async Task<string?> EligibilityAsync(Guid id, CancellationToken ct)
+    {
         var person = (await professionals.GetAsync([id], clock.Today, ct)).GetValueOrDefault(id);
         if (person is null)
         {
-            return [new($"settings.{DefaultReviewer}", "not-found", "This professional doesn't exist.")];
+            return "not-found";
         }
 
-        return person.Active && person.Login is not null && await rights.MayReviewAsync(person, ct)
-            ? []
-            : [new($"settings.{DefaultReviewer}", PrebillReviewerRights.NotPermitted,
-                "Choose an active professional whose user may review prebills (Review my matters on prebills or Review any prebill).")];
+        return person.Active && person.Login is not null && await rights.MayReviewAsync(person, ct) ? null : PrebillReviewerRights.NotPermitted;
     }
 }

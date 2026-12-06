@@ -97,7 +97,7 @@ In a firm that used SISJURI, both came from SISJURI's preferences (days ahead of
 
 The **default pre-bill reviewer** reviews a matter on a pre-bill when nobody else may review it. At generation, each matter goes to the first who may review pre-bills, in this order: the matter reviewer, the responsible attorney and the matter's additional reviewers; the parent matter (for a child matter); the client's responsible attorney; and, last, this default reviewer. Only active timekeepers with a user whose profile has **Review my matters on prebills** or **Review any prebill** can be chosen.
 
-**It is required before the first pre-bill.** While it is not set, pre-bill generation is refused, with a message that points here. That way no matter is left without someone who may review it. If the default reviewer loses the permission or leaves the firm, they stay saved, the screen shows a warning, and the matters that would depend on them show as **No reviewer**: choose someone else.
+**It is required before the first pre-bill.** While it is not set, pre-bill generation is refused, with a message that points here. That way no matter is left without someone who may review it. It can be replaced but not removed. If the default reviewer loses the permission or leaves the firm, they stay saved and the screen shows a warning, but they count as not set: pre-bill generation is refused until you choose someone else.
 
 ## Invoices
 

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { useApiClient } from "@/api/http";
+import { problemMessages } from "@/api/problem-messages";
+import { problemText } from "@/api/problem-text";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -26,7 +28,8 @@ export function PrebillReviewSettings({
   onSaved: (settings: SettingsResponse) => Promise<void>;
 }) {
   const api = useApiClient();
-  const { m } = useI18n(prebillReviewSettingsMessages);
+  const { m, date } = useI18n(prebillReviewSettingsMessages);
+  const { m: pm } = useI18n(problemMessages);
   const savedId =
     typeof settings?.values[DEFAULT_REVIEWER] === "string" ? (settings.values[DEFAULT_REVIEWER] as string) : null;
   const [picked, setPicked] = useState<ProfessionalOption | null | undefined>(undefined);
@@ -63,7 +66,11 @@ export function PrebillReviewSettings({
       basedOn: settings.version,
       values: { [DEFAULT_REVIEWER]: shown.id },
     });
-    if (!result.ok) return setBanner({ kind: "error", text: result.problems[0]?.message ?? result.message });
+    if (!result.ok)
+      return setBanner({
+        kind: "error",
+        text: result.problems[0] ? problemText(result.problems[0], pm, date) : result.message,
+      });
     setPicked(undefined);
     setSaved(shown);
     setBanner({ kind: "ok", text: m.saved });

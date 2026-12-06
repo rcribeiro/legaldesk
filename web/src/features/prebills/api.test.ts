@@ -19,6 +19,7 @@ import {
   reviewStates,
   sectionActions,
   sectionWhyNot,
+  withoutReviewerPath,
 } from "./api.ts";
 
 test("a batch is polled only while it is preparing or running", () => {
@@ -170,4 +171,12 @@ test("a corrected line's trace is read from its text (billing-methods-m3b.md §3
   assert.equal(trace?.months.length, 1);
   assert.equal(correctionOf(JSON.stringify({ number: 1 })), null);
   assert.equal(correctionOf("not json"), null);
+});
+
+test("the batch's Sem revisor link opens the filtered Casos list, never the User's own section", () => {
+  const params = new URLSearchParams(withoutReviewerPath("p1").split("?")[1]);
+  assert.equal(withoutReviewerPath("p1").split("?")[0], "/prebills/p1");
+  assert.equal(params.get("view"), "all");
+  assert.equal(params.get("show"), "matters");
+  assert.equal(params.get("reviewer"), "none");
 });

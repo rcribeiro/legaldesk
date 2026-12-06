@@ -13,9 +13,17 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// once; the worker expands and runs it. The batch page polls <c>GET /api/prebill-batches/{id}</c>, whose counts come from one
 /// grouped query over the units (ADR-0047 §9).
 /// </summary>
-internal sealed class PrebillBatchService(BillingDbContext db, IJobQueue queue, BillingClock clock, LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings)
+internal sealed class PrebillBatchService(
+    BillingDbContext db, IJobQueue queue, BillingClock clock, LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings, PrebillReviewerSettings reviewerSettings)
 {
     public const string NumberKey = "prebill-batch";
+
+    /// <summary>
+    /// Why a batch would be refused now (ADR-0060 §3), or null: the rule <see cref="StartAsync"/> applies, asked before a batch is
+    /// requested (Gerar pré-faturas shows it up front; Cancelar e gerar de novo asks before cancelling).
+    /// </summary>
+    public async Task<(string Code, string Message)?> RefusalAsync(CancellationToken ct) =>
+        await reviewerSettings.BatchRefusalAsync(await settings.GetAsync(ct), ct);
 
     public async Task<Outcome<PrebillBatchView>> StartAsync(StartBatch request, Actor actor, Guid? profileId, string? idempotencyKey, CancellationToken ct)
     {
@@ -67,12 +75,12 @@ internal sealed class PrebillBatchService(BillingDbContext db, IJobQueue queue, 
             return Outcome<PrebillBatchView>.Invalid(problems);
         }
 
-        // The Default Pre-bill Reviewer is required before a batch is requested (owner decision 2026-12-05, Q3; ADR-0060 §3): it is the
-        // last source a section's reviewer comes from, so no Pre-bill is generated while the firm hasn't named one. Re-runs of a batch
-        // (failures, Billing Issues) follow one that already passed this check.
-        if ((await settings.GetAsync(ct)).Id(PrebillReviewerSettings.DefaultReviewer) is null)
+        // A Default Pre-bill Reviewer who may review is required before every batch, re-runs included (owner decision 2026-12-05, Q3;
+        // ADR-0060 §3): it is the last source a section's reviewer comes from. Unset → default-reviewer-required; saved but inactive,
+        // without a User or without the Permission → default-reviewer-ineligible (it counts as no default).
+        if (await RefusalAsync(ct) is { } refusal)
         {
-            return Outcome<PrebillBatchView>.Invalid("settings", PrebillReviewerSettings.Required, PrebillReviewerSettings.RequiredMessage);
+            return Outcome<PrebillBatchView>.Invalid("settings", refusal.Code, refusal.Message);
         }
 
         var criterion = request.All == true ? PrebillBatchCriterion.All : request.ArrangementIds?.Count > 0 ? PrebillBatchCriterion.Arrangements : PrebillBatchCriterion.Clients;
