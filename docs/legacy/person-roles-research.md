@@ -5,7 +5,7 @@ Read-only. Abbreviations:
 - `BODDL` = `/mnt/e/Projetos/_trunk/LegalDesk/Banco de dados/Oracle/BackOffice LegalDesk 01 - Estrutura Dados.sql`
 - `SYNC` = `/mnt/e/Projetos/_trunk/LegalDesk/Banco de dados/Oracle/Instalação LegalDesk 05 - Sync com Sisjuri.sql`
 - `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`
-- `NEW` = `/home/rcribeiro/src/legaldesk`
+- `NEW` = this repository
 
 ## 1. LD12's Pessoa model
 

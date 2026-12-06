@@ -1,3 +1,3 @@
-# Read by every MSBuild command line (dotnet build/test/restore/watch, here and in CI). docs/ONBOARDING.md, "Memory":
-# build nodes exit after the build instead of lingering for hours (~3 GB on a 16-thread laptop). CI builds once per job.
+# Read by every MSBuild command line (dotnet build/test/restore/watch, here and in CI). docs/LOCAL-DEV.md, "Running on a machine with 16 GB":
+# build nodes exit after the build instead of lingering for hours (~3 GB on a 16-thread machine). CI builds once per job.
 -nodeReuse:false

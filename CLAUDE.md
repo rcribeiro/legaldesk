@@ -29,8 +29,9 @@ The new LegalDesk platform: back-office (replacing TOTVS's SISJURI v11) and fron
 - One task per git worktree and branch. Small PRs that link their Linear issue and carry a label (`feature`, `fix`, `breaking`, `internal`).
 - A new field on an entity with a list (Clients, Matters, Professionals, Time Entries, …) is declared in that list in the same PR: its `ListFields` (filter and sort), its CSV export and the web list's advanced filter, unless the Spec says why not (long text, a CPF, a field only a later slice reads). `ListCoverageTests` enforces it once it exists (`docs/legacy/field-gap-analysis.md` §5).
 - **Docs that are generated stay current.** A schema change commits its regenerated database pages (`make migrate db-diagram` → `docs/architecture/database/`), and a new or changed ADR or Spec commits `make docs-index` (`docs/adr/README.md`, `docs/specs/INDEX.md`); CI fails otherwise. The team's entry point is `docs/README.md`; a change to the stack, a version or a deployment target updates `docs/architecture/tech-stack.md` and its pt-BR twin in the same PR.
+- **README and onboarding stay true.** A PR that changes the Makefile, `compose.yaml`, ports, the toolchain (dev container, versions) or the folder layout updates `README.md`, `docs/README.md` and `docs/ONBOARDING.md` (and `docs/LOCAL-DEV.md`) in the same PR; `scripts/check-docs.mjs` (in `make lint` and CI, docs-only PRs too) fails on a `make` target that does not exist, a port compose does not publish, a broken link, or a `docs/` file the hub does not link.
 - Run the same commands CI runs before opening a PR: `make lint test` (and `make up seed e2e` when you touch the UI or sign-in).
-- Memory (11 GB machine, `docs/ONBOARDING.md` "Memory"): prefer `make build/test/lint`, which use workstation GC, no MSBuild node reuse and shut the build servers down afterwards; after any `dotnet build`/`dotnet test` of your own, run `dotnet build-server shutdown`; run one heavy .NET job at a time.
+- Memory (a 16 GB machine, `docs/LOCAL-DEV.md` "Running on a machine with 16 GB"): prefer `make build/test/lint`, which use workstation GC, no MSBuild node reuse and shut the build servers down afterwards; after any `dotnet build`/`dotnet test` of your own, run `dotnet build-server shutdown`; run one heavy .NET job at a time.
 - CI minutes are paid: push when a change is ready, not every edit (a newer push cancels the running one). Docs-only PRs (`docs/**`, `*.md` outside `web/`) run only the Feature Guide check; `web/**` adds `make lint test e2e`; backend and data code adds Oracle; main always runs everything (rules at the top of `.github/workflows/ci.yml`).
 - Follow the golden module (Clients and Matters) as the template for new modules, once it exists.
 - When unsure about a business rule, stop and ask the Domain Expert; never guess billing, tax or deadline behaviour.
@@ -46,14 +47,14 @@ New engineer: follow `docs/ONBOARDING.md`, then run `/bootstrap` in Claude Code 
 ```bash
 devcontainer up --workspace-folder .   # or VS Code: "Reopen in Container". Toolchain: .NET 10, Node, Playwright
 make up seed                           # start the stack (reinstalls web deps if package-lock.json changed, syncs the Keycloak realm file), provision the synthetic 'demo' Tenant
-make realm-sync                        # re-apply infra/keycloak/realm-dev.json to the existing realm (adds missing demo users, no user loss; docs/ONBOARDING.md)
+make realm-sync                        # re-apply infra/keycloak/realm-dev.json to the existing realm (adds missing demo users, no user loss; docs/LOCAL-DEV.md)
 make lint test e2e                     # what CI runs
 make help                              # every command (down, logs, migrate, format, reset)
 ```
 
 | Service | Local URL | Notes |
 | --- | --- | --- |
-| Web app | http://localhost:5173 | sign in as `ana.admin` (Tenant Admin), `bruno.lawyer` (Advogado), `carla.partner` (Sócio revisor), `diego.billing` (Faturista), `elisa.billingadmin` (Administrador de faturamento), `fabio.finance` (Administrador financeiro), `gabi.paralegal`, `heitor.trainee`, `iris.secretary`, `joao.readonly` (Somente consulta), `lucas.coordinator` (Coordenador) or `marina.manager` (Gerente jurídico); password is `DEMO_USER_PASSWORD` in `.env.local`; their records: `docs/ONBOARDING.md`, "Demo Users" |
+| Web app | http://localhost:5173 | sign in as `ana.admin` (Tenant Admin), `bruno.lawyer` (Advogado), `carla.partner` (Sócio revisor), `diego.billing` (Faturista), `elisa.billingadmin` (Administrador de faturamento), `fabio.finance` (Administrador financeiro), `gabi.paralegal`, `heitor.trainee`, `iris.secretary`, `joao.readonly` (Somente consulta), `lucas.coordinator` (Coordenador) or `marina.manager` (Gerente jurídico); password is `DEMO_USER_PASSWORD` in `.env.local`; their records: `docs/LOCAL-DEV.md`, "Demo Tenant records"; roles: `docs/ONBOARDING.md`, "Demo Users" |
 | API | http://localhost:5080/health | `dotnet watch`, hot reload |
 | Keycloak | http://localhost:8180/admin | realm `legaldesk`, from `infra/keycloak/realm-dev.json`; port 8180 because Windows often reserves 8080 |
 | Mailpit | http://localhost:8025 | all outgoing e-mail |
