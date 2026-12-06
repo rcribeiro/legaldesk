@@ -113,10 +113,12 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
         var i = 0;
         while (i < recording.Statements.Count)
         {
-            // Consecutive statements EF ran in one transaction run in one transaction again; the rest one by one.
-            var transactional = recording.Statements[i].InTransaction;
+            // The statements EF ran in one transaction run in one transaction again, transaction by transaction as EF ran them;
+            // the rest one by one.
+            var transaction = recording.Statements[i].Transaction;
+            var transactional = transaction != 0;
             var j = i;
-            while (j < recording.Statements.Count && recording.Statements[j].InTransaction == transactional && transactional)
+            while (j < recording.Statements.Count && transactional && recording.Statements[j].Transaction == transaction)
             {
                 j++;
             }
@@ -127,11 +129,11 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
             }
 
             var batch = recording.Statements.Skip(i).Take(j - i).Select(s => s.Sql.Replace(from, to, StringComparison.Ordinal)).ToList();
-            await using var transaction = transactional ? await connection.BeginTransactionAsync(cancellationToken) : null;
-            await ExecutePostgresAsync((NpgsqlConnection)connection, (NpgsqlTransaction?)transaction, batch, cancellationToken);
-            if (transaction is not null)
+            await using var replayTransaction = transactional ? await connection.BeginTransactionAsync(cancellationToken) : null;
+            await ExecutePostgresAsync((NpgsqlConnection)connection, (NpgsqlTransaction?)replayTransaction, batch, cancellationToken);
+            if (replayTransaction is not null)
             {
-                await transaction.CommitAsync(cancellationToken);
+                await replayTransaction.CommitAsync(cancellationToken);
             }
 
             i = j;
@@ -279,7 +281,8 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
 
     private sealed record Recording(string Template, IReadOnlyList<Statement> Statements, OracleReplay.DataPlan Data);
 
-    private sealed record Statement(string Sql, bool InTransaction, TimeSpan Took);
+    /// <summary>A recorded statement; <c>Transaction</c> numbers the EF transaction it ran in (from 1), 0 for none.</summary>
+    private sealed record Statement(string Sql, int Transaction, TimeSpan Took);
 
     /// <summary>
     /// Records the statements that change the schema: what EF runs with ExecuteNonQuery (the migrations' commands, the history
@@ -288,6 +291,9 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
     /// </summary>
     private sealed class StatementRecorder : DbCommandInterceptor
     {
+        private DbTransaction? lastTransaction;
+        private int transactions;
+
         public List<Statement> Statements { get; } = [];
 
         public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
@@ -313,7 +319,14 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
                 return;
             }
 
-            Statements.Add(new Statement(command.CommandText, command.Transaction is not null, took));
+            // A new transaction object is a new transaction: replay keeps the boundaries EF had.
+            if (command.Transaction is { } transaction && !ReferenceEquals(transaction, lastTransaction))
+            {
+                lastTransaction = transaction;
+                transactions++;
+            }
+
+            Statements.Add(new Statement(command.CommandText, command.Transaction is null ? 0 : transactions, took));
         }
     }
 }

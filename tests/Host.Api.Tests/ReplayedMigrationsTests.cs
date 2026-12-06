@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.TestSupport;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Oracle.ManagedDataAccess.Client;
@@ -24,9 +25,11 @@ public sealed partial class ReplayedMigrationsTests(DatabaseFixture database)
     public async Task A_replayed_Tenant_schema_is_the_schema_and_data_the_real_migrations_build()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var realFactory = new ApiFactory(database) { RealMigrations = true };
+        await using var realApi = new ApiFactory(database) { RealMigrations = true };
+        var probe = new OverlapProbe(TimeSpan.FromMinutes(5), "tenant_rp_real_a", "tenant_rp_real_b");
+        await using var realFactory = probe.On(realApi);
         await using var replayedFactory = new ApiFactory(database);
-        async Task ProvisionAsync(ApiFactory factory, string slug, string name)
+        async Task ProvisionAsync(WebApplicationFactory<Program> factory, string slug, string name)
         {
             await using var scope = factory.Services.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(slug, name, ct);
@@ -38,6 +41,7 @@ public sealed partial class ReplayedMigrationsTests(DatabaseFixture database)
             Task.Run(() => ProvisionAsync(realFactory, "rp_real_a", "Synthetic Firm A"), ct),
             Task.Run(() => ProvisionAsync(realFactory, "rp_real_b", "Synthetic Firm B"), ct),
             Task.Run(() => ProvisionAsync(replayedFactory, "rp_replayed", "Synthetic Firm C"), ct));
+        probe.AssertOverlapped(); // the two real Tenants did migrate at the same time
 
         var a = await DescribeAsync("tenant_rp_real_a", ct);
         var b = await DescribeAsync("tenant_rp_real_b", ct);

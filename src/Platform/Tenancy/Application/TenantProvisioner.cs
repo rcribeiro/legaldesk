@@ -15,12 +15,14 @@ public sealed class TenantProvisioner(
     ILogger<TenantProvisioner> logger)
 {
     // Production provisions and migrates from one job; these locks keep parallel callers in one process (tests, a second
-    // request) from racing on the same objects. The catalog (its schema, its migrations, the Tenant rows) is shared: one
-    // caller at a time, for the short catalog step only. A Tenant schema is its caller's alone: every module's migrations
+    // request, or concurrent calls on one provisioner) from racing on the same objects. The catalog is shared: its schema,
+    // its migrations, the Tenant rows, creating a Tenant's schema, and the catalog context every call on one provisioner
+    // uses; one caller at a time, for the short catalog step only. A Tenant schema is its caller's alone: every module's migrations
     // create and change objects in that schema only (no extensions, grants, synonyms or other schemas; the cross-module
     // foreign keys of ADR-0031 stay inside it), so different Tenant schemas migrate at the same time, and one schema is
     // migrated by one caller at a time (DDL on the same objects is what races, and Oracle does not lock it the way
-    // PostgreSQL does). Schemas share a fixed set of locks by hash, so the locks stay bounded however many Tenants exist.
+    // PostgreSQL does). Schemas share a fixed set of locks by hash, so the locks stay bounded however many Tenants exist; a
+    // job that provisions many Tenants sets its own bounded parallelism (each migration holds database sessions).
     private static readonly SemaphoreSlim CatalogLock = new(1, 1);
     private static readonly SemaphoreSlim[] SchemaLocks = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
 
@@ -69,7 +71,10 @@ public sealed class TenantProvisioner(
         return tenant;
     }
 
-    /// <summary>The catalog schema and its migrations, and the Tenant's row if it does not exist yet.</summary>
+    /// <summary>
+    /// The catalog schema and its migrations, the Tenant's row if it does not exist yet, and its schema (a user on Oracle):
+    /// every use of the catalog context, which concurrent calls on one provisioner share, runs here under the catalog lock.
+    /// </summary>
     private async Task<Tenant> CatalogStepAsync(string slug, string name, CancellationToken cancellationToken)
     {
         await EnsureCatalogSchemaAsync(cancellationToken);
@@ -83,6 +88,7 @@ public sealed class TenantProvisioner(
             logger.LogInformation("Created Tenant {Slug}", slug);
         }
 
+        await CreateTenantSchemaAsync(tenant.SchemaName, cancellationToken);
         return tenant;
     }
 
@@ -96,6 +102,10 @@ public sealed class TenantProvisioner(
             await EnsureCatalogSchemaAsync(cancellationToken);
             await catalog.Database.MigrateAsync(cancellationToken);
             schemas = await catalog.Tenants.OrderBy(t => t.Slug).Select(t => t.SchemaName).ToListAsync(cancellationToken);
+            foreach (var schema in schemas)
+            {
+                await CreateTenantSchemaAsync(schema, cancellationToken);
+            }
         }
         finally
         {
@@ -117,8 +127,22 @@ public sealed class TenantProvisioner(
         }
     }
 
-    private static SemaphoreSlim SchemaLock(string schemaName) =>
-        SchemaLocks[(StringComparer.Ordinal.GetHashCode(schemaName) & int.MaxValue) % SchemaLocks.Length];
+    private static SemaphoreSlim SchemaLock(string schemaName) => SchemaLocks[SchemaLockOf(schemaName)];
+
+    /// <summary>
+    /// Which of the schema locks a Tenant schema takes: the same in every process (FNV-1a of the name), so a test that needs two
+    /// Tenants to migrate at the same time can check they never share one.
+    /// </summary>
+    public static int SchemaLockOf(string schemaName)
+    {
+        var hash = 2166136261u;
+        foreach (var c in schemaName)
+        {
+            hash = (hash ^ c) * 16777619u;
+        }
+
+        return (int)(hash % (uint)SchemaLocks.Length);
+    }
 
     private static async Task<TimeSpan> WaitAsync(SemaphoreSlim gate, CancellationToken cancellationToken)
     {
@@ -147,7 +171,8 @@ public sealed class TenantProvisioner(
         await catalog.Database.ExecuteSqlRawAsync(sql, cancellationToken);
     }
 
-    private async Task MigrateTenantSchemaAsync(string schemaName, CancellationToken cancellationToken)
+    /// <summary>Creates the Tenant's schema if it does not exist. Under the catalog lock: it runs on the catalog context.</summary>
+    private async Task CreateTenantSchemaAsync(string schemaName, CancellationToken cancellationToken)
     {
         // The schema name comes from TenantSchema.ForSlug, which only allows [a-z0-9_].
         // On Oracle a schema is a user: a schema-only account (no password, no login), available since 18c (ADR-0026).
@@ -161,6 +186,11 @@ public sealed class TenantProvisioner(
               """
             : "CREATE SCHEMA IF NOT EXISTS \"" + schemaName + "\"";
         await catalog.Database.ExecuteSqlRawAsync(createSchema, cancellationToken);
+    }
+
+    /// <summary>Every module's migrations, under the schema's lock; uses no catalog context (each migrator opens its own).</summary>
+    private async Task MigrateTenantSchemaAsync(string schemaName, CancellationToken cancellationToken)
+    {
         // In registration order, which is dependency order (ModuleRegistration; ADR-0031): a module whose migration references
         // another module's table is registered, and so migrated, after it.
         try

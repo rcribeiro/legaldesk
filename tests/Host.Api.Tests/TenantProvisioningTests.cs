@@ -18,31 +18,31 @@ public sealed class TenantProvisioningTests(DatabaseFixture database)
     ];
 
     /// <summary>
-    /// Provisioning holds one lock for the catalog step and one per Tenant schema, so different Tenants migrate at the same time:
-    /// two Tenants and the same Tenant twice, all at once with the real migrations, give one row per Tenant and every module
-    /// migrated, and none of the calls fails (a second migration of the same schema would, on DDL or the history's
-    /// primary key). <c>ReplayedMigrationsTests</c> provisions two Tenants at once and finds the same schema in both.
+    /// Provisioning holds one lock for the catalog step and one per Tenant schema, so different Tenants migrate at the same time.
+    /// One provisioner is called at once for two Tenants, for one of them a second time, and to migrate every Tenant: the
+    /// catalog context they share is only used under the catalog lock. <see cref="OverlapProbe"/> fails the test unless alpha
+    /// and beta really migrate at the same time. Every module is migrated once in each schema, there is one row per Tenant,
+    /// and no call fails (a second migration of the same schema would, on DDL or the history's primary key).
+    /// <c>ReplayedMigrationsTests</c> provisions two Tenants at once and finds the same schema and data in both.
     /// </summary>
     [Fact]
     public async Task Provisioning_two_Tenants_at_once_creates_two_schemas_with_every_module_migrated()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var factory = new ApiFactory(database) { RealMigrations = true };
-        async Task ProvisionAsync(string slug, string name)
-        {
-            await using var scope = factory.Services.CreateAsyncScope(); // a DbContext per caller, as per request
-            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(slug, name, ct);
-        }
-
-        await Task.WhenAll(
-            Task.Run(() => ProvisionAsync("alpha", "Synthetic Firm Alpha"), ct),
-            Task.Run(() => ProvisionAsync("beta", "Synthetic Firm Beta"), ct),
-            Task.Run(() => ProvisionAsync("alpha", "Synthetic Firm Alpha"), ct)); // the same Tenant at the same time: idempotent
+        await using var api = new ApiFactory(database) { RealMigrations = true };
+        var probe = new OverlapProbe(TimeSpan.FromMinutes(5), "tenant_alpha", "tenant_beta");
+        await using var factory = probe.On(api);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().MigrateAllAsync(ct);
+            var provisioner = scope.ServiceProvider.GetRequiredService<TenantProvisioner>();
+            await Task.WhenAll(
+                Task.Run(() => provisioner.ProvisionAsync("alpha", "Synthetic Firm Alpha", ct), ct),
+                Task.Run(() => provisioner.ProvisionAsync("beta", "Synthetic Firm Beta", ct), ct),
+                Task.Run(() => provisioner.ProvisionAsync("alpha", "Synthetic Firm Alpha", ct), ct), // the same Tenant at once
+                Task.Run(() => provisioner.MigrateAllAsync(ct), ct));
         }
 
+        probe.AssertOverlapped();
         var oracle = database.Provider == DatabaseProvider.Oracle;
         await using DbConnection connection = oracle
             ? new OracleConnection(database.ConnectionString)
