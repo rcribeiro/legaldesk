@@ -738,9 +738,9 @@
             "es": "De dónde vino el revisor"
           },
           "body": {
-            "pt-BR": "Quando ninguém do caso pode revisar pré-faturas, o caso vai para o caso pai, o sócio do cliente ou o revisor padrão do escritório; esta etiqueta diz qual.",
-            "en": "When nobody on the matter may review pre-bills, the matter goes to the parent matter, the client's responsible attorney or the firm's default reviewer; this tag says which.",
-            "es": "Cuando nadie del asunto puede revisar prefacturas, el asunto va al asunto padre, al socio del cliente o al revisor predeterminado del estudio; esta etiqueta dice cuál."
+            "pt-BR": "Quando ninguém do caso pode revisar pré-faturas, o caso vai para o caso pai, os revisores da pré-fatura da regra, o sócio do cliente ou o revisor padrão do escritório; esta etiqueta diz qual.",
+            "en": "When nobody on the matter may review pre-bills, the matter goes to the parent matter, the arrangement's pre-bill reviewers, the client's responsible attorney or the firm's default reviewer; this tag says which.",
+            "es": "Cuando nadie del asunto puede revisar prefacturas, el asunto va al asunto padre, a los revisores de la prefactura del acuerdo, al socio del cliente o al revisor predeterminado del estudio; esta etiqueta dice cuál."
           }
         },
         {

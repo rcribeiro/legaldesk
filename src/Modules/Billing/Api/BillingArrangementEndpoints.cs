@@ -67,6 +67,18 @@ internal static class BillingArrangementEndpoints
             await ToHttpAsync(http, await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), (request.Payors ?? []).Select(p => p.ToData()).ToList(), FeeTypeEndpoints.ActorOf(http), ct,
                 await http.HasPermissionAsync(Permissions.BillingViewAmounts), request.ConfirmCurrency == true, request.ConfirmCapCurrency == true)));
 
+        // Pre-bill Reviewers (ADR-0060 §2.3; billing-arrangements.md §1.4): read with who may review today, replaced whole in order.
+        read.MapGet("/{id:guid}/prebill-reviewers", async (Guid id, ArrangementPrebillReviewers service, CancellationToken ct) =>
+            await service.GetAsync(id, ct) is { } view ? Results.Ok(view) : Results.NotFound());
+        edit.MapPut("/{id:guid}/prebill-reviewers", async (Guid id, PrebillReviewersRequest request, ArrangementPrebillReviewers service, HttpContext http, CancellationToken ct) =>
+            (await service.SetAsync(id, request.Version ?? 0, request.ProfessionalIds ?? [], FeeTypeEndpoints.ActorOf(http), ct)) switch
+            {
+                { NotFound: true } => Results.NotFound(),
+                { Stale: true } => Results.Conflict(new { message = "This Billing Arrangement changed since you loaded it. Reload it and try again." }),
+                { Problems.Count: > 0 } invalid => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = invalid.Problems }),
+                var ok => Results.Ok(ok.Value),
+            });
+
         edit.MapPut("/{id:guid}/coverage", async (Guid id, CoverageRequest request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             await ToHttpAsync(http, await service.SetCoverageAsync(id, request.Version ?? 0, request.Coverage ?? [], request.Reason, FeeTypeEndpoints.ActorOf(http), ct)));
 
@@ -243,3 +255,5 @@ internal sealed record ReasonRequest(string? Reason);
 internal sealed record ConfirmMinimumRequest(int? Version, DateOnly? Through);
 
 internal sealed record RecheckRequest(IReadOnlyList<Guid>? Ids);
+
+internal sealed record PrebillReviewersRequest(int? Version, IReadOnlyList<Guid>? ProfessionalIds);

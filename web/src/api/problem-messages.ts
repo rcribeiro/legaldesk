@@ -101,7 +101,8 @@ export const problemMessages = defineMessages({
     "too-many-reviewers": "No máximo 20 outros revisores por caso.",
     "reviewer-not-permitted":
       "Escolha um profissional ativo cujo usuário pode revisar pré-faturas (Revisar pré-faturas dos meus casos ou Revisar qualquer pré-fatura).",
-    "default-reviewer-required": "Escolha o revisor padrão de pré-faturas: ele pode ser trocado, mas não removido.",
+    "default-reviewer-required": "Escolha o revisor padrão de pré-faturas antes do primeiro lote de pré-faturas.",
+    "default-reviewer-not-removable": "O revisor padrão de pré-faturas pode ser trocado, mas não removido.",
     "already-reviewer":
       "O sócio responsável e o revisor do caso já revisam o caso; não os inclua de novo em Outros revisores.",
     "responsible-partner-inactive": "Este sócio não trabalha mais no escritório; escolha um sócio responsável ativo.",
@@ -300,7 +301,8 @@ export const problemMessages = defineMessages({
     "too-many-reviewers": "At most 20 additional reviewers per matter.",
     "reviewer-not-permitted":
       "Choose an active timekeeper whose user may review pre-bills (Review my matters on prebills or Review any prebill).",
-    "default-reviewer-required": "Choose the default pre-bill reviewer: it can be replaced, not removed.",
+    "default-reviewer-required": "Choose the default pre-bill reviewer before the first pre-bill batch.",
+    "default-reviewer-not-removable": "The default pre-bill reviewer can be replaced, not removed.",
     "already-reviewer":
       "The responsible attorney and the matter reviewer already review the matter; don't add them again as additional reviewers.",
     "responsible-partner-inactive": "This attorney no longer works at the firm; choose an active responsible attorney.",
@@ -500,7 +502,8 @@ export const problemMessages = defineMessages({
     "too-many-reviewers": "Como máximo 20 otros revisores por asunto.",
     "reviewer-not-permitted":
       "Elige un profesional activo cuyo usuario puede revisar prefacturas (Revisar mis asuntos en prefacturas o Revisar cualquier prefactura).",
-    "default-reviewer-required": "Elige el revisor predeterminado de prefacturas: se puede cambiar, pero no quitar.",
+    "default-reviewer-required": "Elige el revisor predeterminado de prefacturas antes del primer lote de prefacturas.",
+    "default-reviewer-not-removable": "El revisor predeterminado de prefacturas se puede cambiar, pero no quitar.",
     "already-reviewer":
       "El socio responsable y el revisor del asunto ya revisan el asunto; no los agregues de nuevo en Otros revisores.",
     "responsible-partner-inactive": "Este socio ya no trabaja en el estudio; elige un socio responsable activo.",

@@ -135,6 +135,7 @@ public static class BillingModule
         services.TryAddSingleton(new Application.Prebills.EditTotalLimits()); // 500 lines synchronous; only tests change it
         services.AddScoped<Application.Prebills.PrebillReviewerFlows>();
         services.AddScoped<Application.Prebills.UnitMatterSummaries>();
+        services.AddScoped<Application.ArrangementPrebillReviewers>();
         services.AddScoped<Application.Prebills.PrebillReviewerRights>();
         services.AddScoped<Application.Prebills.PrebillSectionReview>();
         services.TryAddSingleton(new Application.Prebills.PrebillReviewOptions());

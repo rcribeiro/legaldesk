@@ -17,7 +17,11 @@
       "en": "the-arrangement-page",
       "es": "la-pantalla-del-acuerdo"
     },
-    "/billing-arrangements/fee-types": { "pt-BR": "tipos-de-honorario", "en": "fee-types", "es": "tipos-de-honorario" },
+    "/billing-arrangements/fee-types": {
+      "pt-BR": "tipos-de-honorario",
+      "en": "fee-types",
+      "es": "tipos-de-honorario"
+    },
     "/billing-arrangements/:id": {
       "pt-BR": "a-tela-da-regra",
       "en": "the-arrangement-page",
@@ -218,7 +222,11 @@
         },
         {
           "target": "[data-tour='arrangement-billing-office']",
-          "title": { "pt-BR": "Escritório faturador", "en": "Billing office", "es": "Oficina de facturación" },
+          "title": {
+            "pt-BR": "Escritório faturador",
+            "en": "Billing office",
+            "es": "Oficina de facturación"
+          },
           "body": {
             "pt-BR": "O escritório que fatura a regra: numera as faturas na série dele e conta os vencimentos pelos feriados dele. Sem ele, a regra não fatura.",
             "en": "The office that bills the arrangement: its invoices are numbered in that office's series and due dates follow its holidays. Without one, the arrangement can't bill.",
@@ -228,7 +236,11 @@
         },
         {
           "target": "[data-tour='arrangement-exchange-rate-date']",
-          "title": { "pt-BR": "Data do câmbio", "en": "Exchange rate date", "es": "Fecha del tipo de cambio" },
+          "title": {
+            "pt-BR": "Data do câmbio",
+            "en": "Exchange rate date",
+            "es": "Fecha del tipo de cambio"
+          },
           "body": {
             "pt-BR": "A data do câmbio registrada na regra: a da emissão da fatura ou a da pré-fatura. Por enquanto não muda nenhum valor.",
             "en": "The exchange rate date recorded on the arrangement: the invoice issue date or the pre-bill date. For now it changes no amount.",
@@ -238,7 +250,11 @@
         },
         {
           "target": "[data-tour='arrangement-correction-index']",
-          "title": { "pt-BR": "Índice de correção", "en": "Adjustment index", "es": "Índice de reajuste" },
+          "title": {
+            "pt-BR": "Índice de correção",
+            "en": "Adjustment index",
+            "es": "Índice de reajuste"
+          },
           "body": {
             "pt-BR": "Com correção por índice, escolha o índice, a data-base e a periodicidade: a pré-fatura corrige sozinha as parcelas, o mínimo e a franquia nos meses de aniversário.",
             "en": "With adjustment by index, choose the index, the base date and the frequency: the pre-bill adjusts installments, the minimum and the allowance on its own in anniversary months.",
@@ -329,6 +345,20 @@
           },
           "optional": true,
           "only": ["/billing-arrangements/:id"]
+        },
+        {
+          "target": "[data-tour='arrangement-prebill-reviewers']",
+          "only": ["/billing-arrangements/:id"],
+          "title": {
+            "pt-BR": "Revisores da pré-fatura",
+            "en": "Pre-bill reviewers",
+            "es": "Revisores de la prefactura"
+          },
+          "body": {
+            "pt-BR": "Revisam na pré-fatura os casos desta regra que não têm ninguém que possa revisar, na ordem da lista. Salve com Salvar revisores.",
+            "en": "They review this arrangement's matters on the pre-bill when nobody on the matter may, in list order. Save with Save reviewers.",
+            "es": "Revisan en la prefactura los asuntos de este acuerdo que no tienen a nadie que pueda revisar, en el orden de la lista. Guarda con Guardar revisores."
+          }
         },
         {
           "target": "[data-tour='arrangement-history']",

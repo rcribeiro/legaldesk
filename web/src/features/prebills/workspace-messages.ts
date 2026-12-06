@@ -70,7 +70,7 @@ export const workspaceMessages = defineMessages({
     originClient: "pelo sócio do cliente",
     originFirmDefault: "pelo revisor padrão do escritório",
     originHelp:
-      "Na geração, o caso foi para o primeiro que pode revisar pré-faturas: o revisor do caso, o sócio responsável e os outros revisores; o caso pai; o sócio responsável do cliente; e, por último, o revisor padrão do escritório.",
+      "Na geração, o caso foi para o primeiro que pode revisar pré-faturas: o revisor do caso, o sócio responsável e os outros revisores; o caso pai; os revisores da pré-fatura da regra; o sócio responsável do cliente; e, por último, o revisor padrão do escritório.",
     conclude: "Concluir",
     concludeKeys: "Ctrl+Enter",
     passTo: "Passar a {name}",
@@ -182,7 +182,7 @@ export const workspaceMessages = defineMessages({
     originClient: "from the client's responsible attorney",
     originFirmDefault: "from the firm's default reviewer",
     originHelp:
-      "At generation, the matter went to the first who may review pre-bills: the matter reviewer, the responsible attorney and the additional reviewers; the parent matter; the client's responsible attorney; and, last, the firm's default reviewer.",
+      "At generation, the matter went to the first who may review pre-bills: the matter reviewer, the responsible attorney and the additional reviewers; the parent matter; the arrangement's pre-bill reviewers; the client's responsible attorney; and, last, the firm's default reviewer.",
     conclude: "Mark done",
     concludeKeys: "Ctrl+Enter",
     passTo: "Pass to {name}",
@@ -294,7 +294,7 @@ export const workspaceMessages = defineMessages({
     originClient: "por el socio del cliente",
     originFirmDefault: "por el revisor predeterminado del estudio",
     originHelp:
-      "Al generar, el asunto fue al primero que puede revisar prefacturas: el revisor del asunto, el socio responsable y los otros revisores; el asunto padre; el socio responsable del cliente; y, por último, el revisor predeterminado del estudio.",
+      "Al generar, el asunto fue al primero que puede revisar prefacturas: el revisor del asunto, el socio responsable y los otros revisores; el asunto padre; los revisores de la prefactura del acuerdo; el socio responsable del cliente; y, por último, el revisor predeterminado del estudio.",
     conclude: "Concluir",
     concludeKeys: "Ctrl+Enter",
     passTo: "Pasar a {name}",

@@ -165,6 +165,52 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ArrangementPrebillReviewer", b =>
+                {
+                    b.Property<Guid>("ArrangementId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ARRANGEMENT_ID");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("ADDED_AT");
+
+                    b.Property<string>("AddedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("ADDED_BY");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("POSITION");
+
+                    b.HasKey("ArrangementId", "ProfessionalId")
+                        .HasName("PK_BILLING_ARRANGEMENT_REVIEWER");
+
+                    b.HasIndex("ProfessionalId")
+                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_REVIEWER_PROFESSIONAL_ID");
+
+                    b.ToTable("BILLING_ARRANGEMENT_REVIEWER", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_REVIEWER_POSITION", "POSITION BETWEEN 0 AND 9");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.BillingArrangement", b =>
                 {
                     b.Property<Guid>("Id")

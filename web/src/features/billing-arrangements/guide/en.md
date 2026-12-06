@@ -214,6 +214,16 @@ Your firm must never lose billing because a matter has no arrangement. So:
 
 Use **Deactivate**, enter the **last month** the arrangement bills and the reason. Coverage ends that month; items of later months need another arrangement. **Activate** again doesn't reopen coverage that ended.
 
+## Pre-bill reviewers
+
+On the pre-bill, each matter is reviewed by its own flow: the matter reviewer, the responsible attorney and the additional reviewers, only those who may review pre-bills. When nobody on the matter may (nor on its parent, for a child matter), the matter goes to this arrangement's **pre-bill reviewers**, in list order. They **replace** the matter's flow; they are not a final review after it. If nobody here may review, the matter goes to the client's responsible attorney and, last, to the firm's default reviewer (Settings › Pre-bill review).
+
+- Up to 10 active timekeepers whose profile has **Review my matters on prebills** or **Review any prebill**; the search shows only those.
+- Change the order with the arrows and click **Save reviewers**. The list is saved apart from the rest of the arrangement, and the change goes to the history.
+- Someone who loses the permission or leaves the firm stays on the list with the warning **May not review pre-bills** and is skipped at generation: remove or replace them.
+- It applies to the next pre-bills; those already in review keep the flow they were generated with.
+- On an inactive arrangement the list is read-only, like its coverage: reactivate the arrangement to change it.
+
 ## History
 
 Every change is recorded on the arrangement, with who, when, the reason (when asked) and the values before and after, one change per line in the language of the screen: arrangement details ("Name: … → …"), payors with their percentages, and coverage by matter code, with the matter discount when there is one ("Fees of matter 63/2: not covered → from 11/2026 on"). Changes made before this way of recording show as they were written.

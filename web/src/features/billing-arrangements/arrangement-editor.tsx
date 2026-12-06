@@ -57,6 +57,8 @@ import {
 } from "./discount-rows";
 import { DiscountsEditor, PresentationEditor } from "./discounts-editor";
 import { PayorsEditor, type PayorRow } from "./payors-editor";
+import { PrebillReviewersEditor } from "./prebill-reviewers-editor";
+import { prebillReviewersMessages } from "./prebill-reviewers-messages";
 import { firmMonth } from "./firm-month";
 import { ArrangementPaymentTerms } from "./arrangement-payment-terms";
 import { PaymentTermsArrangement } from "./payment-terms-calendar";
@@ -153,6 +155,7 @@ export function ArrangementEditor() {
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
   const { m, locale, date, dateTime, format, number } = useI18n(billingMessages);
+  const { m: rm } = useI18n(prebillReviewersMessages);
   const { m: ptm } = useI18n(paymentTermsMessages);
   const { m: pm } = useI18n(problemMessages);
   const canEdit = can("billing-arrangements.edit");
@@ -205,6 +208,8 @@ export function ArrangementEditor() {
   const [lastMonth, setLastMonth] = useState(firmMonth);
   const [reason, setReason] = useState("");
   const [refresh, setRefresh] = useState(0);
+  // Remounts Cobertura only when the arrangement is reloaded (show), not when another section's save just raises the version.
+  const [coverageKey, setCoverageKey] = useState(0);
   const historyWords: HistoryWords = {
     fields: {
       name: m.name,
@@ -228,6 +233,7 @@ export function ArrangementEditor() {
       presentation: m.presentation,
       payors: m.payors,
       invoiceContacts: m.invoiceContacts,
+      prebillReviewers: rm.title,
     },
     kinds: {
       Fees: m["kind.Fees"],
@@ -262,6 +268,7 @@ export function ArrangementEditor() {
     setStops(stopsOf(a));
     setClient(a.client);
     setRefresh((r) => r + 1);
+    setCoverageKey((k) => k + 1);
   };
 
   useEffect(() => {
@@ -847,7 +854,7 @@ export function ArrangementEditor() {
       {loaded && (
         <div data-tour="arrangement-coverage-section">
           <CoverageEditor
-            key={loaded.version}
+            key={coverageKey}
             arrangement={loaded}
             canEdit={canEdit && loaded.active}
             onDirtyChange={onCoverageDirty}
@@ -857,6 +864,21 @@ export function ArrangementEditor() {
             }}
           />
         </div>
+      )}
+
+      {loaded && (
+        <PrebillReviewersEditor
+          arrangementId={loaded.id}
+          version={loaded.version}
+          canEdit={canEdit}
+          active={loaded.active}
+          onSaved={(text, version) => {
+            // Only the version and the history change: the rule's and Cobertura's unsaved edits stay as they are.
+            setBanner({ kind: "ok", text });
+            setLoaded((a) => (a ? { ...a, version } : a));
+            setRefresh((n) => n + 1);
+          }}
+        />
       )}
 
       {loaded && (

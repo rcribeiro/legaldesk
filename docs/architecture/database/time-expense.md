@@ -212,6 +212,7 @@ ADR-0031: written as raw SQL in the referencing module's migration.
 | [scheduled_vacation](#scheduled_vacation) | `matter_id` | Legal › [matter](legal.md#matter) |
 | [time_entry](#time_entry) | `matter_id` | Legal › [matter](legal.md#matter) |
 | [timer](#timer) | `matter_id` | Legal › [matter](legal.md#matter) |
+| Billing › [billing_arrangement_reviewer](billing.md#billing_arrangement_reviewer) | `professional_id` | [professional](#professional) |
 | Legal › [client](legal.md#client) | `responsible_professional_id` | [professional](#professional) |
 | Billing › [ebilling_profile](billing.md#ebilling_profile) | `code_set_id` | [ebilling_code_set](#ebilling_code_set) |
 | Legal › [matter](legal.md#matter) | `originating_professional_id` | [professional](#professional) |

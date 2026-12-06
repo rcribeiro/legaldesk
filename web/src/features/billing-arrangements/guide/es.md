@@ -214,6 +214,16 @@ El estudio nunca debe perder facturación porque un asunto quedó sin acuerdo. P
 
 Usa **Desactivar**, indica el **último mes** que factura el acuerdo y el motivo. La cobertura termina ese mes; los registros de meses siguientes necesitan otro acuerdo. **Activar** de nuevo no reabre la cobertura terminada.
 
+## Revisores de la prefactura
+
+En la prefactura, cada asunto lo revisa su propio flujo: el revisor del asunto, el socio responsable y los otros revisores, solo los que pueden revisar prefacturas. Cuando nadie del asunto puede (ni del asunto padre, para un asunto hijo), el asunto va a los **revisores de la prefactura** de este acuerdo, en el orden de la lista. **Reemplazan** el flujo del asunto; no son una revisión final después de él. Si nadie aquí puede revisar, el asunto va al socio responsable del cliente y, por último, al revisor predeterminado del estudio (Configuración › Revisión de prefacturas).
+
+- Hasta 10 profesionales activos cuyo perfil tiene **Revisar mis asuntos en prefacturas** o **Revisar cualquier prefactura**; la búsqueda solo muestra esos.
+- Cambia el orden con las flechas y haz clic en **Guardar revisores**. La lista se guarda aparte del resto del acuerdo, y el cambio queda en el historial.
+- Quien pierda el permiso o deje el estudio sigue en la lista con el aviso **No puede revisar prefacturas** y se omite al generar: quítalo o cámbialo.
+- Vale para las próximas prefacturas; las que ya están en revisión mantienen el flujo con que se generaron.
+- En un acuerdo inactivo la lista solo se consulta, como la cobertura: reactiva el acuerdo para cambiarla.
+
 ## Historial
 
 Todo cambio queda registrado en el acuerdo, con quién, cuándo, el motivo (cuando se pide) y los valores antes y después, un cambio por línea y en el idioma de la pantalla: datos del acuerdo ("Nombre: … → …"), pagadores con sus porcentajes y cobertura por código del asunto, con el descuento del asunto cuando lo hay ("Honorarios del asunto 63/2: sin cobertura → desde 11/2026"). Los cambios registrados antes de este formato se muestran como se grabaron.

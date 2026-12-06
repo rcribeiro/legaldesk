@@ -137,7 +137,7 @@ PrebillParityTests	0
 PrebillReadScaleTests	700
 PrebillRecomputeApiTests	248
 PrebillReviewEditsApiTests	184
-PrebillSectionReviewApiTests	150
+PrebillSectionReviewApiTests	490
 PrebillSetBasedPropertyTests	105
 PrebillSetBasedTests	24
 PrebillSnapshotJsonTests	0

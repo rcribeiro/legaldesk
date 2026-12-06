@@ -25,6 +25,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
     public DbSet<BillingArrangement> Arrangements => Set<BillingArrangement>();
     public DbSet<BillingCoverage> Coverage => Set<BillingCoverage>();
     public DbSet<ArrangementChange> ArrangementChanges => Set<ArrangementChange>();
+    public DbSet<ArrangementPrebillReviewer> ArrangementPrebillReviewers => Set<ArrangementPrebillReviewer>();
     public DbSet<BillingCounter> Counters => Set<BillingCounter>();
     public DbSet<BillingIssue> Issues => Set<BillingIssue>();
     public DbSet<BillingIssueEvent> IssueEvents => Set<BillingIssueEvent>();
@@ -343,6 +344,17 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         discount.JsonColumn(d => d.MatterIdsJson, this, "matter_ids");
         discount.Ignore(d => d.MatterIds);
         discount.Ignore(d => d.AppliesTo);
+
+        // An arrangement's Pre-bill Reviewers (ADR-0060 §2.3; billing-arrangements.md §1.4): ≤ 10 each, read by arrangement at
+        // generation and on its screen, and by Professional for Substituir revisor. The foreign keys to billing_arrangement and to
+        // professional (Time & Expense, ADR-0051) are raw SQL in the migration.
+        var arrangementReviewer = modelBuilder.Entity<ArrangementPrebillReviewer>();
+        arrangementReviewer.ToTable(this.PortableTable("billing_arrangement_reviewer"), t => t.HasRange(this, "position", 0m, ArrangementPrebillReviewer.Limit - 1));
+        arrangementReviewer.HasKey(r => new { r.ArrangementId, r.ProfessionalId });
+        arrangementReviewer.HasIndex(r => r.ProfessionalId);
+        arrangementReviewer.Property(r => r.AddedBy).HasMaxLength(200);
+        arrangementReviewer.Property(r => r.LegacySource).HasMaxLength(64);
+        arrangementReviewer.Property(r => r.LegacyId).HasMaxLength(64);
 
         var coverage = modelBuilder.Entity<BillingCoverage>();
         coverage.ToTable(this.PortableTable("billing_coverage"), t =>

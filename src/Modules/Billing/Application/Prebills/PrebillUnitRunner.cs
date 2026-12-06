@@ -230,7 +230,7 @@ internal sealed class PrebillUnitRunner(
         }).ToList();
         prebill.Totals(sections, perMatter.Values.Sum(m => m.Lines), perMatter.Values.Sum(m => m.Minutes));
         // Who reviews each section (prebill-review §3.2.1, ADR-0060): the first source that gives someone who may review, copied.
-        var withoutReviewer = await reviewerFlows.AssignAsync(prebill.Id, arrangement.ClientId, sections, clock.Today, ct);
+        var withoutReviewer = await reviewerFlows.AssignAsync(prebill.Id, arrangement.Id, arrangement.ClientId, sections, clock.Today, ct);
         db.Prebills.Add(prebill);
         db.PrebillMatters.AddRange(sections);
         // Discount lines: the first batch with the header, the rest in batches below (25,000 at the target, with Payors' own discounts).
