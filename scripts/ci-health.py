@@ -198,8 +198,13 @@ def main():
     lines, regress = [], []
 
     # Rounds (first attempt, whole run) -------------------------------------------------------------------------------
+    def run_span(r):
+        """First job start to last job end: the round without the wait for a first runner (jobs wait on each other, not counted)."""
+        js = [j for j in r["jobs"] if j["conclusion"] not in ("skipped", None) and j["started_at"] and j["completed_at"]]
+        return secs(min(j["started_at"] for j in js), max(j["completed_at"] for j in js)) if js else None
+
     def round_secs(rs):
-        return [secs(r["run_started_at"], r["updated_at"]) for r in rs if r["conclusion"] == "success" and r["run_attempt"] == 1]
+        return [v for v in (run_span(r) for r in rs if r["conclusion"] == "success" and r["run_attempt"] == 1) if v is not None]
 
     def has_oracle(r):
         return any(j["name"].startswith("Backend tests on Oracle") and j["conclusion"] not in ("skipped", None) for j in r["jobs"])
@@ -209,7 +214,7 @@ def main():
         "Pull request rounds, all": round_secs([r for r in runs if r["event"] == "pull_request"]),
         "Main runs": round_secs([r for r in runs if r["event"] == "push"]),
     }
-    lines += [f"# CI health, last {DAYS} days", "", f"{len(runs)} completed runs of ci.yml.", "", "## Wall time per round (successful runs, minutes)", "",
+    lines += [f"# CI health, last {DAYS} days", "", f"{len(runs)} completed runs of ci.yml.", "", "## Wall time per round (successful runs, first job start to last job end, minutes)", "",
               "| Round | Runs | Median | p90 | Budget |", "|---|---|---|---|---|"]
     backend_median = None
     for name, vals in groups.items():

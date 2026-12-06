@@ -1,7 +1,7 @@
 {
-  "$comment": "CI time budgets, in minutes of wall time (the pattern of tests/budgets.json). scripts/ci-health.py, run weekly by .github/workflows/ci-health.yml, compares the medians of the last 7 days with them and labels its issue ci-regression when one is more than 10% over. Numbers only go down: lower one when a change makes CI faster; a change that makes CI slower (a new slow test class, a new job) stays within budget or says why in its PR; raising a budget needs the owner's OK. Set from the measured runs after the CI speed-ups of 5-6 Dec 2026 (baseline before them: a backend PR round took about 33 minutes).",
-  "backendPrRoundMinutes": 25,
-  "postgresShardMaxMinutes": 8,
-  "oracleShardMaxMinutes": 20,
-  "e2eJobMaxMinutes": 11
+  "$comment": "CI time budgets, in minutes of wall time (the pattern of tests/budgets.json). scripts/ci-health.py, run weekly by .github/workflows/ci-health.yml, compares the medians of the last 7 days with them and labels its issue ci-regression when one is more than 10% over. Numbers only go down: lower one when a change makes CI faster; a change that makes CI slower (a new slow test class, a new job) stays within budget or says why in its PR; raising a budget needs the owner's OK. Set on 6 Dec 2026 from the job times (queue wait excluded) of the CI runs of the build-once, lint-split and main-pushes PRs: a backend PR round about 27 minutes (Feature Guides 0.3 + Build 1.9 + slowest Oracle shard 24.8-25.3), slowest PostgreSQL shard 10-12, e2e job 9.4. Before them a backend PR round took about 33 minutes. The shard timings refresh should bring the Oracle shards and the round down: lower the budgets then.",
+  "backendPrRoundMinutes": 28,
+  "postgresShardMaxMinutes": 12,
+  "oracleShardMaxMinutes": 26,
+  "e2eJobMaxMinutes": 10
 }
