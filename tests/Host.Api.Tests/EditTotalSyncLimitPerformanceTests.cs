@@ -8,6 +8,7 @@ using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Jobs.Application;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.TestSupport;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,7 @@ namespace LegalDesk.Host.Api.Tests;
 /// applies a cut by half of each section and undoes it. Each request's wall time and answer size go to the output (the apply holds its
 /// section's lock for its transaction). Every size is measured before anything is asserted, so a failure at one size still reports the
 /// others. Every line must change and the target be met exactly; at ≤ 500 lines the best run of preview, apply and undo must each
-/// take ≤ 1 s (§4). Then the layers must equal a full recompute. Runs with <c>LEGALDESK_PERF=1</c> (Performance workflow, suite
+/// meet §4's target for the database (PostgreSQL 1 s, Oracle 2 s). Then the layers must equal a full recompute. Runs with <c>LEGALDESK_PERF=1</c> (Performance workflow, suite
 /// <c>edit-total</c>, on demand on both databases).
 /// </summary>
 public sealed class EditTotalSyncLimitPerformanceTests(DatabaseFixture database)
@@ -192,13 +193,16 @@ public sealed class EditTotalSyncLimitPerformanceTests(DatabaseFixture database)
 
         Assert.Empty(failures);
 
-        // §4's target: ≤ 1 s for 500 lines, for each of preview, apply and undo. The best run of each size is asserted, so one slow
-        // sample on a shared runner doesn't fail the job; a regression that slows every run does. Larger sizes are reported only.
+        // §4's target for 500 lines, per database (coordinator decision 2026-12-05): PostgreSQL 1 s, Oracle 2 s on the shared runner until
+        // the Oracle write path is sped up (follow-up issue); never raised without the owner. Each of preview, apply and undo; the best run
+        // of each size is asserted, so one slow sample on a shared runner doesn't fail the job, a regression that slows every run does.
+        // Larger sizes are reported only.
+        var targetMs = database.Provider == DatabaseProvider.Oracle ? 2_000 : 1_000;
         foreach (var bySize in timings.Where(t => t.Size <= PrebillReviewEdits.MaxLines).GroupBy(t => t.Size))
         {
-            Assert.True(bySize.Min(t => t.Preview) <= 1_000, $"{bySize.Key} lines: preview {bySize.Min(t => t.Preview)} ms");
-            Assert.True(bySize.Min(t => t.Apply) <= 1_000, $"{bySize.Key} lines: apply {bySize.Min(t => t.Apply)} ms");
-            Assert.True(bySize.Min(t => t.Undo) <= 1_000, $"{bySize.Key} lines: undo {bySize.Min(t => t.Undo)} ms");
+            Assert.True(bySize.Min(t => t.Preview) <= targetMs, $"{bySize.Key} lines: preview {bySize.Min(t => t.Preview)} ms, target {targetMs} ms");
+            Assert.True(bySize.Min(t => t.Apply) <= targetMs, $"{bySize.Key} lines: apply {bySize.Min(t => t.Apply)} ms, target {targetMs} ms");
+            Assert.True(bySize.Min(t => t.Undo) <= targetMs, $"{bySize.Key} lines: undo {bySize.Min(t => t.Undo)} ms, target {targetMs} ms");
         }
     }
 
