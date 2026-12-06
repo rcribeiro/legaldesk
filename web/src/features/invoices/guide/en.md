@@ -20,6 +20,16 @@ The page shows the invoice as it was issued:
 - **Matters**: this payor's amount on each matter and the discounts applied. The entries (hours and installments) are on the pre-bill, at their full amount, before the split among payors.
 - **History**: who issued or canceled it, and when.
 
+### The invoice PDF
+
+Right after the issue, the platform generates the PDF of each invoice: the **cover letter** and the **invoice report** in one file, in the payor's language. In the **Documents** card you follow its status (**Generating**, **Ready** or **PDF not generated**) and use **Download PDF**.
+
+- The PDF's amounts are those of the issue: changing the records or the template later doesn't change them.
+- **Generate document again** creates a new version of the PDF with the current template. Earlier versions stay available under **Earlier versions**.
+- If the PDF isn't generated, whoever asked for it gets a notification. Use **Generate document again**.
+- Downloading the PDF requires seeing billing amounts, because the PDF shows amounts.
+- An installation without the report generator produces a **test document**, marked as such in the card, that must not go to the client.
+
 ## Numbers and dates
 
 Each billing office has **one continuous invoice numbering**, under Administration › [Invoice number series](/invoice-series): a pre-bill's invoices get consecutive numbers, and a number is never reused. The issue date is always the day the invoice was issued, and a higher number never has an earlier date than a lower number of the same series.
@@ -32,5 +42,7 @@ Each billing office has **one continuous invoice numbering**, under Administrati
 | Release a pre-bill for invoicing | Release prebills                                                                                                        |
 | Issue invoices                   | Issue invoices                                                                                                          |
 | See amounts and totals           | View billing amounts                                                                                                    |
+| Download the PDF                 | View billing amounts                                                                                                    |
+| Generate the PDF again           | Issue invoices                                                                                                          |
 
 Without these permissions, you see the invoices for which you are the billing attorney and, while your active profile reviews pre-bills (Review my matters on prebills or Review any prebill), the invoices of the pre-bills you review. You open them from the pre-bill's page; **Billing › Invoices** shows in the menu only with one of the permissions above.

@@ -12,6 +12,7 @@ import { useGet } from "@/features/prebills/use-get";
 import { useI18n } from "@/i18n/i18n";
 
 import { invoiceTone, type InvoiceEventPage, type InvoiceMatterPage, type InvoiceView } from "./api";
+import { DocumentsCard } from "./documents-card";
 import { invoiceMessages } from "./messages";
 
 /**
@@ -169,6 +170,8 @@ export function InvoicePage() {
         </section>
       </div>
 
+      <DocumentsCard base="/api/invoices" id={id} />
+
       <section aria-labelledby="invoice-matters" data-tour="invoice-matters">
         <h2 id="invoice-matters" className="text-sm font-semibold">
           {m.mattersTitle}{" "}
@@ -238,7 +241,13 @@ export function InvoicePage() {
             history.data.items.map((e) => (
               <li key={e.id}>
                 <span className="text-muted-foreground tabular-nums">{dateTime(e.at)}</span> · {e.by} ·{" "}
-                {e.kind === "Issued" || e.kind === "Canceled" ? m[`event.${e.kind}`] : e.kind}
+                {e.kind === "Issued" ||
+                e.kind === "Canceled" ||
+                e.kind === "DocumentGenerated" ||
+                e.kind === "DocumentFailed" ||
+                e.kind === "DocumentRequested"
+                  ? m[`event.${e.kind}`]
+                  : e.kind}
                 {e.reason && <span className="text-muted-foreground">: {e.reason}</span>}
               </li>
             ))}

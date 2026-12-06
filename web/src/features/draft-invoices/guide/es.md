@@ -17,6 +17,17 @@ La página muestra el borrador tal como se emitió:
 - **Asuntos**: la parte de cada asunto en los importes de este pagador y los descuentos aplicados.
 - **Historial**: quién emitió, aprobó, deshizo una aprobación o anuló, cuándo y por qué.
 
+### El PDF del borrador
+
+Justo después de la emisión, la plataforma genera el PDF de cada borrador: la **carta de cobro** y el **informe de la factura** en un solo archivo, en el idioma del pagador. En el cuadro **Documentos** sigues su estado (**Generando**, **Listo** o **PDF no generado**) y usas **Descargar PDF**.
+
+- Los importes del PDF son los de la emisión: cambiar el registro o la plantilla después no los cambia.
+- **Generar el documento de nuevo** crea una nueva versión del PDF con la plantilla actual. Las versiones anteriores siguen disponibles en **Versiones anteriores**.
+- Si el PDF no se genera, quien lo pidió recibe una notificación. Usa **Generar el documento de nuevo**.
+- Descargar el PDF requiere ver importes de facturación, porque el PDF muestra importes.
+- Una instalación sin el generador de informes produce un **documento de prueba**, marcado así en el cuadro, que no debe ir al cliente.
+- El PDF de un borrador lleva la marca **BORRADOR** en todas las páginas.
+
 ## Números y fechas
 
 - **Número**: los borradores tienen su propia numeración, separada de las facturas, con **una secuencia continua por oficina de facturación** (Administración › [Series de facturas](/invoice-series)). Los borradores de una prefactura reciben números seguidos; un pagador con [oficina de facturación propia](/billing-arrangements) toma su número de la secuencia de esa oficina. Un número nunca se reutiliza: el borrador anulado conserva su número, y un borrador de importe cero se numera y emite como los demás.
@@ -67,5 +78,7 @@ Si el cliente pide cambios, abre la prefactura y elige **Anular borradores y aju
 | Emitir las facturas de los borradores                | Emitir facturas                                              |
 | Emitir de todos modos, sin la aprobación del cliente | Emitir facturas y Emitir facturas de borradores no aprobados |
 | Anular borradores y ajustar                          | Anular borradores                                            |
+| Descargar el PDF del borrador                        | Ver importes de facturación                                  |
+| Generar el PDF del borrador de nuevo                 | Emitir borradores                                            |
 
 Sin estos permisos, ves los borradores de las prefacturas que revisas, o de las que eres el abogado responsable de la facturación.

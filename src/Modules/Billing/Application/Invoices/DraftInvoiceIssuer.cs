@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Application.Documents;
 using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
@@ -39,7 +40,8 @@ namespace LegalDesk.Modules.Billing.Application.Invoices;
 /// </summary>
 internal sealed class DraftInvoiceIssuer(
     BillingDbContext db, IPersonDirectory persons, IBusinessDays businessDays, ITenantSettings settings, BillingClock clock,
-    IIssueCheckpoints checkpoints, IDatabaseClock databaseClock, IAccess access, ILogger<DraftInvoiceIssuer> log) : IJobHandler
+    IIssueCheckpoints checkpoints, IDatabaseClock databaseClock, IAccess access, IOfficeLocations officeLocations, IJobQueue jobs,
+    ILogger<DraftInvoiceIssuer> log) : IJobHandler
 {
     public const string Kind = "invoice-issue";
 
@@ -778,6 +780,8 @@ internal sealed class DraftInvoiceIssuer(
         db.ChangeTracker.Clear();
         var tenantCalendar = await businessDays.GetAsync(ct); // before any lock: cached, but never read while the series is held
         var approvalRequired = (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired);
+        // The billing offices as printed (invoices.md §3.8.2 Issuer), read before any lock and frozen on each document in this commit.
+        var officeById = (await officeLocations.ListOfficesAsync(ct)).ToDictionary(o => o.Id);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await PrebillLocks.HeaderAsync(db, prebillId, ct);
         var prebill = await db.Prebills.FirstAsync(p => p.Id == prebillId, ct);
@@ -903,9 +907,16 @@ internal sealed class DraftInvoiceIssuer(
         DateOnly? redatedFrom = issuance.RedatedAt is null ? null : tenantCalendar.DayOf(issuance.CreatedAt);
 
         var documents = new List<(Guid Id, long Number)>(prepared.Drafts.Count);
+        var printed = new List<(Guid Owner, string Addressee, DateOnly IssueDate)>(prepared.Drafts.Count);
         if (document == SeriesDocument.Invoice)
         {
             var invoices = prepared.Drafts.Select((d, i) => Invoice.Issue(d, numbers[i], seriesOf[i].Prefix, seriesOf[i].Id, seriesOf[i].Kind, user, now)).ToList();
+            foreach (var invoice in invoices)
+            {
+                invoice.FreezeIssuer(InvoicePrintModelBuilder.IssuerJson(officeById.GetValueOrDefault(invoice.OfficeId), invoice.OfficeId));
+                printed.Add((invoice.Id, invoice.Addressee, invoice.IssueDate));
+            }
+
             db.Invoices.AddRange(invoices);
             documents.AddRange(invoices.Select(x => (x.Id, x.Number)));
             var byPosition = invoices.ToDictionary(x => x.PayorPosition);
@@ -934,6 +945,12 @@ internal sealed class DraftInvoiceIssuer(
         else
         {
             var drafts = prepared.Drafts.Select((d, i) => DraftInvoice.Issue(d, numbers[i], seriesOf[i].Prefix, seriesOf[i].Id, user, now)).ToList();
+            foreach (var draft in drafts)
+            {
+                draft.FreezeIssuer(InvoicePrintModelBuilder.IssuerJson(officeById.GetValueOrDefault(draft.OfficeId), draft.OfficeId));
+                printed.Add((draft.Id, draft.Addressee, draft.IssueDate));
+            }
+
             db.DraftInvoices.AddRange(drafts);
             documents.AddRange(drafts.Select(x => (x.Id, x.Number)));
             prebill.DraftsIssued();
@@ -981,6 +998,8 @@ internal sealed class DraftInvoiceIssuer(
         }
 
         await db.SaveChangesAsync(ct);
+        // Each document's files and their jobs, in this transaction (invoices.md §3.8.4 "Rows first"): committed with the numbers or not at all.
+        await InvoiceDocumentService.QueueAtIssueAsync(db, jobs, transaction, printed, document, user, now, ct);
         await AtAsync(IssueCheckpoint.AfterSave, prebillId);
         await transaction.CommitAsync(ct);
         await AtAsync(IssueCheckpoint.AfterCommit, prebillId);

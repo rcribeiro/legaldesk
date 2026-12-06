@@ -17,6 +17,17 @@ A página mostra a minuta como foi emitida:
 - **Casos**: a parte de cada caso nos valores deste pagador e os descontos aplicados a ele.
 - **Histórico**: quem emitiu, aprovou, desfez uma aprovação ou cancelou, quando e por quê.
 
+### O PDF da minuta
+
+Logo depois da emissão, a plataforma gera o PDF de cada minuta: a **carta de cobrança** e o **relatório da fatura** num arquivo só, no idioma do pagador. No quadro **Documentos** você acompanha a situação (**Gerando**, **Pronto** ou **PDF não gerado**) e usa **Baixar PDF**.
+
+- Os valores do PDF são os da emissão: mudar o cadastro ou o modelo depois não altera os valores.
+- **Gerar documento de novo** cria uma nova versão do PDF com o modelo atual. As versões anteriores continuam disponíveis em **Versões anteriores**.
+- Se o PDF não for gerado, quem o pediu recebe uma notificação. Use **Gerar documento de novo**.
+- Baixar o PDF exige ver valores de faturamento, porque o PDF mostra valores.
+- Uma instalação sem o gerador de relatórios produz um **documento de teste**, marcado assim no quadro, que não deve ir ao cliente.
+- O PDF de uma minuta leva a marca **MINUTA** em todas as páginas.
+
 ## Números e datas
 
 - **Número**: as minutas têm numeração própria, separada das faturas, com **uma sequência contínua por escritório de faturamento** (Administração › [Séries de faturas](/invoice-series)). As minutas de uma pré-fatura recebem números seguidos; um pagador com [escritório faturador próprio](/billing-arrangements) recebe o número da sequência desse escritório. Um número nunca é reaproveitado: a minuta cancelada guarda o seu número, e a minuta de valor zero é numerada e emitida como as outras.
@@ -67,5 +78,7 @@ Se o cliente pedir mudanças, abra a pré-fatura e escolha **Cancelar minutas e 
 | Emitir as faturas das minutas                  | Emitir faturas                                           |
 | Emitir mesmo assim, sem a aprovação do cliente | Emitir faturas e Emitir faturas de minutas não aprovadas |
 | Cancelar minutas e ajustar                     | Cancelar minutas                                         |
+| Baixar o PDF da minuta                         | Ver valores de faturamento                               |
+| Gerar o PDF da minuta de novo                  | Emitir minutas                                           |
 
 Sem essas permissões, você vê as minutas das pré-faturas que revisa, ou das quais é o advogado responsável pelo faturamento.

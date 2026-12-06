@@ -20,6 +20,16 @@ A página mostra a fatura como foi emitida:
 - **Casos**: o valor deste pagador em cada caso e os descontos aplicados. Os lançamentos (horas e parcelas) estão na pré-fatura, pelo valor total, antes da divisão entre os pagadores.
 - **Histórico**: quem emitiu ou cancelou, e quando.
 
+### O PDF da fatura
+
+Logo depois da emissão, a plataforma gera o PDF de cada fatura: a **carta de cobrança** e o **relatório da fatura** num arquivo só, no idioma do pagador. No quadro **Documentos** você acompanha a situação (**Gerando**, **Pronto** ou **PDF não gerado**) e usa **Baixar PDF**.
+
+- Os valores do PDF são os da emissão: mudar o cadastro ou o modelo depois não altera os valores.
+- **Gerar documento de novo** cria uma nova versão do PDF com o modelo atual. As versões anteriores continuam disponíveis em **Versões anteriores**.
+- Se o PDF não for gerado, quem o pediu recebe uma notificação. Use **Gerar documento de novo**.
+- Baixar o PDF exige ver valores de faturamento, porque o PDF mostra valores.
+- Uma instalação sem o gerador de relatórios produz um **documento de teste**, marcado assim no quadro, que não deve ir ao cliente.
+
 ## Números e datas
 
 Cada escritório de faturamento tem **uma numeração contínua de faturas**, em Administração › [Séries de faturas](/invoice-series): as faturas de uma pré-fatura recebem números seguidos, e um número nunca é reaproveitado. A emissão é sempre o dia em que a fatura foi emitida, e um número maior nunca tem data anterior à de um número menor da mesma série.
@@ -32,5 +42,7 @@ Cada escritório de faturamento tem **uma numeração contínua de faturas**, em
 | Encaminhar uma pré-fatura para faturar | Encaminhar pré-faturas                                                                                    |
 | Emitir faturas                         | Emitir faturas                                                                                            |
 | Ver valores e totais                   | Ver valores de faturamento                                                                                |
+| Baixar o PDF                           | Ver valores de faturamento                                                                                |
+| Gerar o PDF de novo                    | Emitir faturas                                                                                            |
 
 Sem essas permissões, você vê as faturas das quais é o responsável pelo faturamento e, enquanto o seu perfil ativo revisa pré-faturas (Revisar pré-faturas dos meus casos ou Revisar qualquer pré-fatura), as faturas das pré-faturas que revisa. Você as abre pela página da pré-fatura; **Faturamento › Faturas** aparece no menu só com uma das permissões acima.

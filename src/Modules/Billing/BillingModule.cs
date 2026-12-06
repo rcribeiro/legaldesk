@@ -8,6 +8,7 @@ using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Messaging.Contracts;
+using LegalDesk.Platform.Notifications.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Caching;
 using Microsoft.AspNetCore.Routing;
@@ -93,6 +94,15 @@ public static class BillingModule
         services.AddScoped<Application.Invoices.InvoiceService>(); // invoices.md §3.4.5 (plan step 4b-2)
         services.TryAddSingleton(new Application.Invoices.InvoiceLimits());
         services.AddListExportSource<Api.InvoiceExportSource>();
+        // The Draft Invoice and Invoice documents (invoices.md §3.8, plan step 5a): the Print Model, the job, downloads; the stub renderer
+        // unless a build with Telerik Reporting registers its renderer first (§3.8.3).
+        services.AddScoped<Application.Documents.InvoicePrintModelBuilder>();
+        services.AddScoped<Application.Documents.InvoiceDocumentService>();
+        services.AddJobHandler<Application.Documents.InvoiceDocumentJob>();
+        services.AddOptions<Application.Documents.DocumentOptions>().BindConfiguration(Application.Documents.DocumentOptions.Section);
+        services.TryAddSingleton<Application.Documents.DocumentRenderSlots>();
+        services.TryAddSingleton<Contracts.Documents.IDocumentRenderer, Application.Documents.StubDocumentRenderer>();
+        services.AddNotificationKind(Application.Documents.InvoiceDocumentNotifications.Failed);
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.PaymentTermsPreload>(); // invoices.md §6.2
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, InvoiceSettings>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.InvoiceSeriesPreload>(); // invoices.md §6.3
@@ -165,6 +175,7 @@ public static class BillingModule
         PaymentTermsEndpoints.Map(endpoints);
         DraftInvoiceEndpoints.Map(endpoints);
         InvoiceEndpoints.Map(endpoints);
+        InvoiceDocumentEndpoints.Map(endpoints);
         return endpoints;
     }
 }

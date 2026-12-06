@@ -134,6 +134,9 @@ export const draftMessages = defineMessages({
     "issueError.anyway-changed":
       "Outra minuta desta pré-fatura passou a aguardar aprovação. Atualizamos a tela; confira a lista e confirme de novo.",
     "event.ApprovalSkipped": "Faturada sem aprovação do cliente",
+    "event.DocumentGenerated": "PDF gerado",
+    "event.DocumentFailed": "PDF não gerado",
+    "event.DocumentRequested": "Nova versão do PDF pedida",
     approvedBy: "Aprovada por {by} em {at}",
     approvedByClient: "Aprovada no cliente por {name}",
     canceledBy: "Cancelada por {by} em {at}: {reason}",
@@ -267,6 +270,9 @@ export const draftMessages = defineMessages({
     "issueError.anyway-changed":
       "Another draft invoice of this prebill now awaits approval. We refreshed the page; check the list and confirm again.",
     "event.ApprovalSkipped": "Billed without client approval",
+    "event.DocumentGenerated": "PDF generated",
+    "event.DocumentFailed": "PDF not generated",
+    "event.DocumentRequested": "New PDF version requested",
     approvedBy: "Approved by {by} on {at}",
     approvedByClient: "Approved at the client by {name}",
     canceledBy: "Canceled by {by} on {at}: {reason}",
@@ -403,6 +409,9 @@ export const draftMessages = defineMessages({
     "issueError.anyway-changed":
       "Otro borrador de esta prefactura pasó a esperar aprobación. Actualizamos la pantalla; revisa la lista y confirma de nuevo.",
     "event.ApprovalSkipped": "Facturado sin aprobación del cliente",
+    "event.DocumentGenerated": "PDF generado",
+    "event.DocumentFailed": "PDF no generado",
+    "event.DocumentRequested": "Nueva versión del PDF solicitada",
     approvedBy: "Aprobado por {by} el {at}",
     approvedByClient: "Aprobado en el cliente por {name}",
     canceledBy: "Anulado por {by} el {at}: {reason}",

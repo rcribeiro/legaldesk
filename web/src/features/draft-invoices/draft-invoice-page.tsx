@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { DocumentsCard } from "@/features/invoices/documents-card";
 import { useGet } from "@/features/prebills/use-get";
 import { useI18n } from "@/i18n/i18n";
 
@@ -347,6 +348,8 @@ export function DraftInvoicePage() {
         </section>
       </div>
 
+      <DocumentsCard base="/api/draft-invoices" id={id} />
+
       <section aria-labelledby="draft-matters" data-tour="draft-matters">
         <h2 id="draft-matters" className="mb-1 text-sm font-semibold">
           {m.mattersTitle}
@@ -408,7 +411,10 @@ export function DraftInvoicePage() {
                 e.kind === "ApprovalUndone" ||
                 e.kind === "Canceled" ||
                 e.kind === "Invoiced" ||
-                e.kind === "ApprovalSkipped"
+                e.kind === "ApprovalSkipped" ||
+                e.kind === "DocumentGenerated" ||
+                e.kind === "DocumentFailed" ||
+                e.kind === "DocumentRequested"
                   ? m[`event.${e.kind}`]
                   : e.kind}
                 {e.reason && <span className="text-muted-foreground">: {e.reason}</span>}

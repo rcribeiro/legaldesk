@@ -319,6 +319,15 @@ public sealed class DraftInvoice : IVersioned
     /// <summary>The Payor's data frozen at issue (JSON, ≤ 10 KB, invoices.md §3.2, §3.4.2): never read from the Person again.</summary>
     public string Addressee { get; private set; }
 
+    /// <summary>
+    /// The billing office as printed, frozen in the issue's commit (invoices.md §3.8.2 <c>Issuer</c>): JSON with the office's id, code,
+    /// name, municipality, state and country. Null for documents issued before plan step 5a, whose documents read the office as it is.
+    /// </summary>
+    public string? Issuer { get; private set; }
+
+    /// <summary>Freezes the issuer in the issue's commit; never changed afterwards.</summary>
+    internal void FreezeIssuer(string issuer) => Issuer ??= issuer;
+
     public string? ApprovedBy { get; private set; }
     public DateTimeOffset? ApprovedAt { get; private set; }
 
@@ -449,6 +458,15 @@ public enum InvoiceEventKind
     /// <c>invoices.issue-unapproved</c> and confirmed it); detail: the Issuance and the Invoice. Written with <see cref="Invoiced"/>.
     /// </summary>
     ApprovalSkipped,
+
+    /// <summary>A PDF of the document is ready (invoices.md §3.8.4); detail: the document's id, part, language and version.</summary>
+    DocumentGenerated,
+
+    /// <summary>A PDF failed after its retries; detail: the document's id and the error code.</summary>
+    DocumentFailed,
+
+    /// <summary><i>Gerar documento de novo</i>: a new version was queued; by whom; detail: the version.</summary>
+    DocumentRequested,
 }
 
 /// <summary>One change of a Draft Invoice or Invoice, append-only (<c>invoice_event</c>, invoices.md §3.16).</summary>

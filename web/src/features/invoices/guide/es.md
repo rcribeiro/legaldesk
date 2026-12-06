@@ -20,6 +20,16 @@ La página muestra la factura como se emitió:
 - **Asuntos**: el importe de este pagador en cada asunto y los descuentos aplicados. Los registros (horas y cuotas) están en la prefactura, por su importe total, antes de la división entre los pagadores.
 - **Historial**: quién la emitió o anuló, y cuándo.
 
+### El PDF de la factura
+
+Justo después de la emisión, la plataforma genera el PDF de cada factura: la **carta de cobro** y el **informe de la factura** en un solo archivo, en el idioma del pagador. En el cuadro **Documentos** sigues su estado (**Generando**, **Listo** o **PDF no generado**) y usas **Descargar PDF**.
+
+- Los importes del PDF son los de la emisión: cambiar el registro o la plantilla después no los cambia.
+- **Generar el documento de nuevo** crea una nueva versión del PDF con la plantilla actual. Las versiones anteriores siguen disponibles en **Versiones anteriores**.
+- Si el PDF no se genera, quien lo pidió recibe una notificación. Usa **Generar el documento de nuevo**.
+- Descargar el PDF requiere ver importes de facturación, porque el PDF muestra importes.
+- Una instalación sin el generador de informes produce un **documento de prueba**, marcado así en el cuadro, que no debe ir al cliente.
+
 ## Números y fechas
 
 Cada oficina de facturación tiene **una numeración continua de facturas**, en Administración › [Series de facturas](/invoice-series): las facturas de una prefactura reciben números seguidos y un número nunca se reutiliza. La emisión es siempre el día en que se emitió la factura, y un número mayor nunca tiene fecha anterior a la de un número menor de la misma serie.
@@ -32,5 +42,7 @@ Cada oficina de facturación tiene **una numeración continua de facturas**, en 
 | Enviar una prefactura a facturar | Enviar prefacturas                                                                                                      |
 | Emitir facturas                  | Emitir facturas                                                                                                         |
 | Ver importes y totales           | Ver importes de facturación                                                                                             |
+| Descargar el PDF                 | Ver importes de facturación                                                                                             |
+| Generar el PDF de nuevo          | Emitir facturas                                                                                                         |
 
 Sin esos permisos, ves las facturas de las que eres el responsable de la facturación y, mientras tu perfil activo revisa prefacturas (Revisar mis asuntos en prefacturas o Revisar cualquier prefactura), las facturas de las prefacturas que revisas. Las abres desde la página de la prefactura; **Facturación › Facturas** aparece en el menú solo con uno de los permisos anteriores.
