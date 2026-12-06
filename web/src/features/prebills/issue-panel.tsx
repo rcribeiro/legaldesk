@@ -347,8 +347,10 @@ export function IssuePanel({
               <Link
                 key={d.id}
                 to={`/invoices/${d.id}`}
-                className="text-[var(--ds-foreground-brand)] tabular-nums hover:underline"
-                title={d.payorName ?? undefined}
+                className={`text-[var(--ds-foreground-brand)] tabular-nums hover:underline ${d.state === "Canceled" ? "line-through" : ""}`}
+                title={
+                  d.state === "Canceled" ? `${d.payorName ?? ""} (${m.canceledInvoice})` : (d.payorName ?? undefined)
+                }
               >
                 {documentNumber(d)}
               </Link>

@@ -1,38 +1,81 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
+import type { ApiResult } from "@/api/http";
+import { useAccess, type Permission } from "@/auth/access";
 import { DataPage } from "@/components/list/data-page";
 import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { ActionDialog } from "@/features/draft-invoices/action-dialog";
 import { documentNumber } from "@/features/draft-invoices/api";
 import { useGet } from "@/features/prebills/use-get";
 import { useI18n } from "@/i18n/i18n";
 
-import { invoiceTone, type InvoiceEventPage, type InvoiceMatterPage, type InvoiceView } from "./api";
+import {
+  invoiceTone,
+  type InvoiceEventPage,
+  type InvoiceMatterPage,
+  type InvoiceView,
+  type ReissuePreview,
+} from "./api";
+import { cancelMessages } from "./cancel-messages";
 import { invoiceMessages } from "./messages";
+
+const TEXT_MAX = 2000;
+
+/** The refusal codes the page words (cancel-messages.ts); any other shows its code. */
+const PROBLEMS = [
+  "payor-removed",
+  "payor-person-changed",
+  "payor-without-address",
+  "due-date-before-issue",
+  "carried-balance-used",
+  "items-still-marking",
+  "invalid-state",
+  "busy",
+  "stale",
+  "clock-ahead",
+  "issue-date-changed",
+  "no-series",
+  "invoice-exists",
+  "invoice-has-receipts",
+  "invoice-has-service-tax-invoice",
+] as const;
+
+type Act = "reissue" | "correct" | "release";
 
 /**
  * An Invoice (docs/specs/invoices.md §3.4.5, §3.15 "Invoice page"): its number, series, state and links, the Payor's data frozen at
- * issue, the amounts and the rates kept, the Payor's amount per Matter (keyset pages) and the history. Sending, reissue and cancel
- * come with their steps; the lines are on the Pre-bill.
+ * issue, the amounts and the rates kept, the Payor's amount per Matter (keyset pages) and the history; *Reemitir*, *Cancelar e
+ * corrigir* and *Cancelar e liberar lançamentos* (§3.7.5), each after a dialog, disabled with the reason when not allowed. The cancels
+ * act on every issued Invoice of the Pre-bill. The lines are on the Pre-bill.
  */
 export function InvoicePage() {
   const { id = "" } = useParams();
   const { m, format, date, dateTime, money, number } = useI18n(invoiceMessages);
-  const result = useGet<InvoiceView>(`/api/invoices/${id}`, 0, true);
+  const { m: c } = useI18n(cancelMessages);
+  const { can } = useAccess();
+  const navigate = useNavigate();
+  const [reload, setReload] = useState(0);
+  const [act, setAct] = useState<Act | null>(null);
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const result = useGet<InvoiceView>(`/api/invoices/${id}`, reload, true);
   // The pages seen so far, as cursors: *Mais* pushes one, *Anteriores* pops one (keyset pages keep no offset to go back to).
   const [mattersPages, setMattersPages] = useState<string[]>([]);
   const mattersAfter = mattersPages.at(-1) ?? null;
   const matters = useGet<InvoiceMatterPage>(
     `/api/invoices/${id}/matters${mattersAfter ? `?after=${encodeURIComponent(mattersAfter)}` : ""}`,
   );
+  // What a reissue would issue now (owner decisions B1, B2): read when its dialog opens.
+  const preview = useGet<ReissuePreview>(act === "reissue" ? `/api/invoices/${id}/reissue-preview` : null, reload);
   const [historyPages, setHistoryPages] = useState<string[]>([]);
   const historyBefore = historyPages.at(-1) ?? null;
   const history = useGet<InvoiceEventPage>(
     `/api/invoices/${id}/history${historyBefore ? `?before=${historyBefore}` : ""}`,
+    reload,
   );
 
   if (result.status === "error") return <EmptyState icon="search_off" title={m.notFound} />;
@@ -49,6 +92,60 @@ export function InvoicePage() {
   const v = result.data;
   const d = v.invoice;
   const amount = (value: number | null, currency = d.currency) => (value === null ? m.hidden : money(value, currency));
+  /** The dialog's lines from the preview: the new dates, and the Payor's name and tax ID before → after when they changed. */
+  const reissueFacts = (): string[] => {
+    if (preview.status !== "ok") return [];
+    const p = preview.data;
+    if (p.refusal) return [];
+    const facts = [
+      format(m.reissueDates, {
+        issue: p.issueDate ? date(p.issueDate) : "",
+        due: p.dueDate ? date(p.dueDate) : "",
+        original: date(p.originalDueDate),
+      }),
+    ];
+    if (p.nameBefore !== p.nameAfter)
+      facts.push(format(m.reissueNameChange, { before: p.nameBefore ?? "", after: p.nameAfter ?? "" }));
+    if (p.taxIdBefore !== p.taxIdAfter)
+      facts.push(format(m.reissueTaxIdChange, { before: p.taxIdBefore ?? "", after: p.taxIdAfter ?? "" }));
+    return facts;
+  };
+
+  const problem = (code: string | undefined, params?: Record<string, unknown>) => {
+    const known = PROBLEMS.find((p) => p === code);
+    if (known === "carried-balance-used") {
+      const named = String(params?.prebills ?? "");
+      const more = Number(params?.more ?? 0);
+      if (!named) return c["problem.carried-balance-used.unnamed"];
+      const list = more > 0 ? `${named} ${format(c.andMore, { n: String(more) })}` : named;
+      return format(c["problem.carried-balance-used"], { prebills: list });
+    }
+    return known ? c[`problem.${known}`] : format(c["problem.other"], { code: code ?? "?" });
+  };
+  const after = (ok: string, then?: (r: ApiResult<unknown>) => void) => (r: ApiResult<unknown>) => {
+    setAct(null);
+    if (r.ok) {
+      setBanner({ kind: "ok", text: ok });
+      if (then) then(r);
+      else setReload((n) => n + 1);
+    } else {
+      const params = (r.body?.params ?? undefined) as Record<string, unknown> | undefined;
+      setBanner({ kind: "error", text: problem(r.code ?? (r.status === 409 ? "stale" : undefined), params) });
+      setReload((n) => n + 1);
+    }
+  };
+  // Why an act is disabled, in order: the Permission, then the Pre-bill (invoiced, entries settled).
+  const blocked = (permission: Permission, noPermission: string) =>
+    !can(permission)
+      ? noPermission
+      : v.prebillState !== "Invoiced"
+        ? m.notInvoiced
+        : v.itemsMarking
+          ? m.itemsMarking
+          : null;
+  const issued = d.state === "Issued";
+  const reissueBlocked = blocked("invoices.reissue", m.noPermissionReissue);
+  const cancelBlocked = blocked("invoices.cancel", m.noPermissionCancel);
 
   return (
     <DataPage aria-labelledby="invoice-heading" className="gap-3">
@@ -69,8 +166,154 @@ export function InvoicePage() {
             {d.prebillNumber}
           </Link>
           {d.arrangement && ` · ${d.arrangement.code} · ${d.arrangement.name}`}
+          {v.replaces && (
+            <>
+              {" · "}
+              {m.replaces}{" "}
+              <Link
+                to={`/invoices/${v.replaces.id}`}
+                className="text-[var(--ds-foreground-brand)] hover:underline"
+                data-testid="invoice-replaces"
+              >
+                {documentNumber(v.replaces)}
+              </Link>
+            </>
+          )}
+          {v.replacedBy && (
+            <>
+              {" · "}
+              {m.replacedBy}{" "}
+              <Link
+                to={`/invoices/${v.replacedBy.id}`}
+                className="text-[var(--ds-foreground-brand)] hover:underline"
+                data-testid="invoice-replaced-by"
+              >
+                {documentNumber(v.replacedBy)}
+              </Link>
+            </>
+          )}
         </p>
+        {issued && (
+          <div
+            role="group"
+            aria-label={m.actionsLabel}
+            className="ml-auto flex flex-wrap gap-2"
+            data-tour="invoice-actions"
+          >
+            <span title={reissueBlocked ?? m.reissueHelp}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!reissueBlocked}
+                onClick={() => setAct("reissue")}
+                data-testid="invoice-reissue"
+              >
+                <Icon name="autorenew" size="sm" /> {m.reissue}
+              </Button>
+            </span>
+            <span title={cancelBlocked ?? m.cancelCorrectHelp}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!cancelBlocked}
+                onClick={() => setAct("correct")}
+                data-testid="invoice-cancel-correct"
+              >
+                <Icon name="edit_note" size="sm" /> {m.cancelCorrect}
+              </Button>
+            </span>
+            <span title={cancelBlocked ?? m.cancelReleaseHelp}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!cancelBlocked}
+                onClick={() => setAct("release")}
+                data-testid="invoice-cancel-release"
+              >
+                <Icon name="block" size="sm" /> {m.cancelRelease}
+              </Button>
+            </span>
+          </div>
+        )}
       </header>
+      {issued && (reissueBlocked ?? cancelBlocked) && (
+        <p className="text-xs text-muted-foreground" data-testid="invoice-actions-why">
+          {reissueBlocked === cancelBlocked
+            ? reissueBlocked
+            : [reissueBlocked, cancelBlocked].filter(Boolean).join(". ")}
+          .
+        </p>
+      )}
+      {banner && (
+        <p
+          role={banner.kind === "error" ? "alert" : "status"}
+          className={banner.kind === "error" ? "text-sm text-destructive" : "text-sm text-success"}
+          data-testid="invoice-banner"
+        >
+          {banner.text}
+        </p>
+      )}
+      {act === "reissue" && (
+        <ActionDialog
+          title={format(m.reissueTitle, { number: documentNumber(d) })}
+          description={[m.reissueBody, ...reissueFacts()].join(" ")}
+          fields={[
+            { key: "reason", label: m.reason, help: m.reasonHelp, required: true, max: TEXT_MAX },
+            {
+              key: "dueDate",
+              label: m.newDueDate,
+              help: format(m.newDueDateHelp, { date: date(d.dueDate) }),
+              max: 10,
+              date: true,
+            },
+            { key: "texts", label: m.texts, help: m.textsHelp, max: TEXT_MAX },
+          ]}
+          confirmLabel={m.reissue}
+          closeLabel={m.close}
+          backLabel={m.back}
+          destructive
+          blocked={preview.status === "ok" && preview.data.refusal ? problem(preview.data.refusal) : null}
+          extra={
+            preview.status === "ok" && !preview.data.refusal
+              ? { seenTaxId: preview.data.taxIdAfter, seenDueDate: preview.data.dueDate }
+              : undefined
+          }
+          path={`/api/invoices/${d.id}/reissue`}
+          version={d.version}
+          problemText={(code) => problem(code)}
+          onClose={() => setAct(null)}
+          onDone={after(m.reissued, (r) => {
+            const next = (r as { ok: true; data: InvoiceView }).data.invoice.id;
+            void navigate(`/invoices/${next}`);
+          })}
+        />
+      )}
+      {(act === "correct" || act === "release") && v.prebillVersion !== null && (
+        <ActionDialog
+          title={format(act === "correct" ? m.cancelCorrectTitle : m.cancelReleaseTitle, {
+            number: String(d.prebillNumber),
+          })}
+          description={`${act === "correct" ? m.cancelCorrectBody : m.cancelReleaseBody} ${format(m.cancelWhich, {
+            numbers: v.prebillInvoices.map(documentNumber).join(", "),
+          })}`}
+          extra={{ invoiceIds: v.prebillInvoices.map((i) => i.id) }}
+          fields={[
+            { key: "reason", label: m.reason, help: m.reasonHelp, required: true, max: TEXT_MAX },
+            ...(act === "correct"
+              ? [{ key: "instruction", label: m.instruction, help: m.instructionHelp, required: true, max: TEXT_MAX }]
+              : []),
+          ]}
+          confirmLabel={act === "correct" ? m.cancelCorrect : m.cancelRelease}
+          closeLabel={m.close}
+          backLabel={m.back}
+          destructive
+          path={`/api/prebills/${d.prebillId}/invoices/${act === "correct" ? "cancel-and-correct" : "cancel-and-release"}`}
+          version={v.prebillVersion}
+          problemText={(code) => problem(code)}
+          onClose={() => setAct(null)}
+          onDone={after(act === "correct" ? m.canceledCorrect : m.canceledRelease)}
+        />
+      )}
 
       <div className="grid gap-4 md:grid-cols-3">
         <section
@@ -163,6 +406,7 @@ export function InvoicePage() {
           {v.canceledAt && v.canceledBy && (
             <p className="text-xs text-muted-foreground">
               {format(m.canceledBy, { by: v.canceledBy, at: dateTime(v.canceledAt) })}
+              {v.cancelWay && ` (${m[`way.${v.cancelWay}`]})`}
               {v.cancelReason && `: ${v.cancelReason}`}
             </p>
           )}
@@ -238,7 +482,7 @@ export function InvoicePage() {
             history.data.items.map((e) => (
               <li key={e.id}>
                 <span className="text-muted-foreground tabular-nums">{dateTime(e.at)}</span> · {e.by} ·{" "}
-                {e.kind === "Issued" || e.kind === "Canceled" ? m[`event.${e.kind}`] : e.kind}
+                {e.kind === "Issued" || e.kind === "Canceled" || e.kind === "Reissued" ? m[`event.${e.kind}`] : e.kind}
                 {e.reason && <span className="text-muted-foreground">: {e.reason}</span>}
               </li>
             ))}

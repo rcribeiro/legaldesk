@@ -24,13 +24,41 @@ A página mostra a fatura como foi emitida:
 
 Cada escritório de faturamento tem **uma numeração contínua de faturas**, em Administração › [Séries de faturas](/invoice-series): as faturas de uma pré-fatura recebem números seguidos, e um número nunca é reaproveitado. A emissão é sempre o dia em que a fatura foi emitida, e um número maior nunca tem data anterior à de um número menor da mesma série.
 
+## Reemitir e cancelar
+
+Uma fatura emitida não é apagada nem editada: ela é **cancelada**, guarda o número, os valores e o motivo, e aparece na aba **Canceladas**. Na página da fatura há três ações, cada uma com um diálogo de confirmação. Os botões ficam desabilitados, com o motivo ao lado, quando o seu perfil não permite, quando a pré-fatura não está **Faturada** ou enquanto os lançamentos da pré-fatura ainda estão sendo atualizados por uma ação anterior (alguns minutos numa pré-fatura grande).
+
+### Reemitir
+
+Use quando só os dados de cobrança precisam mudar: o endereço, o pedido de compra, os contatos, os textos da fatura ou o vencimento. A fatura é cancelada e uma nova é emitida **com os mesmos valores**, o **próximo número da mesma série** e **emissão hoje**. A nova fatura leva o endereço, o pedido de compra e os contatos de faturamento atuais do pagador na regra de faturamento, e o nome e o CPF/CNPJ atuais da pessoa. Os textos que você escrever saem na nova fatura no lugar dos textos da pré-fatura. Antes de confirmar, o diálogo mostra a nova data de emissão, o vencimento calculado e o vencimento atual, e o nome e o CPF/CNPJ do pagador como estavam e como ficarão, quando mudaram (se a reemissão não for possível, por exemplo porque o pagador saiu da regra de faturamento, o diálogo diz por quê e o botão Reemitir fica desativado); o novo vencimento é o que você digitar ou, em branco, é calculado de novo pela condição de pagamento atual da regra de faturamento, a partir de hoje. A pré-fatura continua **Faturada** e os lançamentos não mudam. A página mostra **Substitui a fatura** na nova e **Substituída pela fatura** na antiga.
+
+Por que um número novo? A numeração de faturas é contínua e nunca volta: um número usado, mesmo cancelado, não é emitido de novo.
+
+Reemitir não serve quando o pagador saiu da regra de faturamento ou passou a ser outra pessoa: outro devedor é outra fatura. Use **Cancelar e liberar lançamentos** e gere uma nova pré-fatura (Cancelar e corrigir mantém os pagadores da pré-fatura).
+
+### Cancelar e corrigir
+
+Use quando os valores precisam mudar. **Todas as faturas emitidas da pré-fatura** são canceladas (o diálogo diz quais), e a pré-fatura volta para **Em ajuste** com o que corrigir e os mesmos lançamentos, que deixam de estar faturados. Depois de ajustada, revisada e emitida de novo, cada fatura nova recebe um número novo e **substitui** a fatura cancelada do mesmo pagador. Parcelas de honorário fixo e períodos de mínimo voltam para a pré-fatura, e o que ela consumiu de um teto volta a ficar reservado para ela.
+
+### Cancelar e liberar lançamentos
+
+Use quando a cobrança não deve ser feita por esta pré-fatura. **Todas as faturas emitidas da pré-fatura** são canceladas, a pré-fatura também, e os lançamentos voltam a não faturados, livres para a próxima pré-fatura. Parcelas de honorário fixo voltam a pendentes (com o valor que tinham antes de uma correção nesta pré-fatura), períodos de mínimo voltam a abertos e o que a pré-fatura reservou de um teto, ou deixou de saldo para a próxima, é devolvido.
+
+### Quando o cancelamento é recusado
+
+- **Saldo usado por outras pré-faturas**: a pré-fatura deixou saldo de um teto por fatura para a próxima, e pré-faturas já faturadas usaram esse saldo, de modo que devolvê-lo deixaria o saldo negativo. Cancele-as primeiro; a mensagem diz quais são. Uma pré-fatura ainda em revisão que usou o saldo não impede **Cancelar e corrigir**, que mantém o saldo; já **Cancelar e liberar lançamentos** é recusado enquanto ela tiver esse saldo, e a mensagem a indica.
+- **As faturas mudaram**: alguém reemitiu uma fatura da pré-fatura depois que você abriu a página. Recarregue e confira.
+- **Lançamentos ainda em atualização**: aguarde alguns minutos e tente de novo.
+
 ## Quem pode
 
-| Ação                                   | Permissão                                                                                                 |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Ver todas as faturas                   | Ver faturas e minutas, Emitir faturas, Emitir minutas, Registrar aprovação de minutas ou Cancelar minutas |
-| Encaminhar uma pré-fatura para faturar | Encaminhar pré-faturas                                                                                    |
-| Emitir faturas                         | Emitir faturas                                                                                            |
-| Ver valores e totais                   | Ver valores de faturamento                                                                                |
+| Ação                                                | Permissão                                                                                                                                     |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ver todas as faturas                                | Ver faturas e minutas, Emitir faturas, Emitir minutas, Registrar aprovação de minutas, Cancelar minutas, Reemitir faturas ou Cancelar faturas |
+| Encaminhar uma pré-fatura para faturar              | Encaminhar pré-faturas                                                                                                                        |
+| Emitir faturas                                      | Emitir faturas                                                                                                                                |
+| Reemitir faturas                                    | Reemitir faturas                                                                                                                              |
+| Cancelar e corrigir, Cancelar e liberar lançamentos | Cancelar faturas                                                                                                                              |
+| Ver valores e totais                                | Ver valores de faturamento                                                                                                                    |
 
 Sem essas permissões, você vê as faturas das quais é o responsável pelo faturamento e, enquanto o seu perfil ativo revisa pré-faturas (Revisar pré-faturas dos meus casos ou Revisar qualquer pré-fatura), as faturas das pré-faturas que revisa. Você as abre pela página da pré-fatura; **Faturamento › Faturas** aparece no menu só com uma das permissões acima.
