@@ -28,6 +28,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # refresh-shard-timings.yml starts CI on its PR branch (a token's push starts no pull_request run)
 
 permissions:
   contents: read

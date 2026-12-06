@@ -1,0 +1,72 @@
+# Keeps scripts/oracle-shard-timings.tsv (the weights of the Oracle and PostgreSQL shard packing) fresh without anyone
+# remembering to: weekly, it takes the xUnit reports (oracle-timings-N artifacts) of the last green main runs, runs
+# `scripts/test-oracle-shard.sh timings` (each class's median) and opens or updates one PR with the result.
+#
+# Why a PR and not a packer that reads the latest artifacts at run time: every shard computes the packing on its own, and
+# two shards that read different artifacts (a main run finishing between their starts) would pack differently, so a class
+# could run twice or never. A committed file is the same for every shard of a run, reviewable, and needs no network in the test job.
+#
+# The PostgreSQL shards use the same file as weights (their per-class times keep the Oracle proportions), so there is no second file.
+#
+# A PR opened with the workflow token does not start `pull_request` workflows, so this workflow starts CI on the branch with
+# workflow_dispatch (the one exception GitHub allows); its checks attach to the PR's head commit. Repository setting needed once:
+# Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+name: Refresh shard timings
+
+on:
+  schedule:
+    - cron: "0 8 * * 1" # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BRANCH: internal/refresh-shard-timings
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  refresh:
+    name: Refresh the shard timings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: # the repository default is read-only: this job pushes a branch, opens the PR and dispatches CI
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the timing reports of the last green main runs
+        run: |
+          mkdir -p "$RUNNER_TEMP/t"
+          for id in $(gh run list --workflow ci.yml --branch main --event push --status success --limit 12 --json databaseId --jq '.[].databaseId'); do
+            # A run whose artifacts expired (14 days) or that skipped the Oracle shards just has none.
+            gh run download "$id" -p 'oracle-timings-*' -D "$RUNNER_TEMP/t/$id" || true
+          done
+          ls "$RUNNER_TEMP/t"
+
+      - name: Refresh the file
+        run: |
+          dirs=$(find "$RUNNER_TEMP/t" -mindepth 1 -maxdepth 1 -type d)
+          [[ -n "$dirs" ]] || { echo "No timing reports found."; exit 0; }
+          bash scripts/test-oracle-shard.sh timings $dirs
+          git diff --stat
+
+      - name: Open or update the PR
+        run: |
+          git diff --quiet -- scripts/oracle-shard-timings.tsv && { echo "Timings unchanged."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add scripts/oracle-shard-timings.tsv
+          git commit -q -m "Shard timings refreshed from the last green main runs" \
+            -m "Co-Authored-By: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+          git push --force origin "$BRANCH"
+          if [[ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]]; then
+            gh pr create --head "$BRANCH" --base main --label internal \
+              --title "Refresh the shard timings" \
+              --body "Automatic: each class's median seconds from the oracle-timings-* artifacts of the last green main runs (.github/workflows/refresh-shard-timings.yml). Check that \`make test-oracle-shard SHARD=plan\` still packs near 19 minutes per shard."
+          fi
+          # The workflow token's push does not trigger pull_request CI: start it by hand on the branch.
+          gh workflow run ci.yml --ref "$BRANCH"
