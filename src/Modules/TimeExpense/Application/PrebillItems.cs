@@ -131,6 +131,8 @@ internal sealed class PrebillItems(
         return texts;
     }
 
+    private const int NarrativeHalf = NarrativeTest.MaxIds / 2;
+
     public async Task<IReadOnlySet<Guid>> NarrativeMatchesAsync(IReadOnlyCollection<Guid> ids, NarrativeTest test, CancellationToken ct)
     {
         if (ids.Count > NarrativeTest.MaxIds)
@@ -153,9 +155,21 @@ internal sealed class PrebillItems(
             _ => throw new ArgumentException($"'{test.Operator}' with '{test.Text}' is no Narrative test.", nameof(test)),
         };
 
-        // One statement: the primary key's IN, OR-ed by 500 (QueryableIn), then the test on the rows it found.
-        var found = await db.TimeEntries.AsNoTracking().WhereIn(e => e.Id, ids).Where(matches).Select(e => e.Id).ToListAsync(ct);
+        // One statement with the ids bound as parameters, never literals, so every chunk of every walk runs the same SQL text (no new
+        // EF compilation, no hard parse on Oracle): two captured lists of exactly 500 (Oracle's IN takes at most 1,000 values), padded
+        // with the empty id, which no entry has, so their size never changes the text either.
+        var all = ids.Distinct().ToList();
+        var first = Padded(all.Take(NarrativeHalf));
+        var second = Padded(all.Skip(NarrativeHalf));
+        var found = await db.TimeEntries.AsNoTracking().Where(e => first.Contains(e.Id) || second.Contains(e.Id)).Where(matches).Select(e => e.Id).ToListAsync(ct);
         return found.ToHashSet();
+
+        static List<Guid> Padded(IEnumerable<Guid> part)
+        {
+            var list = part.ToList();
+            list.AddRange(Enumerable.Repeat(Guid.Empty, NarrativeHalf - list.Count));
+            return list;
+        }
     }
 
     public async Task UnlinkAsync(IReadOnlyCollection<Guid> ids, DbTransaction transaction, CancellationToken ct)

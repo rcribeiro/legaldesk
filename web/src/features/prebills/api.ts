@@ -590,10 +590,10 @@ export type LinesSummary = {
   /** Under a filter: the sum took longer than its 5 s timeout; refine the filter. */
   unavailable?: boolean;
   /**
-   * Descrição (step 8b2b, one section): this answer counts the section up to `after`; null when it read it all. `value` is the part's
-   * exact, unrounded sum (null without amounts), added to the next part's before rounding.
+   * Descrição (step 8b2b, one section): this answer counts the section up to `after` (null when it read it all). Its counts are this
+   * part's; its `value` is the whole walk's so far, rounded once by the server.
    */
-  walk?: { after: string | null; value: number | null };
+  walk?: { after: string | null };
 };
 
 /** The summary of these sections ("1,2,3"), or of every section with none. */

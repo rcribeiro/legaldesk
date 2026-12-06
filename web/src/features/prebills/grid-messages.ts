@@ -54,7 +54,7 @@ export const gridLineMessages = defineMessages({
     filterReach:
       "Com filtro, a lista lê as páginas em ordem, do começo ou do fim (⏭): avance com › ou ‹, ou role até perto da linha; Ir para a linha alcança até 5 páginas além das já lidas.",
     filterReachNarrative:
-      "Com Descrição, a lista lê as páginas só em ordem, do começo: avance com › ou role até perto da linha; Ir para a linha alcança até 5 páginas além das já lidas. A última página fica disponível quando a contagem terminar.",
+      "Com Descrição, a lista lê as páginas só em ordem, do começo: avance com › ou role até perto da linha; Ir para a linha alcança até 5 páginas além das já lidas. Sem a Descrição, a lista também lê a última página.",
     totalsFound: "{n}+ encontrados",
     rangeCounting: "Lançamentos {from}–{to} de {total}+",
     totalsLoading: "calculando…",
@@ -134,7 +134,7 @@ export const gridLineMessages = defineMessages({
     filterReach:
       "With a filter the list reads its pages in order, from the start or from the end (⏭): move on with › or ‹, or scroll near the line; Go to line reaches up to 5 pages past those already read.",
     filterReachNarrative:
-      "With Narrative the list reads its pages only in order, from the start: move on with › or scroll near the line; Go to line reaches up to 5 pages past those already read. The last page is available once the count ends.",
+      "With Narrative the list reads its pages only in order, from the start: move on with › or scroll near the line; Go to line reaches up to 5 pages past those already read. Without Narrative, the list also reads the last page.",
     totalsFound: "{n}+ found",
     rangeCounting: "Entries {from}–{to} of {total}+",
     totalsLoading: "calculating…",
@@ -215,7 +215,7 @@ export const gridLineMessages = defineMessages({
     filterReach:
       "Con un filtro la lista lee sus páginas en orden, desde el inicio o desde el final (⏭): avanza con › o ‹, o desplázate cerca de la línea; Ir a la línea alcanza hasta 5 páginas más allá de las ya leídas.",
     filterReachNarrative:
-      "Con Descripción la lista lee sus páginas solo en orden, desde el inicio: avanza con › o desplázate cerca de la línea; Ir a la línea alcanza hasta 5 páginas más allá de las ya leídas. La última página está disponible cuando termina el conteo.",
+      "Con Descripción la lista lee sus páginas solo en orden, desde el inicio: avanza con › o desplázate cerca de la línea; Ir a la línea alcanza hasta 5 páginas más allá de las ya leídas. Sin Descripción, la lista también lee la última página.",
     totalsFound: "{n}+ encontrados",
     rangeCounting: "Registros {from}–{to} de {total}+",
     totalsLoading: "calculando…",

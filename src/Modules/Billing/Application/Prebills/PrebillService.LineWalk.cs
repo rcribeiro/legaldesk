@@ -130,17 +130,11 @@ internal sealed partial class PrebillService
         var line = Expression.Parameter(typeof(PrebillLine), "l");
         var worker = Expression.Property(line, nameof(PrebillLine.WorkedById));
         var day = Expression.Property(line, nameof(PrebillLine.Day));
-        Expression? body = null;
+        var tests = new List<Expression>();
         foreach (var group in spans.GroupBy(s => (s.From, s.Until)).OrderBy(g => g.Key.From).ThenBy(g => g.Key.Until))
         {
-            Expression? workers = null;
-            foreach (var chunk in group.Select(s => (Guid?)s.ProfessionalId).Distinct().Chunk(500))
-            {
-                Expression test = Expression.Call(ContainsWorker, Expression.Constant(chunk.ToList()), worker);
-                workers = workers is null ? test : Expression.OrElse(workers, test);
-            }
-
-            var test2 = workers!;
+            var test2 = AnyOf([.. group.Select(s => (Guid?)s.ProfessionalId).Distinct().Chunk(500)
+                .Select(chunk => (Expression)Expression.Call(ContainsWorker, Expression.Constant(chunk.ToList()), worker))])!;
             if (group.Key.From is { } from)
             {
                 test2 = Expression.AndAlso(test2, Expression.GreaterThanOrEqual(day, Expression.Constant(from)));
@@ -151,11 +145,19 @@ internal sealed partial class PrebillService
                 test2 = Expression.AndAlso(test2, Expression.LessThan(day, Expression.Constant(until)));
             }
 
-            body = body is null ? test2 : Expression.OrElse(body, test2);
+            tests.Add(test2);
         }
 
-        return Expression.Lambda<Func<PrebillLine, bool>>(body ?? Expression.Constant(false), line);
+        return Expression.Lambda<Func<PrebillLine, bool>>(AnyOf(tests) ?? Expression.Constant(false), line);
     }
+
+    /// <summary>The tests OR-ed as a balanced tree, so many spans never make a deep chain for the visitors that translate it.</summary>
+    private static Expression? AnyOf(IReadOnlyList<Expression> tests) => tests.Count switch
+    {
+        0 => null,
+        1 => tests[0],
+        _ => Expression.OrElse(AnyOf([.. tests.Take(tests.Count / 2)])!, AnyOf([.. tests.Skip(tests.Count / 2)])!),
+    };
 
     /// <summary>
     /// A page of Descrição (ux-v2 §11): the section's time lines that pass the other conditions, read in the view's order in keyset
@@ -257,12 +259,12 @@ internal sealed partial class PrebillService
     /// <summary>
     /// Descrição's totals in one section (ux-v2 §11): the same walk in the invoice order, summing the matches, never kept in the cache
     /// (an edit of a Narrative bumps no version Billing holds). It answers by its budget with what it counted, and <c>walk.after</c>
-    /// to go on from (the screen asks again and adds, showing "x+ encontrados" until <c>walk.after</c> is null); the walk's exact
-    /// value comes as <c>walk.value</c>, unrounded, so the screen rounds the sum of every part once.
+    /// to go on from (the screen asks again and adds the counts, showing "x+ encontrados" until <c>walk.after</c> is null); the
+    /// value is the whole walk's so far, its exact sum carried in the cursor and rounded once by the server.
     /// </summary>
     private async Task<Outcome<PrebillLinesSummary>> NarrativeSummaryAsync(Guid id, int position, LineQuery query, string? after, Actor actor, CancellationToken ct)
     {
-        var from = LineCursor.Parse(after);
+        var from = SummaryCursor.Parse(after);
         if ((from is null && !string.IsNullOrEmpty(after)) || (from is { } c && c.Position != position))
         {
             return InvalidCursor<PrebillLinesSummary>();
@@ -280,7 +282,7 @@ internal sealed partial class PrebillService
         var clock = Stopwatch.StartNew();
         var ordinal = from?.Ordinal ?? 0;
         int rowsFound = 0, billable = 0, minutes = 0;
-        var value = 0m;
+        var value = amounts ? from?.Value ?? 0m : 0m; // the exact sum of the parts before, carried by the cursor
         string? next = null;
         while (true)
         {
@@ -312,14 +314,34 @@ internal sealed partial class PrebillService
 
             if (clock.Elapsed >= filterOptions.NarrativeBudget)
             {
-                next = new LineCursor(position, ordinal).ToString();
+                next = new SummaryCursor(position, ordinal, amounts ? value : null).ToString();
                 break;
             }
         }
 
+        // Counts are this part's (the screen adds whole numbers); the value is the whole walk's so far, rounded once here, so the screen
+        // never adds money.
         return Outcome<PrebillLinesSummary>.Ok(new PrebillLinesSummary(
             rowsFound, billable, minutes, amounts ? Money.Round(value) : null, [new PrebillSectionRows(position, rowsFound)],
-            Walk: new PrebillSummaryWalk(next, amounts ? value : null)));
+            Walk: new PrebillSummaryWalk(next)));
+    }
+
+    /// <summary>
+    /// Where a Descrição summary walk goes on: the section, the last line read and, with amounts, the exact unrounded sum of the parts
+    /// before (opaque, like every cursor). A cursor written by hand changes only the totals its own sender sees.
+    /// </summary>
+    private readonly record struct SummaryCursor(int Position, int Ordinal, decimal? Value)
+    {
+        public override string ToString() => OpaqueCursor.Encode(string.Join('_',
+            Position.ToString(CultureInfo.InvariantCulture), Ordinal.ToString(CultureInfo.InvariantCulture), Value?.ToString(CultureInfo.InvariantCulture) ?? ""));
+
+        public static SummaryCursor? Parse(string? text) =>
+            string.IsNullOrEmpty(text) ? null
+            : OpaqueCursor.Decode(text)?.Split('_') is [var p, var o, var v] && int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var position)
+                && int.TryParse(o, NumberStyles.None, CultureInfo.InvariantCulture, out var ordinal)
+                && (v.Length == 0 || decimal.TryParse(v, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _))
+                ? new SummaryCursor(position, ordinal, v.Length == 0 ? null : decimal.Parse(v, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture))
+                : null;
     }
 
     /// <summary>
@@ -380,4 +402,4 @@ internal sealed partial class PrebillService
 /// Descrição's totals walk (ux-v2 §11): where it stopped (null when it read the whole section) and the exact, unrounded value of the
 /// matches it counted (null without amounts), for the screen to add to the next part's.
 /// </summary>
-public sealed record PrebillSummaryWalk(string? After, decimal? Value);
+public sealed record PrebillSummaryWalk(string? After);

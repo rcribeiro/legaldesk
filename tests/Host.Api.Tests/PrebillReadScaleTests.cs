@@ -921,6 +921,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var walked = new List<string>();
         var (commands, walks) = (0, 0);
         string? from = null;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         do
         {
             var (response, used) = await admin.CountedGetAsync(
@@ -938,7 +939,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         while (from is not null && walks < 50);
         Assert.Equal(matches, walked);
 
-        TestContext.Current.TestOutputHelper?.WriteLine($"Descrição over {Lines:N0} lines: {commands} commands in {walks} request(s)");
+        TestContext.Current.TestOutputHelper?.WriteLine($"Descrição over {Lines:N0} lines: {commands} commands in {walks} request(s), {watch.Elapsed.TotalSeconds:N1} s, {Lines / watch.Elapsed.TotalSeconds:N0} lines/s");
         Assert.True(commands <= (2 * Lines / PrebillService.NarrativeChunk) + walks * (2 + QueryBudgets.Of("GET /api/prebills/{id}/lines")), $"The walk ran {commands} commands in {walks} requests.");
 
         // Pages of 30 by keyset, in a view sort too: every match once, in that order.
@@ -964,7 +965,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         {
             var summary = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines/summary?positions=1&{search}{(fromPart is null ? "" : $"&after={Uri.EscapeDataString(fromPart)}")}", ct))!;
             (foundRows, foundMinutes) = (foundRows + (int)summary["rows"]!, foundMinutes + (int)summary["minutes"]!);
-            foundValue += (decimal)summary["walk"]!["value"]!;
+            foundValue = (decimal)summary["value"]!; // the whole walk's so far, rounded once by the server
             fromPart = (string?)summary["walk"]!["after"];
             parts++;
         }
@@ -995,6 +996,15 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             Assert.Equal(matches, seen);
             Assert.Equal(Lines / PrebillService.NarrativeChunk, requests);
 
+            // Each match worth half a cent more than 400: one part per match, so rounding each part would give 400.01 × 100; the
+            // server carries the exact sum in the cursor and rounds the whole once, 40,000.50 (half away from zero).
+            await using (var scope = api.Services.CreateTenantScope(tenant))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+                var matched = matches.Select(Guid.Parse).ToList();
+                await db.PrebillLines.Where(l => l.PrebillId == id && matched.Contains(l.SourceId)).ExecuteUpdateAsync(u => u.SetProperty(l => l.Value, 400.005m), ct);
+            }
+
             var (rows, value) = (0, 0m);
             string? part = null;
             requests = 0;
@@ -1002,13 +1012,17 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             {
                 var answer = (await slow.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines/summary?positions=1&{search}{(part is null ? "" : $"&after={Uri.EscapeDataString(part)}")}", ct))!;
                 rows += (int)answer["rows"]!;
-                value += (decimal)answer["walk"]!["value"]!;
+                value = (decimal)answer["value"]!;
+                Assert.Null(answer["walk"]!["value"]); // the browser never adds money
                 part = (string?)answer["walk"]!["after"];
                 requests++;
             }
             while (part is not null);
-            Assert.Equal((Lines / Every, Lines / Every * 400m), (rows, value));
+            Assert.Equal((Lines / Every, 40_000.50m), (rows, value));
             Assert.Equal(Lines / PrebillService.NarrativeChunk, requests);
+
+            // A cursor that is not the walk's own is refused.
+            Assert.Equal(HttpStatusCode.BadRequest, (await slow.GetAsync($"/api/prebills/{id}/lines/summary?positions=1&{search}&after=bm90LWEtY3Vyc29y", ct)).StatusCode);
         }
 
         // Escritório: office A is the first Professional's always and the second's from February: half of January, all of February.

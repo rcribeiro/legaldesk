@@ -442,7 +442,7 @@ export function LinesGrid({
       }
       const got =
         read.kind === "section"
-          ? new Map([[read.page.key, have ? [...have, ...r.data.items] : r.data.items]])
+          ? new Map([[read.page.key, have ? appendNew(have, r.data.items) : r.data.items]])
           : splitRead(r.data.items, read.pages, (position) => rowsOf.get(position) ?? 0);
       if (read.kind === "from" && !got.has(read.pages[0]!.key)) {
         setError("error"); // the first section came back short: never ask again in a loop
@@ -2231,6 +2231,15 @@ type ColumnContext = {
   /** The edited mark of a line: what changed, and the ↺ per field. */
   marks: (line: PrebillLine) => ReactNode;
 };
+
+/**
+ * A partial page's continuation added to what the page already holds: a line an edit moved in the view's sort between the two
+ * requests can come back in both, so it is kept once (the first time).
+ */
+function appendNew(have: readonly PrebillLine[], more: readonly PrebillLine[]): PrebillLine[] {
+  const seen = new Set(have.map((l) => l.id));
+  return [...have, ...more.filter((l) => !seen.has(l.id))];
+}
 
 const struck = (line: PrebillLine) => (line.state === "NonBillable" ? "line-through text-muted-foreground" : undefined);
 
