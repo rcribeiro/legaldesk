@@ -13,6 +13,7 @@
 #   test e2e job checks the database diagrams against its freshly migrated schema (make db-diagram).
 #   Pushes to main always run every job. A job skipped by `if:` reports Success, so the same check
 #   names can be required by branch protection.
+# - The "Build" job compiles Release once and uploads bin/obj; the e2e stack and every test shard use that output.
 # - NuGet packages and Playwright's Chromium are cached (saved from main only, restored everywhere);
 #   Docker images, Playwright's system packages and freeing disk space run in the background.
 name: CI
@@ -88,16 +89,56 @@ jobs:
       - name: README, hub and onboarding match the Makefile, compose and folders (scripts/check-docs.mjs)
         run: node scripts/check-docs.mjs
 
+  build:
+    # Compiles the solution once, Release, test projects included; the tests and the e2e stack run this output
+    # (`dotnet test --no-build`, `dotnet run --no-build`) instead of each building it again (~100 s per shard before).
+    name: Build
+    needs: feature-guides
+    if: ${{ !cancelled() && needs.feature-guides.outputs.code == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore the NuGet cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/nuget
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '.config/dotnet-tools.json', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build (Release)
+        run: dotnet build LegalDesk.sln -c Release
+
+      - name: Pack bin and obj of every project
+        run: find src tests -type d \( -name bin -o -name obj \) -prune -print0 | tar --null -T - --zstd -cf "$RUNNER_TEMP/build.tar.zst"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-release
+          path: ${{ runner.temp }}/build.tar.zst
+          compression-level: 0 # already zstd
+          retention-days: 1
+
   build-test:
     name: make lint test e2e
-    needs: feature-guides
+    needs: [feature-guides, build]
     if: ${{ !cancelled() && needs.feature-guides.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
     # Lint + web unit tests + stack + e2e. The PostgreSQL backend tests run in the backend-postgres shards below, in
     # parallel (unsharded, lint + tests + e2e passed 45 minutes on 2026-12-03 and cancelled e2e on every PR).
     timeout-minutes: 30
+    env:
+      COMPOSE_FILE: compose.yaml:compose.ci.yaml # api and worker run the prebuilt Release output (compose.ci.yaml)
+      APP_CONFIG: Release # `make seed` runs the same output (Makefile)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/use-build
 
       - name: Pull the stack's images in the background (used by make up, after the tests)
         run: |
@@ -234,7 +275,7 @@ jobs:
     # `make test-shard SHARD=n` runs one locally; the Oracle timings file only weights the classes). The last shard also runs
     # every other test project. `make test` still runs everything in one go.
     name: Backend tests on PostgreSQL (shard ${{ matrix.shard }})
-    needs: feature-guides
+    needs: [feature-guides, build]
     if: ${{ !cancelled() && needs.feature-guides.outputs.backend == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -256,12 +297,14 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '.config/dotnet-tools.json', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      - name: Build
-        run: dotnet build LegalDesk.sln
+      - uses: ./.github/actions/use-build
 
       - name: Test on PostgreSQL, shard ${{ matrix.shard }} (xUnit + Testcontainers)
         timeout-minutes: 20
         run: make test-shard SHARD=${{ matrix.shard }}
+        env:
+          CONFIG: Release # the Build job's output
+          NO_BUILD: "1"
 
       - name: Upload hang dumps
         if: ${{ !cancelled() }}
@@ -281,7 +324,7 @@ jobs:
     # every other test project plus the Pre-load into PostgreSQL. Each shard uploads its xUnit reports (oracle-timings-N) and
     # any hang dump (oracle-hang-N), and warns past 22 minutes: refresh the timings file from several runs' reports.
     name: Backend tests on Oracle and Pre-load (ADR-0017, ADR-0026) (shard ${{ matrix.shard }})
-    needs: feature-guides
+    needs: [feature-guides, build]
     if: ${{ !cancelled() && needs.feature-guides.outputs.backend == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -311,8 +354,7 @@ jobs:
         run: |
           (docker pull -q gvenzl/oracle-free:23.26.4-slim-faststart && docker pull -q chrislusf/seaweedfs:4.55; echo $? > /tmp/images.rc) > /tmp/images.log 2>&1 &
 
-      - name: Build
-        run: dotnet build LegalDesk.sln
+      - uses: ./.github/actions/use-build
 
       - name: Wait for the free disk space and the image pull
         run: |
@@ -327,6 +369,9 @@ jobs:
         # Under the job's 40 minutes, so a slow shard still uploads its reports and any hang dump below.
         timeout-minutes: 34
         run: make test-oracle-shard SHARD=${{ matrix.shard }}
+        env:
+          CONFIG: Release # the Build job's output
+          NO_BUILD: "1"
 
       - name: Upload the shard's xUnit reports (per-class times for scripts/oracle-shard-timings.tsv)
         if: ${{ always() }}
@@ -350,6 +395,6 @@ jobs:
 
       - name: Pre-load from the synthetic legacy Oracle into PostgreSQL
         if: ${{ matrix.shard == 10 }}
-        run: dotnet test --project tests/Migration.Tests
+        run: dotnet test --project tests/Migration.Tests -c Release --no-build
         env:
           LEGALDESK_TEST_LEGACY: "1"

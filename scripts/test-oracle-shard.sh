@@ -26,6 +26,7 @@
 #                      for r in <run-id>...; do gh run download $r -p 'oracle-timings-*' -D /tmp/t/$r; done
 #                      scripts/test-oracle-shard.sh timings /tmp/t/*
 # Extra arguments after the shard number go to `dotnet test`.
+# CONFIG=Release NO_BUILD=1 runs an already built output (CI's "Build" job) instead of building.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -44,7 +45,12 @@ TIMINGS=scripts/oracle-shard-timings.tsv
 HOST=Host.Api.Tests  # its rows are the bare class name
 MIG=Migration.Tests  # its rows are Migration.Tests/<class>
 
-dll() { echo "tests/$1/bin/Debug/net10.0/LegalDesk.$1.dll"; }
+# CI builds once (Release, every project) and the shards run that output: CONFIG=Release NO_BUILD=1 (local runs build Debug as before).
+CONFIG=${CONFIG:-Debug}
+BUILT=()
+[[ "${NO_BUILD:-}" == 1 ]] && BUILT=(-c "$CONFIG" --no-build)
+
+dll() { echo "tests/$1/bin/$CONFIG/net10.0/LegalDesk.$1.dll"; }
 
 # The classes of project $1 whose collection is defined with DisableParallelization = true, one per line.
 serial_classes() {
@@ -67,7 +73,7 @@ classes() {
   local p d serial
   for p in "$HOST" "$MIG"; do
     d=$(dll "$p")
-    [[ -f "$d" ]] || dotnet build "tests/$p" -v quiet -nologo >&2
+    [[ -f "$d" ]] || dotnet build "tests/$p" -c "$CONFIG" -v quiet -nologo >&2
     serial=$(serial_classes "$p")
     dotnet "$d" -list classes | tr -d '\r' | sed -n "s/^LegalDesk\.${p//./\\.}\.//p" |
       awk -v p="$p" -v host="$HOST" -v serial="$serial" '
@@ -170,7 +176,7 @@ run_shard() {
     # The Pre-load tests read the synthetic legacy Oracle (LEGALDESK_TEST_LEGACY=1); Host.Api.Tests runs without it.
     envs=()
     [[ "$p" == "$MIG" && "$TEST_DB" == oracle ]] && envs=(LEGALDESK_TEST_LEGACY=1)
-    env ${envs[@]+"${envs[@]}"} dotnet test --project "tests/$p" "${f[@]}" \
+    env ${envs[@]+"${envs[@]}"} dotnet test --project "tests/$p" ${BUILT[@]+"${BUILT[@]}"} "${f[@]}" \
       --results-directory "$results" --report-xunit-xml --report-xunit-xml-filename "$p.xml" "${diagnose[@]}" "$@" || status=1
     echo "$(date -u +%H:%M:%S) tests/$p ends"
   done
@@ -181,7 +187,7 @@ run_shard() {
       d=$(dirname "$p")
       [[ "$d" == "tests/$HOST" || "$d" == "tests/$MIG" || "$d" == tests/TestSupport ]] && continue
       echo "$(date -u +%H:%M:%S) $d starts"
-      env ${legacy[@]+"${legacy[@]}"} dotnet test --project "$d" --results-directory "$results" \
+      env ${legacy[@]+"${legacy[@]}"} dotnet test --project "$d" ${BUILT[@]+"${BUILT[@]}"} --results-directory "$results" \
         --report-xunit-xml --report-xunit-xml-filename "$(basename "$d").xml" "${diagnose[@]}" "$@" || status=1
       echo "$(date -u +%H:%M:%S) $d ends"
     done
