@@ -275,9 +275,9 @@ jobs:
           retention-days: 7
 
   backend-oracle:
-    # Eight shards in parallel (scripts/test-oracle-shard.sh; `make test-oracle-shard SHARD=n` runs one locally): the
+    # Ten shards in parallel (scripts/test-oracle-shard.sh; `make test-oracle-shard SHARD=n` runs one locally): the
     # Host.Api.Tests and Migration.Tests classes are packed by their measured times (scripts/oracle-shard-timings.tsv; a
-    # class with no row fails the run, so a new class adds an estimate) to about 17 minutes each, and the last shard also runs
+    # class with no row fails the run, so a new class adds an estimate) to about 19 minutes each, and the last shard also runs
     # every other test project plus the Pre-load into PostgreSQL. Each shard uploads its xUnit reports (oracle-timings-N) and
     # any hang dump (oracle-hang-N), and warns past 22 minutes: refresh the timings file from several runs' reports.
     name: Backend tests on Oracle and Pre-load (ADR-0017, ADR-0026) (shard ${{ matrix.shard }})
@@ -288,7 +288,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8] # SHARDS in scripts/test-oracle-shard.sh; the Pre-load step below runs on the last
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] # SHARDS in scripts/test-oracle-shard.sh; the Pre-load step below runs on the last
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -329,7 +329,7 @@ jobs:
         run: make test-oracle-shard SHARD=${{ matrix.shard }}
 
       - name: Upload the shard's xUnit reports (per-class times for scripts/oracle-shard-timings.tsv)
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: oracle-timings-${{ matrix.shard }}
@@ -349,7 +349,7 @@ jobs:
           retention-days: 7
 
       - name: Pre-load from the synthetic legacy Oracle into PostgreSQL
-        if: ${{ matrix.shard == 8 }}
+        if: ${{ matrix.shard == 10 }}
         run: dotnet test --project tests/Migration.Tests
         env:
           LEGALDESK_TEST_LEGACY: "1"

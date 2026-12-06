@@ -17,7 +17,7 @@
 #
 # Headroom: the classes share one Oracle Free (2 CPUs), so a class's seconds depend on its neighbours. A DB-heavy mix ran
 # 1.3-2x its recorded times (shard 3 in December 2026: predicted 19.5 min, took 27-34 and hit the step's 34-minute timeout
-# with no test hanging). Keep the prediction near 17 minutes (34 / 2) and add a shard when the plan passes it.
+# with no test hanging). Keep the prediction near 19 minutes (10 shards) and add a shard when the plan passes it.
 #
 #   1..SHARDS        run that shard; writes xUnit XML reports to TestResults/oracle-shard-N, prints each class's
 #                    time and the shard's, and warns past WARN_MINUTES (time to refresh the timings file or add a shard)
@@ -36,7 +36,7 @@ if [[ "$TEST_DB" == postgres ]]; then
   SHARDS=3        # keep in sync with the backend-postgres matrix in .github/workflows/ci.yml
   LABEL=pg
 else
-  SHARDS=8        # keep in sync with the backend-oracle matrix (and the Pre-load step's shard) in .github/workflows/ci.yml
+  SHARDS=10       # keep in sync with the backend-oracle matrix (and the Pre-load step's shard) in .github/workflows/ci.yml
   LABEL=oracle
 fi
 WARN_MINUTES=22   # a shard's tests past this: refresh the timings file (or add a shard); the CI step's timeout is 34

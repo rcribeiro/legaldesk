@@ -205,7 +205,7 @@ The same commands run on a laptop, in an AI agent's worktree and in CI. `make up
 | Check | Tooling | What it guarantees |
 | --- | --- | --- |
 | Backend tests | xUnit v3, ASP.NET Core test host, Testcontainers | Every API and rule tested against a real database, not mocks |
-| Both databases | Same suite on PostgreSQL 18 and Oracle Free 23ai, in 3 parallel PostgreSQL shards and 8 Oracle shards | Portable data code (ADR-0026) |
+| Both databases | Same suite on PostgreSQL 18 and Oracle Free 23ai, in 3 parallel PostgreSQL shards and 10 Oracle shards | Portable data code (ADR-0026) |
 | End-to-end | Playwright on the full Docker Compose stack | Screens, sign-in and every Guided Tour work in a browser |
 | Architecture tests | Tests over the compiled modules | Modules use only each other's Contracts; no Keycloak role checks; registration order |
 | Query budgets | `[QueryBudget]` tests against `tests/budgets.json` | Hot endpoints cannot get more expensive unnoticed |
