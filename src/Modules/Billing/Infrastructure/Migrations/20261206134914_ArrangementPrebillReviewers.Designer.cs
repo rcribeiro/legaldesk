@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261206103206_ArrangementPrebillReviewers")]
+    [Migration("20261206134914_ArrangementPrebillReviewers")]
     partial class ArrangementPrebillReviewers
     {
         /// <inheritdoc />
@@ -1719,6 +1719,119 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IntegrityCheckRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Carry")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("carry");
+
+                    b.Property<int>("Checked")
+                        .HasColumnType("integer")
+                        .HasColumnName("checked");
+
+                    b.Property<int>("Dropped")
+                        .HasColumnType("integer")
+                        .HasColumnName("dropped");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<int>("Found")
+                        .HasColumnType("integer")
+                        .HasColumnName("found");
+
+                    b.Property<string>("Marks")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("marks");
+
+                    b.Property<int>("Resolved")
+                        .HasColumnType("integer")
+                        .HasColumnName("resolved");
+
+                    b.Property<int>("Skipped")
+                        .HasColumnType("integer")
+                        .HasColumnName("skipped");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<DateTimeOffset>("WindowFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("window_from");
+
+                    b.HasKey("Id")
+                        .HasName("pk_integrity_check_run");
+
+                    b.HasIndex("StartedAt")
+                        .HasDatabaseName("ix_integrity_check_run_started_at");
+
+                    b.ToTable("integrity_check_run", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IntegrityFinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CheckCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("check_code");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("detail");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<int>("Occurrences")
+                        .HasColumnType("integer")
+                        .HasColumnName("occurrences");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<string>("SubjectKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("subject_kind");
+
+                    b.HasKey("Id")
+                        .HasName("pk_integrity_finding");
+
+                    b.HasIndex("CheckCode", "SubjectId", "ResolvedAt")
+                        .HasDatabaseName("ix_integrity_finding_check_code_subject_id_resolved_at");
+
+                    b.HasIndex("ResolvedAt", "LastSeenAt", "Id")
+                        .HasDatabaseName("ix_integrity_finding_resolved_at_last_seen_at_id");
+
+                    b.ToTable("integrity_finding", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Invoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1880,6 +1993,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_invoice");
+
+                    b.HasIndex("CanceledAt")
+                        .HasDatabaseName("ix_invoice_canceled_at");
 
                     b.HasIndex("LegacyKey")
                         .IsUnique()
@@ -2261,6 +2377,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.HasIndex("AmountsIssuanceId")
                         .HasDatabaseName("ix_issuance_amounts_issuance_id");
+
+                    b.HasIndex("EndedAt")
+                        .HasDatabaseName("ix_issuance_ended_at");
 
                     b.HasIndex("RequestId")
                         .HasDatabaseName("ix_issuance_request_id");
