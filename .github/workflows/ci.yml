@@ -253,7 +253,8 @@ jobs:
             git diff --stat -- docs/architecture/database
             echo "changed=true" >> "$GITHUB_OUTPUT"
             if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-              echo "::warning::docs/architecture/database differs from this PR's merged schema. Optional: run \`make migrate db-diagram\` and commit it; main's bot commits it after the merge."
+              stale="$(git status --porcelain -- docs/architecture/database | awk '{print $2}' | xargs -n1 basename | paste -sd, -)"
+              echo "::warning title=Database diagram pages are stale::${stale} differ from this PR's merged schema. Optional: run \`make migrate db-diagram\` and commit them; main's bot commits them after the merge."
             fi
           fi
 
@@ -292,6 +293,9 @@ jobs:
     # docs). If main is protected against this push the job fails, which shows on main instead of letting the pages drift.
     name: Commit the database diagrams
     needs: build-test
+    concurrency:
+      group: db-diagram-bot # one bot commit at a time, so main runs don't race
+      cancel-in-progress: false
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.build-test.outputs.diagrams == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -316,9 +320,9 @@ jobs:
             -m "Co-Authored-By: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           for attempt in 1 2 3; do
             git push origin HEAD:main && exit 0
-            git pull --rebase origin main
+            git pull --rebase origin main || { git rebase --abort || true; break; }
           done
-          echo "::error::Could not push the diagram commit to main (branch protection?)."
+          echo "::error title=Database diagram commit failed::Could not push or rebase the regenerated pages onto main (branch protection, or main moved and the pages conflict). Run \`make migrate db-diagram\` on main and commit them."
           exit 1
 
   backend-postgres:
