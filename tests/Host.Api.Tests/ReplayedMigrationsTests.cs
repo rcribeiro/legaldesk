@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.TestSupport;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Oracle.ManagedDataAccess.Client;
@@ -24,26 +25,30 @@ public sealed partial class ReplayedMigrationsTests(DatabaseFixture database)
     public async Task A_replayed_Tenant_schema_is_the_schema_and_data_the_real_migrations_build()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using (var real = new ApiFactory(database) { RealMigrations = true })
-        await using (var scope = real.Services.CreateAsyncScope())
+        await using var realApi = new ApiFactory(database) { RealMigrations = true };
+        var probe = new OverlapProbe(TimeSpan.FromMinutes(5), "tenant_rp_real_a", "tenant_rp_real_b");
+        await using var realFactory = probe.On(realApi);
+        await using var replayedFactory = new ApiFactory(database);
+        async Task ProvisionAsync(WebApplicationFactory<Program> factory, string slug, string name)
         {
-            var provisioner = scope.ServiceProvider.GetRequiredService<TenantProvisioner>();
-            await provisioner.ProvisionAsync("rp_real_a", "Synthetic Firm A", ct);
-            await provisioner.ProvisionAsync("rp_real_b", "Synthetic Firm B", ct);
+            await using var scope = factory.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(slug, name, ct);
         }
 
-        await using (var replayed = new ApiFactory(database))
-        await using (var scope = replayed.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("rp_replayed", "Synthetic Firm C", ct);
-        }
+        // All three at once: Tenant schemas migrate in parallel (one lock per schema), so the two real ones also show that
+        // concurrent provisioning builds the same schema and data.
+        await Task.WhenAll(
+            Task.Run(() => ProvisionAsync(realFactory, "rp_real_a", "Synthetic Firm A"), ct),
+            Task.Run(() => ProvisionAsync(realFactory, "rp_real_b", "Synthetic Firm B"), ct),
+            Task.Run(() => ProvisionAsync(replayedFactory, "rp_replayed", "Synthetic Firm C"), ct));
+        probe.AssertOverlapped(); // the two real Tenants did migrate at the same time
 
         var a = await DescribeAsync("tenant_rp_real_a", ct);
         var b = await DescribeAsync("tenant_rp_real_b", ct);
         var c = await DescribeAsync("tenant_rp_replayed", ct);
 
         Assert.True(a.Catalog.Count > 500, $"only {a.Catalog.Count} catalog entries: the description misses the schema");
-        Assert.Equal(a.Catalog, b.Catalog); // two real runs agree: the description itself is stable
+        Assert.Equal(a.Catalog, b.Catalog); // two real runs at once agree: the description is stable, the runs independent
         Assert.Equal(a.Catalog, c.Catalog);
         Assert.Equal(a.Data.Keys.Order(StringComparer.Ordinal), c.Data.Keys.Order(StringComparer.Ordinal));
         Assert.Contains(a.Data, t => t.Key.Equals("municipality", StringComparison.OrdinalIgnoreCase) && t.Value.Rows > 5000);

@@ -17,20 +17,32 @@ public sealed class TenantProvisioningTests(DatabaseFixture database)
         "legal", "localities", "messaging", "migration", "notifications", "receivables_payables", "time_expense",
     ];
 
+    /// <summary>
+    /// Provisioning holds one lock for the catalog step and one per Tenant schema, so different Tenants migrate at the same time.
+    /// One provisioner is called at once for two Tenants, for one of them a second time, and to migrate every Tenant: the
+    /// catalog context they share is only used under the catalog lock. <see cref="OverlapProbe"/> fails the test unless alpha
+    /// and beta really migrate at the same time. Every module is migrated once in each schema, there is one row per Tenant,
+    /// and no call fails (a second migration of the same schema would, on DDL or the history's primary key).
+    /// <c>ReplayedMigrationsTests</c> provisions two Tenants at once and finds the same schema and data in both.
+    /// </summary>
     [Fact]
-    public async Task Provisioning_two_Tenants_creates_two_schemas_with_every_module_migrated()
+    public async Task Provisioning_two_Tenants_at_once_creates_two_schemas_with_every_module_migrated()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var factory = new ApiFactory(database) { RealMigrations = true };
+        await using var api = new ApiFactory(database) { RealMigrations = true };
+        var probe = new OverlapProbe(TimeSpan.FromMinutes(5), "tenant_alpha", "tenant_beta");
+        await using var factory = probe.On(api);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var provisioner = scope.ServiceProvider.GetRequiredService<TenantProvisioner>();
-            await provisioner.ProvisionAsync("alpha", "Synthetic Firm Alpha", ct);
-            await provisioner.ProvisionAsync("beta", "Synthetic Firm Beta", ct);
-            await provisioner.ProvisionAsync("alpha", "Synthetic Firm Alpha", ct); // idempotent
-            await provisioner.MigrateAllAsync(ct);
+            await Task.WhenAll(
+                Task.Run(() => provisioner.ProvisionAsync("alpha", "Synthetic Firm Alpha", ct), ct),
+                Task.Run(() => provisioner.ProvisionAsync("beta", "Synthetic Firm Beta", ct), ct),
+                Task.Run(() => provisioner.ProvisionAsync("alpha", "Synthetic Firm Alpha", ct), ct), // the same Tenant at once
+                Task.Run(() => provisioner.MigrateAllAsync(ct), ct));
         }
 
+        probe.AssertOverlapped();
         var oracle = database.Provider == DatabaseProvider.Oracle;
         await using DbConnection connection = oracle
             ? new OracleConnection(database.ConnectionString)
@@ -50,7 +62,7 @@ public sealed class TenantProvisioningTests(DatabaseFixture database)
 
         // Unquoted names work on both databases: platform.tenant on PostgreSQL, PLATFORM.TENANT on Oracle.
         var tenants = await QueryAsync(connection, "SELECT slug FROM platform.tenant WHERE slug IN ('alpha', 'beta') ORDER BY slug", ct);
-        Assert.Equal(["alpha", "beta"], tenants);
+        Assert.Equal(["alpha", "beta"], tenants); // one row each: alpha's second caller found the first one's
     }
 
     // Test-only SQL with constant schema names (no user input).

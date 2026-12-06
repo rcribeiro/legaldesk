@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
+using System.Diagnostics;
 using System.Text;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -15,11 +16,12 @@ namespace LegalDesk.Host.Api.Tests;
 /// result. Per test process and module, the real migrations run once, through EF exactly as <c>TenantSchemaMigrator</c> runs
 /// them, into a template schema that is never a Tenant; every statement they send is recorded. A Tenant schema the module has
 /// never migrated then gets those statements replayed, in the same order and transactions, with the template schema's name
-/// replaced by the Tenant's: the same tables, constraints, indexes, reference data (Localities) and migration-history rows. A
+/// replaced by the Tenant's: the same tables, constraints, indexes, reference data (Localities) and migration-history rows (on
+/// Oracle in PL/SQL blocks, with tables filled by data statements loaded from the template: <see cref="OracleReplay"/>). A
 /// schema the module already migrated (a test that migrates down and up again) goes to the real migrator.
 /// <para>
 /// Every module records into the same template schema, one per test database and process, migrated in registration order as
-/// provisioning runs the modules one at a time: a module's migrations may reference an earlier module's tables (a cross-module
+/// each provisioning runs the modules one after another: a module's migrations may reference an earlier module's tables (a cross-module
 /// foreign key, ADR-0031). The name carries a random token, so a template left by an earlier run never meets this one.
 /// <c>ReplayedMigrationsTests</c> compares a replayed schema with a migrated one on both databases; tests of migrations
 /// themselves (<c>TenantProvisioningTests</c>, migration up/down tests) use <see cref="ApiFactory.RealMigrations"/>.
@@ -60,18 +62,32 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
             $"{database.Provider}|{database.ConnectionString}",
             _ => $"{TenantSchema.Prefix}zz_template_{Guid.NewGuid():N}"[..(TenantSchema.Prefix.Length + 24)]);
 
-        // The template already holds the modules before this one (provisioning migrates them one at a time, in registration
-        // order, and this module's recording starts only after theirs): this module's migrations see what they would in a
-        // Tenant schema. The first module creates the schema, as provisioning does.
+        // The template already holds the modules before this one: each provisioning migrates the modules one after another, in
+        // registration order, so this module's recording starts only once a provisioning finished the module before it, whose
+        // recording it awaited. This module's migrations see what they would in a Tenant schema. The first module creates the
+        // schema, as provisioning does.
         await CreateSchemaAsync(template, cancellationToken);
         var recorder = new StatementRecorder();
+        var started = Stopwatch.GetTimestamp();
         await using (var context = CreateContext(template, recorder))
         {
             context.Database.SetCommandTimeout(commandTimeout);
             await context.Database.MigrateAsync(cancellationToken);
         }
 
-        return new Recording(template, recorder.Statements);
+        var took = Stopwatch.GetElapsedTime(started);
+        var data = new OracleReplay.DataPlan([], [], "");
+        if (database.Provider == DatabaseProvider.Oracle)
+        {
+            // Before the next module records: the rows this module's migrations left in its tables.
+            await using var connection = (OracleConnection)await OpenAsync(schemaName: null, cancellationToken);
+            data = await OracleReplay.SnapshotsAsync(
+                connection, TenantDbContextExtensions.SchemaName(database.Provider, template), [.. recorder.Statements.Select(s => s.Sql)], cancellationToken);
+        }
+
+        var recording = new Recording(template, recorder.Statements, data);
+        ReplayProfile.Write(database.Provider, Module, recorder.Statements.Select(s => (s.Sql, s.Took)), took, data);
+        return recording;
     }
 
     private async Task ReplayAsync(Recording recording, string schemaName, CancellationToken cancellationToken)
@@ -80,69 +96,95 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
         var from = TenantDbContextExtensions.SchemaName(database.Provider, recording.Template);
         var to = TenantDbContextExtensions.SchemaName(database.Provider, schemaName);
         await using var connection = await OpenAsync(schemaName, cancellationToken);
-        try
+        if (oracle)
         {
-            var i = 0;
-            while (i < recording.Statements.Count)
+            try
             {
-                // Consecutive statements EF ran in one transaction run in one transaction again; the rest one by one.
-                var transactional = recording.Statements[i].InTransaction;
-                var j = i;
-                while (j < recording.Statements.Count && recording.Statements[j].InTransaction == transactional && transactional)
-                {
-                    j++;
-                }
-
-                if (j == i)
-                {
-                    j = i + 1;
-                }
-
-                var batch = recording.Statements.Skip(i).Take(j - i).Select(s => s.Sql.Replace(from, to, StringComparison.Ordinal)).ToList();
-                await using var transaction = transactional && !oracle ? await connection.BeginTransactionAsync(cancellationToken) : null;
-                await ExecuteAsync(connection, transaction, batch, cancellationToken);
-                if (transaction is not null)
-                {
-                    await transaction.CommitAsync(cancellationToken);
-                }
-
-                i = j;
+                await ReplayOracleAsync((OracleConnection)connection, recording, from, to, cancellationToken);
             }
-        }
-        finally
-        {
-            if (oracle)
+            finally
             {
                 await ResetOracleSchemaAsync(connection);
             }
-        }
-    }
 
-    private async Task ExecuteAsync(DbConnection connection, DbTransaction? transaction, List<string> statements, CancellationToken cancellationToken)
-    {
-        if (connection is NpgsqlConnection npgsql)
-        {
-            // One round trip for the whole batch; Npgsql splits the text into its statements as it does for one EF command
-            // (which may itself hold several). A statement may end in a comment, so its terminator goes on a line of its own.
-            var text = new StringBuilder();
-            foreach (var sql in statements)
-            {
-                var trimmed = sql.TrimEnd();
-                text.Append(trimmed).Append(trimmed.EndsWith(';') ? "\n" : "\n;\n");
-            }
-
-            await using var batch = new NpgsqlCommand(text.ToString(), npgsql, (NpgsqlTransaction?)transaction) { CommandTimeout = (int)commandTimeout.TotalSeconds };
-            await batch.ExecuteNonQueryAsync(cancellationToken);
             return;
         }
 
-        // Oracle runs one statement per call (DDL commits by itself anyway).
+        var i = 0;
+        while (i < recording.Statements.Count)
+        {
+            // The statements EF ran in one transaction run in one transaction again, transaction by transaction as EF ran them;
+            // the rest one by one.
+            var transaction = recording.Statements[i].Transaction;
+            var transactional = transaction != 0;
+            var j = i;
+            while (j < recording.Statements.Count && transactional && recording.Statements[j].Transaction == transaction)
+            {
+                j++;
+            }
+
+            if (j == i)
+            {
+                j = i + 1;
+            }
+
+            var batch = recording.Statements.Skip(i).Take(j - i).Select(s => s.Sql.Replace(from, to, StringComparison.Ordinal)).ToList();
+            await using var replayTransaction = transactional ? await connection.BeginTransactionAsync(cancellationToken) : null;
+            await ExecutePostgresAsync((NpgsqlConnection)connection, (NpgsqlTransaction?)replayTransaction, batch, cancellationToken);
+            if (replayTransaction is not null)
+            {
+                await replayTransaction.CommitAsync(cancellationToken);
+            }
+
+            i = j;
+        }
+    }
+
+    private async Task ExecutePostgresAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, List<string> statements, CancellationToken cancellationToken)
+    {
+        // One round trip for the whole batch; Npgsql splits the text into its statements as it does for one EF command
+        // (which may itself hold several). A statement may end in a comment, so its terminator goes on a line of its own.
+        var text = new StringBuilder();
         foreach (var sql in statements)
         {
+            var trimmed = sql.TrimEnd();
+            text.Append(trimmed).Append(trimmed.EndsWith(';') ? "\n" : "\n;\n");
+        }
+
+        await using var batch = new NpgsqlCommand(text.ToString(), connection, transaction) { CommandTimeout = (int)commandTimeout.TotalSeconds };
+        await batch.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The recorded statements in order, in PL/SQL blocks of a few hundred (one round trip each; Oracle commits each DDL by
+    /// itself, as it did when replay sent them one by one), then the rows of the tables loaded from the template.
+    /// </summary>
+    private async Task ReplayOracleAsync(OracleConnection connection, Recording recording, string from, string to, CancellationToken cancellationToken)
+    {
+        var statements = recording.Statements
+            .Where((_, i) => !recording.Data.Left.Contains(i))
+            .Select(s => s.Sql.Replace(from, to, StringComparison.Ordinal))
+            .ToList();
+        foreach (var (block, first, count) in OracleReplay.Blocks(statements))
+        {
             await using var command = connection.CreateCommand();
-            command.CommandText = sql;
+            command.CommandText = block;
             command.CommandTimeout = (int)commandTimeout.TotalSeconds;
-            await command.ExecuteNonQueryAsync(cancellationToken);
+            try
+            {
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+            catch (OracleException e) when (OracleReplay.FailedStatement(e) is { } failed && failed >= 1 && failed <= count)
+            {
+                var sql = statements[first + failed - 1];
+                throw new InvalidOperationException(
+                    $"Replaying module {Module} into {to} failed on statement {first + failed} of {statements.Count}: {e.Message}\n{sql[..Math.Min(sql.Length, 2000)]}", e);
+            }
+        }
+
+        foreach (var snapshot in recording.Data.Snapshots)
+        {
+            await OracleReplay.InsertAsync(connection, snapshot, (int)commandTimeout.TotalSeconds, cancellationToken);
         }
     }
 
@@ -237,9 +279,10 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
         return (DbContext)Activator.CreateInstance(type, options.Options)!;
     }
 
-    private sealed record Recording(string Template, IReadOnlyList<Statement> Statements);
+    private sealed record Recording(string Template, IReadOnlyList<Statement> Statements, OracleReplay.DataPlan Data);
 
-    private sealed record Statement(string Sql, bool InTransaction);
+    /// <summary>A recorded statement; <c>Transaction</c> numbers the EF transaction it ran in (from 1), 0 for none.</summary>
+    private sealed record Statement(string Sql, int Transaction, TimeSpan Took);
 
     /// <summary>
     /// Records the statements that change the schema: what EF runs with ExecuteNonQuery (the migrations' commands, the history
@@ -248,24 +291,27 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
     /// </summary>
     private sealed class StatementRecorder : DbCommandInterceptor
     {
+        private DbTransaction? lastTransaction;
+        private int transactions;
+
         public List<Statement> Statements { get; } = [];
 
         public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
         {
-            Record(command);
+            Record(command, eventData.Duration);
             return ValueTask.FromResult(result);
         }
 
         public override int NonQueryExecuted(DbCommand command, CommandExecutedEventData eventData, int result)
         {
-            Record(command);
+            Record(command, eventData.Duration);
             return result;
         }
 
         /// <summary>Statements with parameters: EF's migration lock, never a migration's own command (those are literal SQL).</summary>
         public List<string> Skipped { get; } = [];
 
-        private void Record(DbCommand command)
+        private void Record(DbCommand command, TimeSpan took)
         {
             if (command.Parameters.Count > 0)
             {
@@ -273,7 +319,14 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
                 return;
             }
 
-            Statements.Add(new Statement(command.CommandText, command.Transaction is not null));
+            // A new transaction object is a new transaction: replay keeps the boundaries EF had.
+            if (command.Transaction is { } transaction && !ReferenceEquals(transaction, lastTransaction))
+            {
+                lastTransaction = transaction;
+                transactions++;
+            }
+
+            Statements.Add(new Statement(command.CommandText, command.Transaction is null ? 0 : transactions, took));
         }
     }
 }

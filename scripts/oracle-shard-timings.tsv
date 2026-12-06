@@ -112,6 +112,7 @@ NarrativeShortcutApiTests	153
 NarrativeSuggestionTeamTests	59
 NotificationApiTests	186
 OfficeCalendarApiTests	75
+OracleReplayTests	0
 OtherReviewersApiTests	61
 PaymentTermsApiTests	56
 PaymentTermsConformanceTests	0
