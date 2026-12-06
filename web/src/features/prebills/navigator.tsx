@@ -346,7 +346,13 @@ export function Navigator({
         })}
         {refused ? (
           <li className="px-3 py-3 text-xs" data-testid="nav-refused">
-            <ListError message={refused.message} problems={refused.problems} onClear={onClearView} />
+            <ListError
+              message={
+                refused.problems.some((p) => p.code === "section-names-missing") ? m.sortPartial : refused.message
+              }
+              problems={refused.problems}
+              onClear={onClearView}
+            />
           </li>
         ) : (
           list === null && <li className="m-2 h-8 animate-pulse rounded-sm bg-muted" />

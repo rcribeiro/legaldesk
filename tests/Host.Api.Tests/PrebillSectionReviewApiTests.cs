@@ -510,7 +510,8 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
     /// The names on the sections (prebill-review-ux-v2 §11, step 8b2c): written at generation from the Matter directory and the
     /// Professionals; a reviewer change writes the new reviewer's name in its act; a Matter's title, a Client's code, a Person's name
     /// and a Professional's display name reach the sections through the outbox (<c>matter-changed</c>, <c>person-renamed</c>,
-    /// <c>professional-renamed</c>), and the navigator sorts and filters by them on the server.
+    /// <c>professional-renamed</c>), Person merges included, while the Pre-bill can still be reviewed again (not once invoiced or canceled),
+    /// and the navigator sorts and filters by them on the server.
     /// </summary>
     [Fact(Timeout = 240_000)]
     public async Task Section_names_are_written_at_generation_and_follow_renames_and_reviewer_changes()
@@ -586,6 +587,49 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         Assert.Equal([s.M1], ofPartner["items"]!.AsArray().Select(x => (string)x!["matterId"]!));
         var searched = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/sections/nav?q=renomeada", ct))!;
         Assert.Equal([s.M1], searched["items"]!.AsArray().Select(x => (string)x!["matterId"]!));
+
+        // A Person merge: the Client moved to the kept Person shows its name (matter-changed), and so does the Professional moved
+        // to it (professional-renamed), both published in the move's own transaction.
+        Guid clientPerson, carlaOld;
+        await using (var scope = s.Scope())
+        {
+            var legal = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Infrastructure.LegalDbContext>();
+            clientPerson = (await legal.Clients.AsNoTracking().FirstAsync(c => c.Id == first.ClientId, ct)).PersonId;
+            carlaOld = (await legal.Persons.AsNoTracking().FirstAsync(p => p.Name == "Carla Árvore", ct)).Id;
+        }
+
+        foreach (var (merged, kind, name, taxId) in new[] { (clientPerson, "Company", "Empresa Unificada", "11.444.777/0001-61"), (carlaOld, "Individual", "Carla Unificada", "529.982.247-25") })
+        {
+            var kept = await PostAsync(s.Admin, "/api/persons", new { kind, name, taxId }, HttpStatusCode.Created);
+            await PostAsync(s.Admin, "/api/persons/merge", new { keepId = (string)kept["id"]!, mergeIds = new[] { merged }, person = new { kind, name, taxId } }, HttpStatusCode.OK);
+        }
+
+        await DrainAsync();
+        sections = await SectionsOfAsync();
+        Assert.Equal(("EMPRESA UNIFICADA", "CARLA UNIFICADA", "CARLA UNIFICADA"), (sections[m1].ClientName, sections[m1].ResponsiblePartnerName, sections[m1].ReviewerName));
+
+        // States: a Minuta emitida can be recalled to review, so it follows; Faturada and Cancelada keep the names they had.
+        async Task RetitleAndDrainAsync(PrebillState state, string title)
+        {
+            await using (var scope = s.Scope())
+            {
+                var billing = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+                await billing.Prebills.Where(p => p.Id == prebill).ExecuteUpdateAsync(u => u.SetProperty(p => p.State, state), ct);
+                var legal = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Infrastructure.LegalDbContext>();
+                var matter = await legal.Matters.FirstAsync(m => m.Id == m2, ct);
+                legal.Entry(matter).Property(m => m.Title).CurrentValue = title;
+                await legal.SaveChangesAsync(ct);
+            }
+
+            await DrainAsync();
+        }
+
+        await RetitleAndDrainAsync(PrebillState.DraftIssued, "Contencioso Na Minuta");
+        Assert.Equal("CONTENCIOSO NA MINUTA", (await SectionsOfAsync())[m2].MatterTitle);
+        await RetitleAndDrainAsync(PrebillState.Invoiced, "Contencioso Faturado");
+        Assert.Equal("CONTENCIOSO NA MINUTA", (await SectionsOfAsync())[m2].MatterTitle);
+        await RetitleAndDrainAsync(PrebillState.Canceled, "Contencioso Cancelado");
+        Assert.Equal("CONTENCIOSO NA MINUTA", (await SectionsOfAsync())[m2].MatterTitle);
     }
 
     /// <summary>The navigator of <paramref name="prebill"/> as <paramref name="client"/> sees it, within its query budget.</summary>

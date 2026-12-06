@@ -86,7 +86,9 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
                 && (Changed(e, nameof(Matter.Code)) || Changed(e, nameof(Matter.Title)) || Changed(e, nameof(Matter.ClientId)) || Changed(e, nameof(Matter.ResponsiblePartnerId))))
             .Select(e => e.Entity.Id);
         AddScopes(LegalDesk.Modules.Legal.Contracts.MatterChanged.Kind, LegalDesk.Modules.Legal.Contracts.MatterChanged.Matters, matters, now);
-        var clients = ChangeTracker.Entries<Client>().Where(e => e.State == EntityState.Modified && Changed(e, nameof(Client.Code))).Select(e => e.Entity.Id);
+        // A Client's code, or its Person (a merge moves the Client to the kept Person, whose name it then shows).
+        var clients = ChangeTracker.Entries<Client>().Where(e => e.State == EntityState.Modified && (Changed(e, nameof(Client.Code)) || Changed(e, nameof(Client.PersonId))))
+            .Select(e => e.Entity.Id);
         AddScopes(LegalDesk.Modules.Legal.Contracts.MatterChanged.Kind, LegalDesk.Modules.Legal.Contracts.MatterChanged.Clients, clients, now);
     }
 

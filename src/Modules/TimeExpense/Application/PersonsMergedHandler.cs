@@ -1,7 +1,9 @@
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Messaging.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.TimeExpense.Application;
@@ -35,6 +37,10 @@ internal sealed class MergedPersonRepair(TimeExpenseDbContext db, IPersonDirecto
         }
 
         var now = clock.Now;
+        // The Professionals moved now show the kept Person's name: modules that mirror names by record (Billing's Pre-bill sections)
+        // hear it through the outbox, in the same transaction as the move.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        var movedIds = await db.Professionals.Where(p => ids.Contains(p.PersonId)).Select(p => p.Id).ToListAsync(ct);
         var moved = await db.Professionals.Where(p => ids.Contains(p.PersonId)).ExecuteUpdateAsync(s => s
             .SetProperty(p => p.PersonId, keptPersonId)
             .SetProperty(p => p.UpdatedBy, Actor)
@@ -42,7 +48,22 @@ internal sealed class MergedPersonRepair(TimeExpenseDbContext db, IPersonDirecto
             .SetProperty(p => p.Version, p => p.Version + 1), ct);
         if (moved > 0)
         {
+            foreach (var scope in OutboxIds.Scopes(ProfessionalRenamed.Professionals, movedIds))
+            {
+                db.Outbox.Add(OutboxMessage.Create(ProfessionalRenamed.Kind, scope, now));
+            }
+
+            await db.SaveChangesAsync(ct);
             await db.BumpChoicesGenerationAsync(ct); // the review choices show the kept Person's name now
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
+        if (moved > 0)
+        {
             await RaiseSharedPersonAsync(keptPersonId, ct);
         }
     }

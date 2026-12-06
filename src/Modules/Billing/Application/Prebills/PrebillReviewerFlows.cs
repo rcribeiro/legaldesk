@@ -22,11 +22,11 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// parents when there are child Matters, none for the setting (cached), one per 500 Professionals and one read of who may review for
 /// the whole Pre-bill, whatever the number of sections or lines; only when some section's routes give nobody, one more for the Client
 /// and, if its Responsible Partner is new, one Professional read and one read of who may review. With the flow, the names the navigator
-/// sorts by (<see cref="PrebillMatter.Name"/>, ux-v2 §11 step 8b2c), from the Matters' summaries and the Professionals read here.
+/// sorts by (<see cref="PrebillMatter.Name"/>, ux-v2 §11 step 8b2c), from the Matters' summaries the emission already read (<see cref="UnitMatterSummaries"/>, no query more) and the Professionals read here.
 /// </summary>
 internal sealed class PrebillReviewerFlows(
-    BillingDbContext db, IMatterDirectory matters, IClientDirectory clients, IProfessionalDirectory professionals, PrebillReviewerRights rights,
-    ITenantSettings settings)
+    BillingDbContext db, IMatterDirectory matters, UnitMatterSummaries summariesRead, IClientDirectory clients, IProfessionalDirectory professionals,
+    PrebillReviewerRights rights, ITenantSettings settings)
 {
     /// <summary>
     /// Sets every section's flow and origin and adds the visibility rows (<see cref="PrebillReviewer"/>) to the context, unsaved.
@@ -67,7 +67,7 @@ internal sealed class PrebillReviewerFlows(
             }
         }
 
-        var summaries = await matters.GetAsync(matterIds, ct); // the names the navigator sorts by (ux-v2 §11, step 8b2c)
+        var summaries = await summariesRead.GetAsync(matterIds, ct); // the names the navigator sorts by (ux-v2 §11, step 8b2c): the emission's own read
         var withoutReviewer = 0;
         foreach (var section in sections)
         {

@@ -134,6 +134,7 @@ public static class BillingModule
         services.AddScoped<Application.Prebills.PrebillEditTotal>(); // Edit Total and its undo (prebill-review §3.5, §3.8.7, plan step 10)
         services.TryAddSingleton(new Application.Prebills.EditTotalLimits()); // 500 lines synchronous; only tests change it
         services.AddScoped<Application.Prebills.PrebillReviewerFlows>();
+        services.AddScoped<Application.Prebills.UnitMatterSummaries>();
         services.AddScoped<Application.Prebills.PrebillReviewerRights>();
         services.AddScoped<Application.Prebills.PrebillSectionReview>();
         services.TryAddSingleton(new Application.Prebills.PrebillReviewOptions());

@@ -19,16 +19,23 @@ internal static class PrebillSectionNames
 
 /// <summary>
 /// Keeps the names mirrored on the sections (docs/specs/prebill-review-ux-v2.md §11, step 8b2c) in step with the directories while a
-/// Pre-bill is still worked on (not canceled, issued as a draft or invoiced), from the outbox (ADR-0041 §3). Each call first finds which
+/// Pre-bill can still be reviewed again: every state but <i>Cancelada</i> and <i>Faturada</i> (a <i>Minuta emitida</i> may be recalled to
+/// <i>Em ajuste</i> and back to review), from the outbox (ADR-0041 §3). Each call first finds which
 /// of the records named are on such a Pre-bill (one query, by index); usually none is, and that is all. For the ones that are, it reads
 /// the current names once and runs one UPDATE per record over those Pre-bills (≤ <see cref="OutboxIds.PerMessage"/> a message). Idempotent:
 /// it writes what the directories say now, so a message handled twice, or late, leaves the same names.
 /// </summary>
 internal sealed class PrebillSectionNamesRefresh(BillingDbContext db, IMatterDirectory matters, IClientDirectory clients, IProfessionalDirectory professionals, BillingClock clock)
 {
-    /// <summary>The sections of Pre-bills still worked on that carry names.</summary>
-    private IQueryable<PrebillMatter> Live => db.PrebillMatters.AsNoTracking().Where(s => db.Prebills.Any(p => p.Id == s.PrebillId && p.SectionNames
-        && p.State != PrebillState.Canceled && p.State != PrebillState.DraftIssued && p.State != PrebillState.Invoiced));
+    /// <summary>The sections of Pre-bills that carry names and can still be reviewed again.</summary>
+    private IQueryable<PrebillMatter> Live => Living(db.PrebillMatters.AsNoTracking());
+
+    /// <summary>
+    /// The same condition, repeated in every UPDATE's own WHERE (an EXISTS, no round trip more): a Pre-bill invoiced or canceled between
+    /// the check and the UPDATE keeps the names it had.
+    /// </summary>
+    private IQueryable<PrebillMatter> Living(IQueryable<PrebillMatter> sections) => sections.Where(s => db.Prebills.Any(p => p.Id == s.PrebillId && p.SectionNames
+        && p.State != PrebillState.Canceled && p.State != PrebillState.Invoiced));
 
     /// <summary>Matters whose code, title, Client or Responsible Partner changed.</summary>
     public async Task MattersAsync(IReadOnlyList<Guid> ids, CancellationToken ct)
@@ -51,7 +58,7 @@ internal sealed class PrebillSectionNamesRefresh(BillingDbContext db, IMatterDir
         {
             var names = PrebillSectionNames.Of(found.GetValueOrDefault(group.Key), people).Keyed();
             var prebills = group.Select(l => l.PrebillId).ToList();
-            await db.PrebillMatters.Where(s => s.MatterId == group.Key && prebills.Contains(s.PrebillId)).ExecuteUpdateAsync(u => u
+            await Living(db.PrebillMatters.Where(s => s.MatterId == group.Key && prebills.Contains(s.PrebillId))).ExecuteUpdateAsync(u => u
                 .SetProperty(s => s.ClientId, names.ClientId)
                 .SetProperty(s => s.ClientCode, names.ClientCode)
                 .SetProperty(s => s.ClientName, names.ClientName)
@@ -88,7 +95,7 @@ internal sealed class PrebillSectionNamesRefresh(BillingDbContext db, IMatterDir
             var code = PrebillMatter.Key(client.Code, PrebillMatter.CodeKeyMaxLength);
             var name = PrebillMatter.Key(client.Name, PrebillMatter.NameKeyMaxLength);
             var prebills = group.Select(l => l.PrebillId).ToList();
-            await db.PrebillMatters.Where(s => s.ClientId == group.Key && prebills.Contains(s.PrebillId))
+            await Living(db.PrebillMatters.Where(s => s.ClientId == group.Key && prebills.Contains(s.PrebillId)))
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.ClientCode, code).SetProperty(s => s.ClientName, name), ct);
         }
     }
@@ -115,7 +122,7 @@ internal sealed class PrebillSectionNamesRefresh(BillingDbContext db, IMatterDir
         {
             var name = PrebillMatter.Key(people.GetValueOrDefault(group.Key)?.Name, PrebillMatter.NameKeyMaxLength);
             var prebills = group.Select(l => l.PrebillId).ToList();
-            await db.PrebillMatters.Where(s => s.ResponsiblePartnerId == group.Key && prebills.Contains(s.PrebillId))
+            await Living(db.PrebillMatters.Where(s => s.ResponsiblePartnerId == group.Key && prebills.Contains(s.PrebillId)))
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.ResponsiblePartnerName, name), ct);
         }
 
@@ -123,7 +130,7 @@ internal sealed class PrebillSectionNamesRefresh(BillingDbContext db, IMatterDir
         {
             var name = PrebillMatter.Key(people.GetValueOrDefault(group.Key)?.Name, PrebillMatter.NameKeyMaxLength);
             var prebills = group.Select(l => l.PrebillId).ToList();
-            await db.PrebillMatters.Where(s => s.ReviewerProfessionalId == group.Key && prebills.Contains(s.PrebillId))
+            await Living(db.PrebillMatters.Where(s => s.ReviewerProfessionalId == group.Key && prebills.Contains(s.PrebillId)))
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.ReviewerName, name), ct);
         }
     }

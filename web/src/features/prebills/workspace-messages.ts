@@ -109,7 +109,7 @@ export const workspaceMessages = defineMessages({
     toggleNavShow: "Mostrar a lista de casos ([)",
     toggleNavHide: "Ocultar a lista de casos ([)",
     sortPartial:
-      "Este pré-faturamento foi gerado antes de os casos guardarem os nomes: com mais de 400 casos, ordene por código, situação, linhas, editadas ou valor, ou use “Cancelar e gerar de novo”.",
+      "Esta pré-fatura foi gerada antes de os casos guardarem os nomes: com mais de 400 casos, ordene por código, situação, linhas, editadas ou valor, ou use “Cancelar e gerar de novo”.",
     navPartial: "{n} casos: a lista carrega 400 por vez ao rolar; a busca procura em todos.",
     navMore: "Carregar mais casos",
     navLoadingMore: "Carregando…",

@@ -1,7 +1,7 @@
 namespace LegalDesk.Modules.Legal.Contracts;
 
 /// <summary>
-/// What a Matter shows by changed: its code, title, Client or Responsible Partner, or its Client's code. Legal publishes an outbox
+/// What a Matter shows by changed: its code, title, Client or Responsible Partner, or its Client's code or Person (a merge). Legal publishes an outbox
 /// message of this kind in the same transaction as the save (ADR-0041 §3), naming the Matters (<see cref="Matters"/>) or, for a
 /// Client's code, the Clients (<see cref="Clients"/>), at most <c>OutboxIds.PerMessage</c> ids
 /// a message (<c>OutboxIds</c>). A module that mirrors those names (Billing's Pre-bill sections)

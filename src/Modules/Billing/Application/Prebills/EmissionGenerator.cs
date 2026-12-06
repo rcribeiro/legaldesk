@@ -2,7 +2,6 @@ using System.Text.Json;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
-using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Indicators.Contracts;
@@ -25,7 +24,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// </para>
 /// </summary>
 internal sealed partial class EmissionGenerator(
-    BillingDbContext db, IPrebillItems items, IValuationReader valuationReader, IValuationReadiness readiness, PrebillHold hold, ITenantSettings settings, IMatterDirectory matters,
+    BillingDbContext db, IPrebillItems items, IValuationReader valuationReader, IValuationReadiness readiness, PrebillHold hold, ITenantSettings settings, UnitMatterSummaries summaries,
     EmissionOptions options, IServiceProvider services, BillingClock clock)
     : IPrebillGenerator
 {
@@ -532,7 +531,7 @@ internal sealed partial class EmissionGenerator(
         //     it bills, spread over the period's Matters by their hours (SISJURI CValorHDRateado, OBJ:12641-12663; Allocation.Spread), so
         //     no Matter goes below zero; on the lead Matter when the period has no hours.
         var rangeMatters = ranges.Select(r => r.MatterId).Distinct().ToList();
-        var periodCodes = minimumPeriods.Count > 0 || drawOnly ? (await matters.GetAsync(rangeMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code) : new Dictionary<Guid, string>();
+        var periodCodes = minimumPeriods.Count > 0 || drawOnly ? (await summaries.GetAsync(rangeMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code) : new Dictionary<Guid, string>();
         var leadMatter = arrangement.PresentedAsMatterId is { } presented && rangeMatters.Contains(presented)
             ? presented
             : rangeMatters.OrderBy(m => periodCodes.GetValueOrDefault(m) ?? "", StringComparer.Ordinal).ThenBy(m => m).FirstOrDefault(firstMatter);
@@ -592,7 +591,7 @@ internal sealed partial class EmissionGenerator(
         var mathLines = groups.GroupBy(g => g.Key.MatterId).ToDictionary(g => g.Key, g => g.Select(x => x.AsMathLine()).ToList());
         var lineMatters = mathLines.Keys.Concat(draftLines.Where(l => l.Kind is PrebillLineKind.TimeInFixedFee or PrebillLineKind.MinimumAdjustment or PrebillLineKind.ExcessAllowance).Select(l => l.MatterId))
             .Concat(instalments.Select(i => i.MatterId)).Concat(drawOnly ? new[] { leadMatter } : Array.Empty<Guid>()).Distinct().ToList();
-        var matterCodes = (await matters.GetAsync(lineMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
+        var matterCodes = (await summaries.GetAsync(lineMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
         // The discounts in force in each month billed (the time's months, an instalment's reference month): when they differ
         // between those months, each month's fees take that month's discounts (owner decision 7C, spec §3.6 step 3).
         foreach (var instalment in instalments)
