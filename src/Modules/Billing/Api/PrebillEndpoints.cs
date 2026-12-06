@@ -22,9 +22,13 @@ internal static class PrebillEndpoints
     {
         var prebills = endpoints.MapGroup("/api/prebills").WithTags("Pre-bills");
         // A Section Reviewer without prebills.view lists only the Pre-bills they review (prebill-review §3.2 "Visibility").
+        // f and sort: the number (number:eq:98, number:between:90,120; sort=number or -number), PrebillService.Fields.
         prebills.MapGet("/", async (PrebillState? state, Guid? clientId, Guid? arrangementId, Guid? batchId, Guid? billingAttorneyId, DateOnly? feesTo,
-            string? after, int? pageSize, string? tab, PrebillService service, HttpContext http, CancellationToken ct) =>
-            Results.Ok(await service.ListAsync(new PrebillQuery(state, clientId, arrangementId, batchId, billingAttorneyId, feesTo, after, pageSize ?? 25, tab), await ActorAsync(http), ct)))
+            string? after, int? pageSize, string? tab, string? sort, string[]? f, PrebillService service, HttpContext http, CancellationToken ct) =>
+            !PrebillService.TryParseList(sort, f, out var criteria, out var problems)
+                ? ListResults.Problems(problems)
+                : Results.Ok(await service.ListAsync(new PrebillQuery(state, clientId, arrangementId, batchId, billingAttorneyId, feesTo, after, pageSize ?? 25, tab, criteria),
+                    await ActorAsync(http), ct)))
             .RequireAuthorization();
         // The summary (prebill-review §3.14): never Payors × Matters.
         // reviewer: the User's own Professional (the screen knows it), for the "Meus casos" counts.

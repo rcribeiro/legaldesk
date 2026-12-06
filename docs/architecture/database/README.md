@@ -2,7 +2,7 @@
 
 # Database
 
-144 tables in 16 modules: one PostgreSQL schema per Tenant (`tenant_<slug>`, ADR-0002) plus the `platform` catalog. Each module owns its tables through its own DbContext and migrations, and references another module's table only by a foreign key written as raw SQL in its migration (ADR-0031). 46 such foreign keys cross modules.
+145 tables in 16 modules: one PostgreSQL schema per Tenant (`tenant_<slug>`, ADR-0002) plus the `platform` catalog. Each module owns its tables through its own DbContext and migrations, and references another module's table only by a foreign key written as raw SQL in its migration (ADR-0031). 46 such foreign keys cross modules.
 
 **Oracle** (ADR-0026) uses the same model: every schema change ships a PostgreSQL and an Oracle migration of the same tables and columns, so these diagrams hold for both; names are upper case on Oracle and types are the Oracle provider's.
 
@@ -14,7 +14,7 @@ An arrow points from the module that holds the foreign key to the module it refe
 
 ```mermaid
 flowchart LR
-  Tenancy["Tenancy<br/>1 table"]
+  Tenancy["Tenancy<br/>2 tables"]
   Identity["Identity<br/>6 tables"]
   Configuration["Configuration<br/>5 tables"]
   Jobs["Jobs<br/>1 table"]
@@ -43,7 +43,7 @@ flowchart LR
 
 | Module | Layer | Tables | References | Referenced by |
 | --- | --- | --- | --- | --- |
-| [Tenancy](tenancy.md) | Platform | 1 |  |  |
+| [Tenancy](tenancy.md) | Platform | 2 |  |  |
 | [Identity](identity.md) | Platform | 6 |  |  |
 | [Configuration](configuration.md) | Platform | 5 |  |  |
 | [Jobs](jobs.md) | Platform | 1 |  |  |
@@ -207,6 +207,7 @@ Modules with no tables of their own yet: Automation, Audit, Receivables & Payabl
 | [work_group](time-expense.md#work_group) | Time & Expense | 25 | 0 |
 | [work_group_history](time-expense.md#work_group_history) | Time & Expense | 5 | 1 |
 | [work_group_member](time-expense.md#work_group_member) | Time & Expense | 6 | 2 |
+| [worker_heartbeat](tenancy.md#worker_heartbeat) | Tenancy | 2 | 0 |
 | [worker_job](jobs.md#worker_job) | Jobs | 15 | 0 |
 | [workflow_template_application](configuration.md#workflow_template_application) | Configuration | 13 | 0 |
 | [workflow_template_baseline](configuration.md#workflow_template_baseline) | Configuration | 6 | 0 |

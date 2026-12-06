@@ -310,9 +310,14 @@ export async function generatedPrebill(
  * fixed-fee Pre-bill whose Matter is in the demo Office SP-DEMO (so its billing office has a draft series, created here when the
  * Tenant has none), every section concluded, released for a draft invoice, issued, and the issue job followed to its end.
  * With `issue: false` it stops once released, for specs that issue from the screen; with `document: "invoice"` it releases the
- * Pre-bill to invoice and issues its Invoice instead (plan step 4b, an Invoice series created likewise). Synthetic data only.
+ * Pre-bill to invoice and issues its Invoice instead (plan step 4b, an Invoice series created likewise). With `officeId` the
+ * Matter is in that Office instead, and `series: false` leaves its series as they are (a Pre-bill whose office has none). Synthetic
+ * data only.
  */
-export async function issuedDraft(page: Page, options: { issue?: boolean; document?: "draft" | "invoice" } = {}) {
+export async function issuedDraft(
+  page: Page,
+  options: { issue?: boolean; document?: "draft" | "invoice"; officeId?: string; series?: boolean } = {},
+) {
   const document = options.document ?? "draft";
   const seriesDocument = document === "invoice" ? "Invoice" : "Draft";
   const headers = { Authorization: `Bearer ${await accessToken(page)}` };
@@ -324,11 +329,12 @@ export async function issuedDraft(page: Page, options: { issue?: boolean; docume
     await page.request.get("/api/reference-lists/offices?search=SP-DEMO", { headers }),
     "offices",
   )) as { items: { id: string }[] };
-  const officeId = offices.items[0]!.id;
+  const officeId = options.officeId ?? offices.items[0]!.id;
   const list = await page.request.get("/api/invoice-series", { headers });
   expect(list.ok(), await list.text()).toBe(true);
   const rows = (await list.json()) as { officeId: string; document: string; kind: string; active: boolean }[];
   if (
+    options.series !== false &&
     !rows.some((r) => r.officeId === officeId && r.document === seriesDocument && r.kind === "Standard" && r.active)
   ) {
     // Another spec may create it at the same time: a refusal is fine as long as the series then exists.
@@ -359,6 +365,9 @@ export async function issuedDraft(page: Page, options: { issue?: boolean; docume
       drafts: { id: string; number: number }[];
       invoices: { id: string; number: number }[];
     };
+  const numberOf = async () =>
+    ((await json(await page.request.get(`/api/prebills/${prebillId}`, { headers }), "prebill")) as { number: number })
+      .number;
   await expect.poll(async () => (await issue()).state).toMatch(/^Reviewed/);
   await json(
     await page.request.post(`/api/prebills/${prebillId}/forward`, {
@@ -367,7 +376,8 @@ export async function issuedDraft(page: Page, options: { issue?: boolean; docume
     }),
     "forward",
   );
-  if (options.issue === false) return { prebillId, clientName, draftId: null, invoiceId: null };
+  if (options.issue === false)
+    return { prebillId, clientName, draftId: null, invoiceId: null, number: await numberOf() };
   const queued = await page.request.post(`/api/prebills/${prebillId}/issue`, {
     headers,
     data: { version: (await issue()).version, document },
@@ -377,5 +387,11 @@ export async function issuedDraft(page: Page, options: { issue?: boolean; docume
     .poll(async () => (await issue()).state, { timeout: 60_000, intervals: [1000] })
     .toBe(document === "invoice" ? "Invoiced" : "DraftIssued");
   const done = await issue();
-  return { prebillId, clientName, draftId: done.drafts[0]?.id ?? null, invoiceId: done.invoices[0]?.id ?? null };
+  return {
+    prebillId,
+    clientName,
+    draftId: done.drafts[0]?.id ?? null,
+    invoiceId: done.invoices[0]?.id ?? null,
+    number: await numberOf(),
+  };
 }

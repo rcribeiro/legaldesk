@@ -120,6 +120,7 @@ export const issueMessages = defineMessages({
     "problem.clock-ahead":
       "a data de emissão ficou à frente do relógio do servidor; nenhum número foi usado. Avise o suporte.",
     "problem.draft-required": "a regra de faturamento pede minuta antes da fatura: encaminhe para minuta.",
+    "problem.already-issuing": "outra emissão já está emitindo esta pré-fatura; espere ela terminar.",
     "problem.other": "não foi possível emitir ({code}).",
     actionError: "Não foi possível concluir. Tente de novo.",
   },
@@ -230,6 +231,7 @@ export const issueMessages = defineMessages({
       "the day changed while issuing (an invoice never moves into the next month); no number was used. Try again.",
     "problem.clock-ahead": "the issue date got ahead of the server's clock; no number was used. Contact support.",
     "problem.draft-required": "the billing arrangement requires a draft invoice first: release it for draft invoice.",
+    "problem.already-issuing": "another issue is already issuing this pre-bill; wait for it to finish.",
     "problem.other": "they couldn't be issued ({code}).",
     actionError: "That didn't work. Try again.",
   },
@@ -348,6 +350,7 @@ export const issueMessages = defineMessages({
     "problem.clock-ahead":
       "la fecha de emisión quedó por delante del reloj del servidor; no se usó ningún número. Avisa a soporte.",
     "problem.draft-required": "el acuerdo de facturación pide un borrador antes de la factura: envíala a borrador.",
+    "problem.already-issuing": "otra emisión ya está emitiendo esta prefactura; espera a que termine.",
     "problem.other": "no se pudieron emitir ({code}).",
     actionError: "No se pudo completar. Inténtalo de nuevo.",
   },
@@ -382,6 +385,7 @@ const PROBLEMS = [
   "draft-not-approved",
   "invoice-exists",
   "permission-lost",
+  "already-issuing",
 ] as const;
 
 /** The sentence for a refusal code the API sends; an unknown code is named, never hidden. */

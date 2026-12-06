@@ -22,6 +22,10 @@ An office never repeats an invoice number, in any of its series. So an office's 
 
 Draft invoices have a single series per office, separate from invoices.
 
+### From a pre-bill
+
+When a pre-bill can't be issued because the office has no active series, its message offers **Create this office's series**. The link opens this page showing only that office's series, with an **Office: …** chip, and says whether the series is still missing. If it is, the new series form comes with the office and the document filled in: enter the first number (continuing the previous system's numbering, if that applies) and save. The chip's × shows every office again.
+
 ## Continuing the previous system's numbers
 
 At migration, each series starts right after the last number the previous system used at that office, with the same reserved ranges and the same separate numberings (foreign currency, expenses, fees). These series show the **brought over from the previous system** icon. Until go-live, each new load only moves the next number forward, never back, and keeps a last number allowed that you changed.

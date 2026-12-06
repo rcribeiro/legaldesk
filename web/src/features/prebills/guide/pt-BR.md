@@ -17,6 +17,8 @@ Em **Faturamento › Pré-faturas**, as abas separam as pré-faturas, cada uma c
 
 Filtre por cliente, por regra ou por **Período até**; [gere novas pré-faturas](#gerar-pre-faturas) com **Gerar pré-faturas** e [exporte](#exportar) a lista com **Exportar** (em todas as abas menos **Minhas revisões**). Clique no número de uma pré-fatura para abri-la.
 
+Para achar uma pré-fatura pelo número, digite-o em **Número** (por exemplo `98`) ou uma faixa (`90-120`) e tecle Enter; o filtro aparece como etiqueta e fica no endereço da página, e a exportação leva o mesmo filtro. Clique no título **Número** da tabela para ordenar pelo número (de novo, do maior para o menor; uma terceira vez volta às mais recentes primeiro).
+
 Nos filtros de cliente e de regra, digite parte do nome ou do código e escolha na lista; os filtros que têm ajuda mostram um ⓘ ao lado do nome. Se o seu perfil não permite gerar pré-faturas, **Gerar pré-faturas** fica desativado com o motivo ao lado. Se não permite ver valores, um aviso no alto da lista diz isso, e as colunas de valores não aparecem.
 
 ## Gerar pré-faturas
@@ -343,14 +345,18 @@ A janela de emissão diz o motivo e mantém **Emitir minutas** desabilitado até
 
 - **Pagador sem endereço.** Inclua um endereço no cadastro da pessoa; a minuta guarda o endereço com que foi emitida.
 - **Sem escritório faturador.** As minutas são numeradas na série do escritório faturador da pré-fatura: o [escritório faturador](/billing-arrangements) que a regra tinha quando a pré-fatura foi gerada (ou, para um pagador com escritório próprio, o que esse pagador tinha então), que não muda na revisão. Uma regra sem escritório faturador nem gera pré-fatura; se aparecer este aviso, informe o escritório faturador na regra, cancele a pré-fatura e gere outra.
-- **O escritório não tem série de minutas ativa.** Crie uma em Administração › Séries de faturas.
+- **O escritório não tem série de minutas ativa** (ou de faturas, ao emitir faturas). O aviso diz qual escritório e qual documento, e **Criar a série deste escritório** abre Administração › Séries de faturas já filtrada por esse escritório, com a nova série preenchida: confira e salve. Se o seu perfil não administra séries, o aviso diz para pedir a quem administra.
 - **Despesas na pré-fatura.** Pré-faturas com despesas ainda não podem ir para minuta.
 - **A divisão entre pagadores veio da migração.** Gere a pré-fatura de novo, para que a parte de cada pagador seja calculada a partir dos casos.
 - **Valor líquido negativo para um pagador.** Descontos maiores que os honorários não podem ser faturados; ajuste-os. Um líquido zero é emitido e numerado.
 
-Se a pré-fatura mudar depois do seu clique (alguém a recolher, alterar ou encaminhar de novo antes de as minutas serem emitidas), a emissão é recusada por estar desatualizada: abra a janela de novo e confira os novos valores.
+Se a pré-fatura mudar depois do seu clique (alguém a recolher, alterar ou encaminhar de novo antes de as minutas serem emitidas), a emissão é recusada por estar desatualizada: abra a janela de novo e confira os novos valores. Enquanto a emissão espera, a página e a lista mostram **Emissão na fila desde** a hora do clique; **Emitindo…** só aparece quando o processamento em segundo plano a começa. Se ele não dá sinal, um aviso diz desde quando e que nada foi emitido: peça ao administrador do sistema para verificá-lo, e a emissão começa sozinha quando ele voltar. Se ela espera mais de 2 minutos com o processamento ativo, o aviso diz que ele está ocupado. Enquanto uma emissão da pré-fatura está na fila ou em andamento, **Emitir** fica desativado com o motivo, para que um segundo clique não ponha outra na fila.
 
 Quando várias pré-faturas são emitidas juntas, cada uma é emitida ou recusada sozinha: se uma falhar por um erro do sistema, ela é tentada mais duas vezes e, se ainda falhar, fica recusada (**a emissão falhou**), sem usar número, e as outras seguem normalmente. Emita-a de novo depois; se falhar outra vez, avise o suporte.
+
+### Escritório faturador
+
+O cabeçalho da pré-fatura mostra o **Escritório faturador** (código e nome): as minutas e as faturas são numeradas na série dele. Um pagador com escritório faturador próprio é numerado na série do escritório dele, e a janela de emissão mostra o escritório de cada pagador. Quando a pré-fatura está revisada ou encaminhada e um desses escritórios não tem série ativa do documento, a página avisa antes de você clicar e **Emitir** fica desativado com o motivo; nada é numerado até a série existir.
 
 ## Encaminhar para faturar
 
@@ -364,7 +370,9 @@ O número de uma fatura é definitivo, e numa série um número maior nunca tem 
 
 ### Emitir várias pré-faturas de uma vez
 
-Na aba **Encaminhadas** da lista, filtre as pré-faturas (por cliente, regra, lote ou período) e escolha **Emitir…**. A janela mostra quantas estão encaminhadas para faturar e quantas para minuta; escolha **Faturas** ou **Minutas** e confirme. A emissão só começa se os filtros ainda encontram o mesmo número de pré-faturas que a janela mostrou: se alguém encaminhar ou recolher uma pré-fatura nesse meio-tempo, a emissão não começa, as contagens são atualizadas e você confere antes de emitir de novo. Toda pré-fatura emitida atende aos seus filtros e está encaminhada para o documento escolhido; uma recolhida depois que você confirma é recusada, não emitida. Se algumas dessas pré-faturas já estão sendo emitidas por outra pessoa, a emissão não começa e avisa; espere essa emissão terminar. Cabem até 5.000 pré-faturas de uma vez; para mais, filtre e emita por partes. A emissão corre em segundo plano e a barra diz, no fim, quantas foram emitidas e quantas recusadas; abra uma recusada para ver o motivo.
+Na aba **Encaminhadas** da lista, filtre as pré-faturas (por cliente, regra, lote ou período) e escolha **Emitir…**. A janela mostra quantas estão encaminhadas para faturar e quantas para minuta; escolha **Faturas** ou **Minutas** e confirme. A emissão só começa se os filtros ainda encontram o mesmo número de pré-faturas que a janela mostrou: se alguém encaminhar ou recolher uma pré-fatura nesse meio-tempo, a emissão não começa, as contagens são atualizadas e você confere antes de emitir de novo. Toda pré-fatura emitida atende aos seus filtros e está encaminhada para o documento escolhido; uma recolhida depois que você confirma é recusada, não emitida. Uma pré-fatura que outra emissão ainda tem na fila ou em andamento não entra de novo: ela fica recusada (**já está sendo emitida**) e as outras são emitidas normalmente. Cabem até 5.000 pré-faturas de uma vez; para mais, filtre e emita por partes. A emissão corre em segundo plano e a barra diz, no fim, quantas foram emitidas e quantas recusadas; abra uma recusada para ver o motivo.
+
+Antes de confirmar, a janela confere as pré-faturas e diz quantas podem ser emitidas agora e quantas seriam recusadas, por motivo, com o número de algumas para abrir: escritório sem série ativa do documento (com o link para criá-la), pré-faturas já sendo emitidas por outra emissão, ou ainda sendo recalculadas. Se nenhuma pode ser emitida, o botão fica desativado com o motivo. Enquanto a emissão está na fila, o aviso diz desde quando e, se o processamento em segundo plano não dá sinal, que nada foi emitido e que é preciso pedir ao administrador do sistema para verificá-lo; depois, mostra o andamento. No fim, o aviso diz quantas foram emitidas e quantas recusadas, agrupa as recusadas por motivo e traz o link de cada uma.
 
 ## Quem pode
 

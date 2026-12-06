@@ -24,7 +24,13 @@ test("a billing administrator creates a series, reserves a range and reads its h
     await expect(page.getByRole("status")).toContainText("Série salva.");
   }
 
-  const row = drafts.first();
+  // A draft series whose next number is above 1 (the demo seed's Rio de Janeiro series starts at "RJ1", which can't go lower): the
+  // "Próximo número" cell is the prefix and the number, so a cell of just a prefix and 1 marks a series with nothing to lower.
+  // Pinned by its office, since the locator is evaluated again later, after the range below changes other cells.
+  const lowerable = drafts.filter({ hasNot: page.getByRole("cell", { name: /^[A-Za-z-]*1$/ }) }).first();
+  await expect(lowerable).toBeVisible();
+  const office = (await lowerable.getByRole("cell").first().innerText()).trim();
+  const row = drafts.filter({ has: page.getByRole("cell", { name: office, exact: true }) }).first();
   await expect(row).toBeVisible();
 
   // The next number only goes up: lowering it is refused with the minimum.

@@ -202,6 +202,8 @@ export type PrebillRow = {
   version: number;
   /** On the Minhas revisões tab only: the User's sections to review now in this Pre-bill. */
   mineOpen?: number | null;
+  /** An issue of it still queued (no worker took it yet, since when) or running (invoices.md §3.4.5); null when none waits. */
+  issue?: { state: "Queued" | "Running"; queuedAt: string } | null;
 };
 
 export type PrebillPage = {

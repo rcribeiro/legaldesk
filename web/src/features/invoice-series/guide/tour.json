@@ -16,6 +16,16 @@
           }
         },
         {
+          "target": "[data-tour='invoice-series-office-filter']",
+          "optional": true,
+          "title": { "pt-BR": "Um escritório", "en": "One office", "es": "Una oficina" },
+          "body": {
+            "pt-BR": "Aberta a partir de uma pré-fatura, a página mostra só as séries desse escritório e, se falta a série, abre o formulário preenchido. O × volta a todos.",
+            "en": "Opened from a pre-bill, the page shows only that office's series and, when the series is missing, opens the form filled in. The × shows every office again.",
+            "es": "Abierta desde una prefactura, la página muestra solo las series de esa oficina y, si falta la serie, abre el formulario completado. La × vuelve a todas."
+          }
+        },
+        {
           "target": "[data-tour='new-invoice-series']",
           "title": { "pt-BR": "Nova série", "en": "New series", "es": "Nueva serie" },
           "body": {

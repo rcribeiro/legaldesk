@@ -159,9 +159,15 @@ internal sealed class PrebillExportSource(PrebillExports exports) : IListExportS
     public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
     {
         var q = new ListQueryString(query);
+        // The number filter and the order, as the list reads them (PrebillService.Fields).
+        if (!PrebillService.TryParseList(q.Text("sort"), q.All("f"), out var criteria, out var listProblems))
+        {
+            return ListExportPlan.Invalid(listProblems);
+        }
+
         var prebills = new PrebillQuery(q.Enum<PrebillState>("state"), q.Id("clientId"), q.Id("arrangementId"), q.Id("batchId"), q.Id("billingAttorneyId"),
             q.Date("feesTo"), null, 1, Tab: q.Text("tab") is PrebillService.ReviewedTab or PrebillService.ForwardedTab or PrebillService.DraftIssuedTab
-                or PrebillService.InvoicedTab ? q.Text("tab") : null);
+                or PrebillService.InvoicedTab ? q.Text("tab") : null, Criteria: criteria);
         if (q.Problems.Count > 0)
         {
             return ListExportPlan.Invalid(q.Problems);

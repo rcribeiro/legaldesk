@@ -1,6 +1,11 @@
-import { defineMessages } from "@/i18n/locale";
+import { defineMessages, interpolate } from "../../i18n/locale.ts";
 
-/** The Pre-bills list's bulk *Emitir* on the *Encaminhadas* tab (docs/specs/invoices.md §3.4.5). */
+/**
+ * The Pre-bills list's bulk *Emitir* on the *Encaminhadas* tab (docs/specs/invoices.md §3.4.5): the dialog with the refusals known
+ * before the click, the queued issue, and how it ended (issued and refused, with each refusal's reason and its Pre-bills).
+ * Read every text through {@link bulkIssueText}, which takes exactly the values its placeholders name (`bulkIssueParams`), so no
+ * `{count}` is ever shown as it is (eyeball test of 2026-12-05).
+ */
 export const bulkIssueMessages = defineMessages({
   "pt-BR": {
     open: "Emitir…",
@@ -18,17 +23,26 @@ export const bulkIssueMessages = defineMessages({
     confirmDrafts: "Emitir as minutas de {count} pré-fatura(s)",
     cancel: "Voltar",
     close: "Fechar",
-    started: "Emissão iniciada para {count} pré-fatura(s). Você pode continuar trabalhando; o resultado aparece aqui.",
-    finished:
-      "Emissão concluída: {issued} pré-fatura(s) emitida(s), {refused} recusada(s). Abra a pré-fatura recusada para ver o motivo.",
+    checking: "Conferindo o que pode ser emitido…",
+    checkFailed: "Não foi possível conferir as pré-faturas antes de emitir; a emissão diz o motivo de cada recusa.",
+    willIssue: "{issue} de {total} pré-fatura(s) podem ser emitidas agora.",
+    willRefuse:
+      "{count} seriam recusadas, pelos motivos abaixo. Resolva antes ou emita as demais; as recusadas continuam encaminhadas.",
+    noneWillIssue: "Nenhuma destas pré-faturas pode ser emitida agora: resolva os motivos acima.",
+    refusalCount: "{count} pré-fatura(s): {reason}",
+    started: "Emissão na fila para {count} pré-fatura(s). Você pode continuar trabalhando; o resultado aparece aqui.",
+    running: "Emissão em andamento: {done} de {total} pré-fatura(s) processadas.",
+    finished: "Emissão concluída: {issued} pré-fatura(s) emitida(s), {refused} recusada(s).",
     finishedAll: "Emissão concluída: {issued} pré-fatura(s) emitida(s).",
+    finishedNone: "Nada foi emitido: as {refused} pré-fatura(s) foram recusadas.",
+    refusedBy: "Recusadas por motivo (abra a pré-fatura para resolver):",
+    more: "e mais {count}",
+    prebillNumber: "Pré-fatura {number}",
     countsChanged:
       "As pré-faturas encaminhadas mudaram desde que você abriu a lista. Atualizamos as contagens; confira e emita de novo.",
     tooMany:
       "São muitas pré-faturas de uma vez (no máximo 5.000). Filtre a lista, por exemplo por cliente ou lote, e emita por partes.",
     failed: "Não foi possível iniciar a emissão. Tente de novo.",
-    alreadyIssuing:
-      "Algumas dessas pré-faturas já estão sendo emitidas por outra emissão. Espere ela terminar e atualize a lista.",
     followLost:
       "Não conseguimos acompanhar a emissão; ela continua em segundo plano. Atualize a lista em alguns minutos para ver o resultado.",
   },
@@ -47,16 +61,26 @@ export const bulkIssueMessages = defineMessages({
     confirmDrafts: "Issue the draft invoices of {count} pre-bill(s)",
     cancel: "Back",
     close: "Close",
-    started: "Issue started for {count} pre-bill(s). You can keep working; the result shows here.",
-    finished: "Issue finished: {issued} pre-bill(s) issued, {refused} refused. Open a refused pre-bill to see why.",
+    checking: "Checking what can be issued…",
+    checkFailed: "The pre-bills couldn't be checked before issuing; the issue will give the reason for each refusal.",
+    willIssue: "{issue} of {total} pre-bill(s) can be issued now.",
+    willRefuse:
+      "{count} would be refused, for the reasons below. Fix them first or issue the rest; the refused ones stay ready to issue.",
+    noneWillIssue: "None of these pre-bills can be issued now: fix the reasons above.",
+    refusalCount: "{count} pre-bill(s): {reason}",
+    started: "Issue queued for {count} pre-bill(s). You can keep working; the result shows here.",
+    running: "Issue in progress: {done} of {total} pre-bill(s) processed.",
+    finished: "Issue finished: {issued} pre-bill(s) issued, {refused} refused.",
     finishedAll: "Issue finished: {issued} pre-bill(s) issued.",
+    finishedNone: "Nothing was issued: all {refused} pre-bill(s) were refused.",
+    refusedBy: "Refused, by reason (open the pre-bill to fix it):",
+    more: "and {count} more",
+    prebillNumber: "Pre-bill {number}",
     countsChanged:
       "The pre-bills ready to issue changed since you opened the list. We updated the counts; check them and issue again.",
     tooMany:
       "That's too many pre-bills at once (at most 5,000). Filter the list, for example by client or batch, and issue in parts.",
     failed: "The issue couldn't be started. Try again.",
-    alreadyIssuing:
-      "Some of these pre-bills are already being issued by another issue. Wait for it to finish and refresh the list.",
     followLost:
       "We lost track of the issue; it goes on in the background. Refresh the list in a few minutes to see the result.",
   },
@@ -76,18 +100,76 @@ export const bulkIssueMessages = defineMessages({
     confirmDrafts: "Emitir los borradores de {count} prefactura(s)",
     cancel: "Volver",
     close: "Cerrar",
-    started: "Emisión iniciada para {count} prefactura(s). Puedes seguir trabajando; el resultado aparece aquí.",
-    finished:
-      "Emisión terminada: {issued} prefactura(s) emitida(s), {refused} rechazada(s). Abre una prefactura rechazada para ver el motivo.",
+    checking: "Revisando qué se puede emitir…",
+    checkFailed: "No se pudieron revisar las prefacturas antes de emitir; la emisión dirá el motivo de cada rechazo.",
+    willIssue: "{issue} de {total} prefactura(s) se pueden emitir ahora.",
+    willRefuse:
+      "{count} serían rechazadas, por los motivos de abajo. Resuélvelos antes o emite las demás; las rechazadas siguen enviadas.",
+    noneWillIssue: "Ninguna de estas prefacturas se puede emitir ahora: resuelve los motivos de arriba.",
+    refusalCount: "{count} prefactura(s): {reason}",
+    started: "Emisión en cola para {count} prefactura(s). Puedes seguir trabajando; el resultado aparece aquí.",
+    running: "Emisión en curso: {done} de {total} prefactura(s) procesadas.",
+    finished: "Emisión terminada: {issued} prefactura(s) emitida(s), {refused} rechazada(s).",
     finishedAll: "Emisión terminada: {issued} prefactura(s) emitida(s).",
+    finishedNone: "No se emitió nada: las {refused} prefactura(s) fueron rechazadas.",
+    refusedBy: "Rechazadas por motivo (abre la prefactura para resolverlo):",
+    more: "y {count} más",
+    prebillNumber: "Prefactura {number}",
     countsChanged:
       "Las prefacturas enviadas cambiaron desde que abriste la lista. Actualizamos las cantidades; revísalas y emite de nuevo.",
     tooMany:
       "Son demasiadas prefacturas de una vez (como máximo 5.000). Filtra la lista, por ejemplo por cliente o lote, y emite por partes.",
     failed: "No se pudo iniciar la emisión. Inténtalo de nuevo.",
-    alreadyIssuing:
-      "Algunas de estas prefacturas ya se están emitiendo en otra emisión. Espera a que termine y actualiza la lista.",
     followLost:
       "Perdimos el seguimiento de la emisión; sigue en segundo plano. Actualiza la lista en unos minutos para ver el resultado.",
   },
 });
+
+export type BulkIssueMessages = (typeof bulkIssueMessages)["pt-BR"];
+
+/** The values each text takes: every placeholder of every language, and nothing else (checked by bulk-issue-messages.test.ts). */
+export const bulkIssueParams = {
+  open: [],
+  openHelp: [],
+  noPermission: [],
+  nothing: [],
+  title: [],
+  body: [],
+  invoices: ["count"],
+  drafts: ["count"],
+  noInvoicePermission: [],
+  noDraftPermission: [],
+  confirmInvoices: ["count"],
+  confirmDrafts: ["count"],
+  cancel: [],
+  close: [],
+  checking: [],
+  checkFailed: [],
+  willIssue: ["issue", "total"],
+  willRefuse: ["count"],
+  noneWillIssue: [],
+  refusalCount: ["count", "reason"],
+  started: ["count"],
+  running: ["done", "total"],
+  finished: ["issued", "refused"],
+  finishedAll: ["issued"],
+  finishedNone: ["refused"],
+  refusedBy: [],
+  more: ["count"],
+  prebillNumber: ["number"],
+  countsChanged: [],
+  tooMany: [],
+  failed: [],
+  followLost: [],
+} as const satisfies Record<keyof BulkIssueMessages, readonly string[]>;
+
+type Params = typeof bulkIssueParams;
+
+/** A bulk issue text with exactly the values its placeholders need (TypeScript refuses a missing or misnamed one). */
+export function bulkIssueText<K extends keyof Params>(
+  m: BulkIssueMessages,
+  key: K,
+  ...values: Params[K] extends readonly [] ? [] : [Record<Params[K][number], string>]
+): string {
+  return interpolate(m[key], (values[0] ?? {}) as Record<string, string>);
+}

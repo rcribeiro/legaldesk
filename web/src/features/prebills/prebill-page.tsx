@@ -47,6 +47,7 @@ import {
   type SectionNav,
   SEGMENTS,
 } from "./api";
+import { BillingOfficeLabel } from "./billing-office";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { editTotalWhyNot, type EditTotalScope, type EditTotalWhy } from "./edit-total";
 import { EditTotalDialog, type EditTotalApplied } from "./edit-total-dialog";
@@ -764,6 +765,11 @@ export function PrebillPage() {
                 ? format(m.periodFromTo, { from: date(prebill.feesFrom), to: date(prebill.feesTo) })
                 : format(m.periodUpTo, { to: date(prebill.feesTo) })}
             </span>
+            {/* The separator wraps with the label, never alone on a line of its own (a phone). */}
+            <span className="inline-flex items-center gap-x-2">
+              <span aria-hidden>·</span>
+              <BillingOfficeLabel officeId={prebill.billingOfficeId} />
+            </span>
           </p>
           <dl
             className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs md:ml-auto"
@@ -806,7 +812,12 @@ export function PrebillPage() {
           >
             <Icon name={navHidden ? "menu" : "menu_open"} size="sm" />
           </Button>
-          <div role="tablist" aria-label={m.tabsLabel} className="mr-auto flex flex-wrap">
+          {/* One line at any width: on a phone the tabs scroll sideways in their strip rather than wrap, so the lines keep their room. */}
+          <div
+            role="tablist"
+            aria-label={m.tabsLabel}
+            className="mr-auto flex max-w-full min-w-0 overflow-x-auto overflow-y-hidden"
+          >
             {TABS.map((t) => (
               <button
                 key={t}
@@ -835,7 +846,7 @@ export function PrebillPage() {
                   document.getElementById(`prebill-tab-${to}`)?.focus();
                 }}
                 className={cn(
-                  "-mb-px border-b-[3px] px-3 py-1.5 text-sm hover:bg-muted",
+                  "-mb-px shrink-0 border-b-[3px] px-3 py-1.5 text-sm whitespace-nowrap hover:bg-muted",
                   tab === t
                     ? "border-primary font-semibold text-foreground"
                     : "border-transparent text-muted-foreground",

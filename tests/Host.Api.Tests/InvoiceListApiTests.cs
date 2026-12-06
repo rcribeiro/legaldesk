@@ -117,7 +117,7 @@ public sealed class InvoiceListApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 300_000)]
-    public async Task Bulk_issue_by_filter_refuses_above_its_limit_splits_into_requests_with_their_jobs_and_refuses_a_second_issue_meanwhile()
+    public async Task Bulk_issue_by_filter_refuses_above_its_limit_splits_into_requests_with_their_jobs_and_skips_what_a_second_issue_meanwhile_finds_pending()
     {
         await using var s = await DraftInvoiceHarness.SetupAsync(database, "inv_bulk_chunks");
         var ct = TestContext.Current.CancellationToken;
@@ -156,8 +156,16 @@ public sealed class InvoiceListApiTests(DatabaseFixture database)
             }
         }
 
-        // The same filter again while they wait: refused up front, not one refusal per Pre-bill.
-        Assert.Equal("already-issuing", await ConflictAsync(diego, "/api/prebills/issue", body));
+        // The same filter again while they wait: every Pre-bill is pending elsewhere, so each unit is refused already-issuing at once (as
+        // the check announces) and nothing is issued twice.
+        var again = (await PostAsync(diego, "/api/prebills/issue", body, HttpStatusCode.Accepted))["jobIds"]!.AsArray().Select(j => Guid.Parse((string)j!)).ToList();
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var units = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().IssueRequestUnits.AsNoTracking()
+                .Where(u => again.Contains(u.RequestId)).Select(u => new { u.Outcome, u.Code }).ToListAsync(ct);
+            Assert.Equal(4, units.Count);
+            Assert.All(units, u => Assert.Equal((IssueUnitOutcome.Refused, "already-issuing"), (u.Outcome, u.Code)));
+        }
 
         await RunJobsAsync(s);
         var issued = 0;

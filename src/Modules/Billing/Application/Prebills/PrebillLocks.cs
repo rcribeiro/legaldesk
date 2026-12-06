@@ -52,10 +52,11 @@ internal static class PrebillLocks
         });
 
     /// <summary>
-    /// Level 2 for the issue job (invoices.md §3.4.3 item v): the Pre-bill's header, by a no-op update; returns 0 when it doesn't exist.
-    /// On Oracle the row is first taken with <c>FOR UPDATE WAIT 5</c>, since an <c>UPDATE</c> there waits for a lock until the command
-    /// timeout, which the job raises to 5 minutes: without it a lock wait in the job would be a 5-minute stall instead of <c>busy</c>.
-    /// Request paths keep the plain no-op update, bounded by the request's own command timeout.
+    /// Level 2 (invoices.md §3.4.3 item v): the Pre-bill's header, by a no-op update; returns 0 when it doesn't exist. The issue job
+    /// takes it first, and so does a single issue's request (<c>POST /api/prebills/{id}/issue</c>, or <c>issue-invoices</c> for one
+    /// Pre-bill) before it reads whether the Pre-bill is already issuing. Every caller waits at most 5 s and then gets <c>busy</c>:
+    /// PostgreSQL by <c>lock_timeout</c>; Oracle by first taking the row with <c>FOR UPDATE WAIT 5</c>, since an <c>UPDATE</c> there
+    /// waits for a lock until the command timeout (5 minutes in the job).
     /// </summary>
     public static Task<int> HeaderAsync(BillingDbContext db, Guid prebillId, CancellationToken ct) =>
         GuardAsync(async () =>

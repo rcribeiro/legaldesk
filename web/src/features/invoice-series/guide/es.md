@@ -22,6 +22,10 @@ Una oficina nunca repite un número de factura, en ninguna de sus series. Por es
 
 Los borradores tienen una sola serie por oficina, separada de las facturas.
 
+### Desde una prefactura
+
+Cuando una prefactura no se puede emitir porque la oficina no tiene serie activa, su aviso ofrece **Crear la serie de esta oficina**. El enlace abre esta página mostrando solo las series de esa oficina, con una etiqueta **Oficina: …**, y dice si todavía falta la serie. Si falta, el formulario de nueva serie viene con la oficina y el documento completados: indica el primer número (continuando la numeración del sistema anterior, si corresponde) y guarda. La × de la etiqueta vuelve a mostrar todas las oficinas.
+
 ## Continuar la numeración del sistema anterior
 
 En la migración, cada serie empieza justo después del último número que usó el sistema anterior en esa oficina, con los mismos rangos reservados y las mismas numeraciones separadas (moneda extranjera, gastos, honorarios). Esas series muestran el ícono de **traída del sistema anterior**. Hasta el cambio de sistema, cada nueva carga solo hace avanzar el próximo número, nunca retroceder, y mantiene el último número permitido que cambiaste.

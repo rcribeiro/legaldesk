@@ -21,6 +21,7 @@ public static class TenancyModule
         services.AddScoped<TenantProvisioner>();
         services.AddSingleton<ITenantScopeFactory, TenantScopeFactory>();
         services.AddScoped<ITenantCatalog, TenantCatalog>();
+        services.AddScoped<IWorkerHeartbeat, WorkerHeartbeats>();
         services.AddMemoryCache();
         return services;
     }

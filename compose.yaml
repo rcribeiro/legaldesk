@@ -7,6 +7,38 @@
 # or Keycloak when the machine as a whole runs out. Development only: production sizing is in the deployment.
 name: legaldesk
 
+# The app containers' shared environment (api, worker).
+x-app-env: &app-env
+  Database__MigrateOnStartup: "true"
+  Storage__ServiceUrl: http://seaweedfs:8333
+  Storage__Bucket: ${S3_BUCKET}
+  Storage__AccessKey: ${S3_ACCESS_KEY}
+  Storage__SecretKey: ${S3_SECRET_KEY}
+  # Notification e-mails (ADR-0047 §10) go to Mailpit (http://localhost:8025).
+  Email__SmtpHost: mailpit
+  Email__SmtpPort: "1025"
+  Email__UseTls: "false"
+  Email__AppUrl: http://localhost:5173
+  # Exports above this many rows run in the worker (ADR-0048 §3); CI's e2e lowers it to exercise the background path.
+  Exports__InlineRowLimit: ${EXPORTS_INLINE_ROW_LIMIT:-10000}
+  HOME: /tmp
+  DOTNET_CLI_HOME: /tmp
+  NUGET_PACKAGES: ${PWD}/.cache/nuget
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_USE_POLLING_FILE_WATCHER: "1"
+  # Memory (dev only; the deployment keeps the runtime defaults): workstation GC instead of one heap per core for
+  # the app, dotnet watch, MSBuild and the compiler server, which made api and worker reach ~2.7 GB each; MSBuild
+  # nodes exit after each rebuild instead of staying resident.
+  DOTNET_gcServer: "0"
+  DOTNET_GCConserveMemory: "5"
+  MSBUILDDISABLENODEREUSE: "1"
+  ASPNETCORE_ENVIRONMENT: Development
+  ASPNETCORE_URLS: http://0.0.0.0:5080
+  ConnectionStrings__LegalDesk: Host=postgres;Database=legaldesk;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+  Identity__MetadataAddress: http://keycloak:8080/realms/legaldesk/.well-known/openid-configuration
+  Identity__RequireHttpsMetadata: "false"
+
 services:
   postgres:
     image: postgres:18.7-bookworm   # 18, not 19: match what RDS (ADR-0012) offers
@@ -112,42 +144,17 @@ services:
     restart: "no"
 
   # ── The app (hot reload). The repo is mounted at the same absolute path as on the host, and
-  # containers run as your uid, so bin/obj and the NuGet cache stay shared with the dev container.
+  # containers run as your uid, so the NuGet cache stays shared with the dev container. api and worker each build into
+  # their own folder (LEGALDESK_BUILD_DIR, .build/api and .build/worker, Directory.Build.props): two watch rebuilds on
+  # one bin/obj raced and left the worker stuck on a failed build (2026-12-05).
   api:
     image: mcr.microsoft.com/dotnet/sdk:10.0.404-noble
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     working_dir: ${PWD}
     command: ["dotnet", "watch", "run", "--project", "src/Host.Api", "--non-interactive", "--no-launch-profile"]
-    environment: &app-env
-      Database__MigrateOnStartup: "true"
-      Storage__ServiceUrl: http://seaweedfs:8333
-      Storage__Bucket: ${S3_BUCKET}
-      Storage__AccessKey: ${S3_ACCESS_KEY}
-      Storage__SecretKey: ${S3_SECRET_KEY}
-      # Notification e-mails (ADR-0047 §10) go to Mailpit (http://localhost:8025).
-      Email__SmtpHost: mailpit
-      Email__SmtpPort: "1025"
-      Email__UseTls: "false"
-      Email__AppUrl: http://localhost:5173
-      # Exports above this many rows run in the worker (ADR-0048 §3); CI's e2e lowers it to exercise the background path.
-      Exports__InlineRowLimit: ${EXPORTS_INLINE_ROW_LIMIT:-10000}
-      HOME: /tmp
-      DOTNET_CLI_HOME: /tmp
-      NUGET_PACKAGES: ${PWD}/.cache/nuget
-      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-      DOTNET_NOLOGO: "1"
-      DOTNET_USE_POLLING_FILE_WATCHER: "1"
-      # Memory (dev only; the deployment keeps the runtime defaults): workstation GC instead of one heap per core for
-      # the app, dotnet watch, MSBuild and the compiler server, which made api and worker reach ~2.7 GB each; MSBuild
-      # nodes exit after each rebuild instead of staying resident.
-      DOTNET_gcServer: "0"
-      DOTNET_GCConserveMemory: "5"
-      MSBUILDDISABLENODEREUSE: "1"
-      ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_URLS: http://0.0.0.0:5080
-      ConnectionStrings__LegalDesk: Host=postgres;Database=legaldesk;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
-      Identity__MetadataAddress: http://keycloak:8080/realms/legaldesk/.well-known/openid-configuration
-      Identity__RequireHttpsMetadata: "false"
+    environment:
+      <<: *app-env
+      LEGALDESK_BUILD_DIR: ${PWD}/.build/api
     ports: ["5080:5080"]
     volumes: ["${PWD}:${PWD}"]
     mem_limit: 3g   # measured 1.7-1.9 GB each with server GC on 2026-12-02; dotnet watch rebuilds add MSBuild + compiler
@@ -170,11 +177,12 @@ services:
     command: ["dotnet", "watch", "run", "--project", "src/Host.Worker", "--non-interactive", "--no-launch-profile"]
     environment:
       <<: *app-env
+      LEGALDESK_BUILD_DIR: ${PWD}/.build/worker
     volumes: ["${PWD}:${PWD}"]
     mem_limit: 3g
     oom_score_adj: 300
     depends_on:
-      api: { condition: service_healthy }   # the API builds the shared projects first
+      api: { condition: service_healthy }   # builds after the API, so the two first builds don't compete for CPU and memory
 
   web:
     image: node:26.13.1-bookworm-slim

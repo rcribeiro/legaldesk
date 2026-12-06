@@ -80,7 +80,7 @@ internal sealed class PrebillExports(
             query = query.Where(p => p.FeesTo == feesTo);
         }
 
-        return query;
+        return q.Criteria is { } criteria ? criteria.Filter(query) : query;
     }
 
     private static IQueryable<PrebillLine> Lines(BillingDbContext context, Guid? prebillId, Guid? batchId) =>
@@ -92,7 +92,14 @@ internal sealed class PrebillExports(
     {
         await using var scope = scopes.CreateTenantScope(tenant.Slug ?? throw new InvalidOperationException("No Tenant is set."));
         var reader = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
-        var ordered = Filtered(reader, q).OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id);
+        // The list's order: by number when the User sorted by it, else newest first.
+        var filtered = Filtered(reader, q);
+        var ordered = PrebillService.ByNumber(q.Criteria) switch
+        {
+            true => filtered.OrderByDescending(p => p.Number),
+            false => filtered.OrderBy(p => p.Number),
+            null => filtered.OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id),
+        };
         var rows = ListSnapshot.ReadAsync(reader.Database, ordered.AsAsyncEnumerable, ct);
         await foreach (var row in ListPages.DescribeAsync<Prebill, PrebillExportRow>(rows, DescribePrebillsAsync, cancellationToken: ct))
         {

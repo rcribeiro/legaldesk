@@ -7,4 +7,15 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
+  <!--
+    Dev stack (compose.yaml): the api and worker containers each build into their own folder (LEGALDESK_BUILD_DIR), so their two
+    `dotnet watch` rebuilds never race on the same bin/obj (MSB3027, "Fix the error to continue": on 2026-12-05 the worker sat on a
+    failed rebuild for an hour and every issue stayed queued) nor on the dev container's builds. Unset elsewhere: bin/obj as usual.
+    The projects' own bin/obj folders are then left out of the globs, so their generated files aren't compiled twice.
+  -->
+  <PropertyGroup Condition="'$(LEGALDESK_BUILD_DIR)' != ''">
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(LEGALDESK_BUILD_DIR)</ArtifactsPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
 </Project>

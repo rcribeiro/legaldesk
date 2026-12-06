@@ -47,6 +47,41 @@ internal sealed partial class PrebillService(
     /// <summary>The list's tab <i>Faturadas</i>.</summary>
     public const string InvoicedTab = "invoiced";
 
+    /// <summary>
+    /// The Pre-bills list's filter and sort fields (the <c>f</c> and <c>sort</c> parameters, docs/ux/list-parity.md): the number (equals,
+    /// a range; sorted either way) and the generation time (the default order, newest first). Each order pages by its own keyset over its
+    /// own index: <c>prebill_number</c> (unique) or (state, generated_at, id); the other filters stay the list's own parameters.
+    /// </summary>
+    public static readonly ListFields<Prebill> Fields = new ListFields<Prebill>()
+        .Number("number", p => p.Number)
+        .Instant("generatedAt", p => p.GeneratedAt)
+        .ThenBy(p => p.Id)
+        .SortByDefault("-generatedAt");
+
+    /// <summary>
+    /// The list's <c>sort</c> and <c>f</c>, as <see cref="Fields"/> reads them, and one more rule: the generation time sorts newest first
+    /// only (the list pages by that keyset), so <c>sort=generatedAt</c> is refused rather than ignored.
+    /// </summary>
+    public static bool TryParseList(string? sort, IEnumerable<string>? f, out ListCriteria<Prebill> criteria, out IReadOnlyList<ListProblem> problems)
+    {
+        if (!Fields.TryParse(sort, f, out criteria, out problems))
+        {
+            return false;
+        }
+
+        if (criteria.Sort is [{ Field.Name: "generatedAt", Descending: false }, ..])
+        {
+            problems = [new ListProblem("sort", "unknown-sort-field", "The prebills list sorts by generation time newest first only (sort=-generatedAt).")];
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether the list is sorted by number (ascending or not), rather than newest first.</summary>
+    internal static bool? ByNumber(ListCriteria<Prebill>? criteria) =>
+        criteria?.Sort is [{ Field.Name: "number", Descending: var descending }, ..] ? descending : null;
+
     /// <summary>The Pre-bills a tab other than <i>Minhas revisões</i> shows, or null for that tab or none.</summary>
     internal static IQueryable<Prebill> InTab(IQueryable<Prebill> query, string? tab) => tab switch
     {
@@ -114,7 +149,7 @@ internal sealed partial class PrebillService(
             filtered = filtered.Where(p => p.FeesTo == feesTo);
         }
 
-        return filtered;
+        return q.Criteria is { } criteria ? criteria.Filter(filtered) : filtered;
     }
 
     /// <summary>
@@ -140,7 +175,7 @@ internal sealed partial class PrebillService(
         var (filtered, mine, me) = await VisibleAsync(q, actor, ct);
         var after = Cursor.Parse(q.After);
         PrebillCounts? counts = null;
-        if (after is null)
+        if (string.IsNullOrEmpty(q.After))
         {
             var byState = await filtered.GroupBy(p => p.State).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
             counts = new PrebillCounts(
@@ -161,12 +196,27 @@ internal sealed partial class PrebillService(
         var query = q.Tab == MineToReview ? mine
             : q.Tab is ReviewedTab or ForwardedTab or DraftIssuedTab or InvoicedTab ? InTab(filtered, q.Tab)
             : q.State is { } state ? filtered.Where(p => p.State == state) : filtered;
-        if (after is { } c)
+        // Newest first by (generated_at, id), or by number (unique, its own index) when the User sorted by it.
+        var byNumber = ByNumber(q.Criteria);
+        IQueryable<Prebill> ordered;
+        if (byNumber is { } descending)
         {
-            query = query.Where(p => p.GeneratedAt <= c.At && (p.GeneratedAt < c.At || (p.GeneratedAt == c.At && p.Id.CompareTo(c.Id) < 0)));
+            var from = NumberCursor(q.After);
+            ordered = descending
+                ? (from is { } n ? query.Where(p => p.Number < n) : query).OrderByDescending(p => p.Number)
+                : (from is { } m ? query.Where(p => p.Number > m) : query).OrderBy(p => p.Number);
+        }
+        else
+        {
+            if (after is { } c)
+            {
+                query = query.Where(p => p.GeneratedAt <= c.At && (p.GeneratedAt < c.At || (p.GeneratedAt == c.At && p.Id.CompareTo(c.Id) < 0)));
+            }
+
+            ordered = query.OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id);
         }
 
-        var rows = await query.OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id).Take(pageSize + 1)
+        var rows = await ordered.Take(pageSize + 1)
             .Select(p => new
             {
                 p.Id,
@@ -207,11 +257,30 @@ internal sealed partial class PrebillService(
                 .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         }
 
+        // The page's Pre-bills with an issue still waiting or running (invoices.md §3.4.5): "Na fila desde 16:11" or "Emitindo", so the
+        // list never says an issue runs while nobody picked it up. Only forwarded or issuing rows can have one; one query by the unit's
+        // prebill_id index over ≤ 100 ids.
+        var waiting = page.Where(p => p.State is PrebillState.ForwardedDraft or PrebillState.ForwardedInvoice or PrebillState.DraftIssued or PrebillState.Issuing)
+            .Select(p => p.Id).ToList();
+        var pending = waiting.Count == 0 ? [] : await (
+                from u in db.IssueRequestUnits.AsNoTracking()
+                join r in db.IssueRequests.AsNoTracking() on u.RequestId equals r.Id
+                where waiting.Contains(u.PrebillId) && u.Outcome == IssueUnitOutcome.Pending
+                    && (r.State == IssueRequestState.Queued || r.State == IssueRequestState.Running)
+                select new { u.PrebillId, r.State, r.CreatedAt }).ToListAsync(ct);
+        var issues = pending.GroupBy(x => x.PrebillId).ToDictionary(
+            g => g.Key,
+            g => g.Any(x => x.State == IssueRequestState.Running)
+                ? new PendingIssue(IssueRequestState.Running, g.Min(x => x.CreatedAt))
+                : new PendingIssue(IssueRequestState.Queued, g.Min(x => x.CreatedAt)));
         var list = page.Select(p => new PrebillRow(
             p.Id, p.Number, p.State, Client(p.ClientId, clientNames), arrangements.GetValueOrDefault(p.ArrangementId), p.FeesFrom, p.FeesTo, p.Currency,
             p.MatterCount, p.LineCount, p.Minutes, amounts ? p.FeesNet : null, amounts ? p.Total : null, p.BatchId, p.GeneratedAt, p.GeneratedBy, p.Version,
-            mineOpen is null ? null : mineOpen.GetValueOrDefault(p.Id))).ToList();
-        var next = rows.Count > pageSize ? new Cursor(page[^1].GeneratedAt, page[^1].Id).ToString() : null;
+            mineOpen is null ? null : mineOpen.GetValueOrDefault(p.Id))
+        { Issue = issues.GetValueOrDefault(p.Id) }).ToList();
+        var next = rows.Count <= pageSize ? null
+            : byNumber is null ? new Cursor(page[^1].GeneratedAt, page[^1].Id).ToString()
+            : NumberCursorPrefix + page[^1].Number.ToString(CultureInfo.InvariantCulture);
         return new PrebillPage(list, next, pageSize, counts);
     }
 
@@ -793,6 +862,14 @@ internal sealed partial class PrebillService(
     /// <summary>"base" names a discount's base kind ("gross", "after-previous"), never a number: a number there is an amount.</summary>
     private static bool IsAmount(string key, JsonNode? value) => key == "base" && value is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number;
 
+    /// <summary>A page cursor of the list sorted by number: the last number shown.</summary>
+    private const string NumberCursorPrefix = "n";
+
+    /// <summary>The number a by-number cursor holds; null for none (or a cursor of the other order, which then starts from the top).</summary>
+    private static long? NumberCursor(string? text) =>
+        text is { Length: > 1 } && text.StartsWith(NumberCursorPrefix, StringComparison.Ordinal)
+            && long.TryParse(text.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+
     private readonly record struct Cursor(DateTimeOffset At, Guid Id)
     {
         public override string ToString() => $"{At.UtcTicks.ToString(CultureInfo.InvariantCulture)}_{Id:N}";
@@ -817,7 +894,10 @@ internal sealed partial class PrebillService(
     }
 }
 
-public sealed record PrebillQuery(PrebillState? State, Guid? ClientId, Guid? ArrangementId, Guid? BatchId, Guid? BillingAttorneyId, DateOnly? FeesTo, string? After, int PageSize, string? Tab = null);
+/// <param name="Criteria">The list's <c>f</c> and <c>sort</c> (<see cref="PrebillService.Fields"/>): the number filter and the order; null: none, newest first.</param>
+public sealed record PrebillQuery(
+    PrebillState? State, Guid? ClientId, Guid? ArrangementId, Guid? BatchId, Guid? BillingAttorneyId, DateOnly? FeesTo, string? After, int PageSize, string? Tab = null,
+    ListCriteria<Prebill>? Criteria = null);
 
 /// <summary>Counts per tab: <paramref name="Reviewed"/> both roll-up states; <paramref name="MineToReview"/> the <i>Minhas revisões</i> tab.</summary>
 public sealed record PrebillCounts(int InReview, int Canceled, int All, int Reviewed = 0, int MineToReview = 0)
@@ -846,7 +926,14 @@ public sealed record PrebillClient(Guid Id, string Code, string Name);
 public sealed record PrebillRow(
     Guid Id, long Number, PrebillState State, PrebillClient? Client, ArrangementRef? Arrangement, DateOnly? FeesFrom, DateOnly FeesTo, string Currency,
     int Matters, int Lines, int Minutes, decimal? FeesNet, decimal? Total, Guid? BatchId, DateTimeOffset GeneratedAt, string GeneratedBy, int Version,
-    int? MineOpen = null);
+    int? MineOpen = null)
+{
+    /// <summary>An issue of this Pre-bill still queued (since when) or running; null when none waits.</summary>
+    public PendingIssue? Issue { get; init; }
+}
+
+/// <summary>An issue that hasn't ended: <see cref="IssueRequestState.Queued"/> (no worker took it yet) or running, queued at <paramref name="QueuedAt"/>.</summary>
+public sealed record PendingIssue(IssueRequestState State, DateTimeOffset QueuedAt);
 
 public sealed record PrebillPage(IReadOnlyList<PrebillRow> Items, string? Next, int PageSize, PrebillCounts? Counts);
 
