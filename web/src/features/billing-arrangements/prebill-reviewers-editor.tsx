@@ -78,6 +78,12 @@ export function PrebillReviewersEditor({
   const dirty =
     view !== null && rows.map((r) => r.professionalId).join() !== view.reviewers.map((r) => r.professionalId).join();
   const message = (p: ApiProblem) => (m as Record<string, string>)[p.code] ?? problemText(p, pm, date);
+  // Each refused person by name ("reviewers[i]" is the row sent), so several are fixed at once.
+  const named = (p: ApiProblem) => {
+    const row = /^reviewers\[(\d+)\]$/.exec(p.path)?.[1];
+    const who = row === undefined ? undefined : rows[Number(row)];
+    return who ? format(m.refused, { name: `${who.initials} ${who.name}`, reason: message(p) }) : message(p);
+  };
 
   function moveTo(i: number, dir: "up" | "down") {
     const r = rows[i];
@@ -119,7 +125,7 @@ export function PrebillReviewersEditor({
         result.status === 409
           ? pm.conflict
           : result.problems.length > 0
-            ? [...new Set(result.problems.map(message))].join(" ")
+            ? result.problems.map(named).join(" ")
             : result.message,
       );
       return;

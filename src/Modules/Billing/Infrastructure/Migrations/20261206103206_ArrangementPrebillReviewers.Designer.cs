@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261205215729_ArrangementPrebillReviewers")]
+    [Migration("20261206103206_ArrangementPrebillReviewers")]
     partial class ArrangementPrebillReviewers
     {
         /// <inheritdoc />
@@ -2843,6 +2843,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("prebill_number");
 
+                    b.Property<bool>("SectionNames")
+                        .HasColumnType("boolean")
+                        .HasColumnName("section_names");
+
                     b.Property<string>("Snapshot")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -3722,6 +3726,20 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("amounts_version");
 
+                    b.Property<string>("ClientCode")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("client_code");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("ClientName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("client_name");
+
                     b.Property<DateTimeOffset?>("ConcludedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("concluded_at");
@@ -3763,9 +3781,19 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("lines");
 
+                    b.Property<string>("MatterCode")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("matter_code");
+
                     b.Property<Guid>("MatterId")
                         .HasColumnType("uuid")
                         .HasColumnName("matter_id");
+
+                    b.Property<string>("MatterTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("matter_title");
 
                     b.Property<int>("Minutes")
                         .HasColumnType("integer")
@@ -3778,6 +3806,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<Guid>("PrebillId")
                         .HasColumnType("uuid")
                         .HasColumnName("prebill_id");
+
+                    b.Property<Guid?>("ResponsiblePartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsible_partner_id");
+
+                    b.Property<string>("ResponsiblePartnerName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("responsible_partner_name");
 
                     b.Property<string>("Restriction")
                         .HasMaxLength(2000)
@@ -3802,6 +3839,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasMaxLength(1400)
                         .HasColumnType("character varying(1400)")
                         .HasColumnName("reviewer_flow");
+
+                    b.Property<string>("ReviewerName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("reviewer_name");
 
                     b.Property<string>("ReviewerOrigin")
                         .IsRequired()
@@ -3830,8 +3872,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_prebill_matter");
 
+                    b.HasIndex("ClientId")
+                        .HasDatabaseName("ix_prebill_matter_client_id");
+
                     b.HasIndex("MatterId")
                         .HasDatabaseName("ix_prebill_matter_matter_id");
+
+                    b.HasIndex("ResponsiblePartnerId")
+                        .HasDatabaseName("ix_prebill_matter_responsible_partner_id");
 
                     b.HasIndex("PrebillId", "Position")
                         .IsUnique()

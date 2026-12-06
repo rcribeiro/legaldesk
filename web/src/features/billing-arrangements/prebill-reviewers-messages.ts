@@ -21,6 +21,7 @@ export const prebillReviewersMessages = defineMessages({
     save: "Salvar revisores",
     saved: "Revisores da pré-fatura salvos.",
     noChanges: "Nada mudou na lista.",
+    refused: "{name}: {reason}",
     readOnly: "Só quem pode editar regras de faturamento muda esta lista.",
     inactive: "A regra está inativa e não gera pré-faturas: reative-a para mudar esta lista.",
     "reviewer-not-permitted":
@@ -47,6 +48,7 @@ export const prebillReviewersMessages = defineMessages({
     save: "Save reviewers",
     saved: "Pre-bill reviewers saved.",
     noChanges: "Nothing changed on the list.",
+    refused: "{name}: {reason}",
     readOnly: "Only those who may edit billing arrangements change this list.",
     inactive: "This arrangement is inactive and generates no pre-bills: reactivate it to change this list.",
     "reviewer-not-permitted":
@@ -73,6 +75,7 @@ export const prebillReviewersMessages = defineMessages({
     save: "Guardar revisores",
     saved: "Revisores de la prefactura guardados.",
     noChanges: "Nada cambió en la lista.",
+    refused: "{name}: {reason}",
     readOnly: "Solo quien puede editar acuerdos de facturación cambia esta lista.",
     inactive: "El acuerdo está inactivo y no genera prefacturas: reactívalo para cambiar esta lista.",
     "reviewer-not-permitted":

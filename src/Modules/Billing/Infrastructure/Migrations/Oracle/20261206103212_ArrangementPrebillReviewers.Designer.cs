@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261205215735_ArrangementPrebillReviewers")]
+    [Migration("20261206103212_ArrangementPrebillReviewers")]
     partial class ArrangementPrebillReviewers
     {
         /// <inheritdoc />
@@ -2874,6 +2874,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(19)")
                         .HasColumnName("PREBILL_NUMBER");
 
+                    b.Property<bool>("SectionNames")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("SECTION_NAMES");
+
                     b.Property<string>("Snapshot")
                         .IsRequired()
                         .HasColumnType("CLOB")
@@ -3768,6 +3772,20 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("AMOUNTS_VERSION");
 
+                    b.Property<string>("ClientCode")
+                        .HasMaxLength(120)
+                        .HasColumnType("NVARCHAR2(120)")
+                        .HasColumnName("CLIENT_CODE");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<string>("ClientName")
+                        .HasMaxLength(255)
+                        .HasColumnType("NVARCHAR2(255)")
+                        .HasColumnName("CLIENT_NAME");
+
                     b.Property<DateTimeOffset?>("ConcludedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("CONCLUDED_AT");
@@ -3809,9 +3827,19 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("LINES");
 
+                    b.Property<string>("MatterCode")
+                        .HasMaxLength(120)
+                        .HasColumnType("NVARCHAR2(120)")
+                        .HasColumnName("MATTER_CODE");
+
                     b.Property<Guid>("MatterId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("MATTER_ID");
+
+                    b.Property<string>("MatterTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("MATTER_TITLE");
 
                     b.Property<int>("Minutes")
                         .HasColumnType("NUMBER(10)")
@@ -3824,6 +3852,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<Guid>("PrebillId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("PREBILL_ID");
+
+                    b.Property<Guid?>("ResponsiblePartnerId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("RESPONSIBLE_PARTNER_ID");
+
+                    b.Property<string>("ResponsiblePartnerName")
+                        .HasMaxLength(255)
+                        .HasColumnType("NVARCHAR2(255)")
+                        .HasColumnName("RESPONSIBLE_PARTNER_NAME");
 
                     b.Property<string>("Restriction")
                         .HasMaxLength(2000)
@@ -3848,6 +3885,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasMaxLength(1400)
                         .HasColumnType("NVARCHAR2(1400)")
                         .HasColumnName("REVIEWER_FLOW");
+
+                    b.Property<string>("ReviewerName")
+                        .HasMaxLength(255)
+                        .HasColumnType("NVARCHAR2(255)")
+                        .HasColumnName("REVIEWER_NAME");
 
                     b.Property<string>("ReviewerOrigin")
                         .IsRequired()
@@ -3876,8 +3918,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.HasKey("Id")
                         .HasName("PK_PREBILL_MATTER");
 
+                    b.HasIndex("ClientId")
+                        .HasDatabaseName("IX_PREBILL_MATTER_CLIENT_ID");
+
                     b.HasIndex("MatterId")
                         .HasDatabaseName("IX_PREBILL_MATTER_MATTER_ID");
+
+                    b.HasIndex("ResponsiblePartnerId")
+                        .HasDatabaseName("IX_PREBILL_MATTER_RESPONSIBLE_PARTNER_ID");
 
                     b.HasIndex("PrebillId", "Position")
                         .IsUnique()
