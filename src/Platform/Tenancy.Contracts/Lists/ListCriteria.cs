@@ -32,12 +32,25 @@ public sealed partial class ListCriteria<T>
 
     private readonly IReadOnlyList<LambdaExpression> tiebreakers;
 
-    internal ListCriteria(IReadOnlyList<ListSortKey> sort, IReadOnlyList<ListCondition> conditions, IReadOnlyList<LambdaExpression> tiebreakers)
+    /// <summary>The tiebreakers run descending: a <see cref="Reversed"/> order.</summary>
+    private readonly bool backwards;
+
+    internal ListCriteria(IReadOnlyList<ListSortKey> sort, IReadOnlyList<ListCondition> conditions, IReadOnlyList<LambdaExpression> tiebreakers, bool backwards = false)
     {
         Sort = sort;
         Conditions = conditions;
         this.tiebreakers = tiebreakers;
+        this.backwards = backwards;
     }
+
+    /// <summary>
+    /// The same conditions in exactly the opposite order: every key and tiebreaker reversed, nulls first where they came last. A keyset
+    /// page of it after a row reads the rows before that row, nearest first (a list's last page, read from its end, and the pages
+    /// before it). Its cursors are its own; a row's keys are the same in both orders, so <see cref="CursorAfter"/> of the forward
+    /// criteria turns a row read backwards into a forward cursor.
+    /// </summary>
+    public ListCriteria<T> Reversed() =>
+        new([.. Sort.Select(k => k with { Descending = !k.Descending })], Conditions, tiebreakers, !backwards);
 
     public IReadOnlyList<ListSortKey> Sort { get; }
 
@@ -182,7 +195,7 @@ public sealed partial class ListCriteria<T>
 
         foreach (var key in tiebreakers)
         {
-            yield return (key, false);
+            yield return (key, backwards);
         }
     }
 

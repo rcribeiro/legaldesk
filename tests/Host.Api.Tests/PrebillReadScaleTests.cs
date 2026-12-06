@@ -681,7 +681,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=changedFields:eq:day", ct)).StatusCode);
 
         // Refused: an unknown field, a join that is neither, a filter without a section, a cursor of another order.
-        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=narrative:contains:x", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=nonsense:contains:x", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=edited:eq:true&join=xor", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines?f=edited:eq:true", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&sort=day&after=not-a-cursor", ct)).StatusCode);
@@ -777,9 +777,268 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(14, (int)(await MeasureAsync(admin, totals, "lines-summary", $"/api/prebills/{id}/lines/summary?positions=7&f=billingReviewed:eq:false", ct))["rows"]!);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=billingReviewed:ne:true", ct)).StatusCode);
 
+        // "Última página" (step 8b2b): the last lines read from the end, then the pages before them backwards, in the view's order;
+        // the same lines as the forward walk, for a view sort and for the invoice order under a filter.
+        foreach (var (view, expected) in new[] { ("sort=-day", walked.Select(w => w.Id).ToList()), ("f=value:gt:0", null) })
+        {
+            var forward = expected ?? (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterPosition=3&pageSize=100&{view}", ct))!["items"]!
+                .AsArray().Select(l => (string)l!["id"]!).ToList();
+            var tail = await MeasureAsync(admin, lines, "lines", $"/api/prebills/{id}/lines?matterPosition=3&last=6&{view}", ct);
+            var backward = tail["items"]!.AsArray().Select(l => (string)l!["id"]!).ToList();
+            Assert.Null((string?)tail["next"]);
+            var previous = (string?)tail["previous"];
+            while (previous is not null)
+            {
+                var page = await MeasureAsync(admin, lines, "lines", $"/api/prebills/{id}/lines?matterPosition=3&pageSize=5&before={Uri.EscapeDataString(previous)}&{view}", ct);
+                backward.InsertRange(0, page["items"]!.AsArray().Select(l => (string)l!["id"]!));
+                Assert.NotNull((string?)page["next"]); // the forward cursor after a backward page
+                previous = (string?)page["previous"];
+            }
+
+            Assert.Equal(forward, backward);
+            Assert.Equal(forward.Skip(14).Take(6), tail["items"]!.AsArray().Select(l => (string)l!["id"]!));
+        }
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=3&last=5", ct)).StatusCode); // no view
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=3&last=500&sort=day", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=3&before=not-a-cursor&sort=day", ct)).StatusCode);
+
         // "Editado no campo" counts toward the cap of 20 conditions.
         var many = string.Concat(Enumerable.Range(0, 20).Select(n => "&f=edited:eq:true")) + "&f=changedFields:in:day";
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1{many}", ct)).StatusCode);
+    }
+
+    /// <summary>
+    /// Descrição (step 8b2b, ux-v2 §11) in one section of 100,000 lines over real Time Entries: Billing walks the lines in chunks of
+    /// 1,000 and asks Time &amp; Expense which Narratives match, 2 queries a chunk; by its budget it answers <c>partial</c> with the
+    /// cursor to go on, and its totals come in parts that add up to the whole. Escritório and Grupo jurídico follow the worker's
+    /// Professional Period of the line's month, in one query more than the lines' and the totals' budgets.
+    /// </summary>
+    [Fact(Timeout = 1_200_000)]
+    [QueryBudget("GET /api/prebills/{id}/lines (Escritório/Grupo)")]
+    [QueryBudget("GET /api/prebills/{id}/lines/summary (filtered, Escritório/Grupo)")]
+    public async Task Descricao_walks_a_section_of_100000_lines_in_chunks_and_Escritorio_follows_the_period()
+    {
+        const int Lines = 100_000;
+        const int Every = 1_000; // one Narrative in 1,000 has the words searched: 100 matches, one per chunk
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "pb_scale_narrative";
+        await using var api = new ApiFactory(database);
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var admin = api.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var client = await admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia Descrita", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var officeA = await StaffReferences.OfficeAsync(admin);
+        var group = await StaffReferences.PracticeGroupAsync(admin);
+        var officeB = (string)(await admin.PostAsJsonAsync("/api/reference-lists/offices", new { code = "TST-OFF2", name = "Segunda unidade de teste" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { officeId = officeA, clientId = (string)client["id"]!, title = "Contencioso Fictício Descrito", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
+        var category = (string)(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        var activity = (string)(await admin.PostAsJsonAsync("/api/activity-types", new { name = "Reunião fictícia" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
+
+        // Two Professionals: the first always in office A; the second in office B, then in office A from February 2027.
+        async Task<JsonObject> ProfessionalAsync(string name, string cpf, string initials, string office)
+        {
+            var person = (string)(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
+            return await admin.PostAsJsonAsync("/api/professionals", new
+            {
+                personId = person,
+                initials,
+                startedOn = "2024-01-02",
+                period = new { officeId = office, practiceGroupId = group, categoryId = category, partner = false, dailyHours = 8m },
+            }, ct).OkAsync(ct, HttpStatusCode.Created);
+        }
+
+        var first = Guid.Parse((string)(await ProfessionalAsync("Ana Fictícia", "11144477735", "AF", officeA))["id"]!);
+        var moving = await ProfessionalAsync("Bia Fictícia", "52998224725", "BF", officeB);
+        var second = Guid.Parse((string)moving["id"]!);
+        await admin.PutAsJsonAsync($"/api/professionals/{second}", new
+        {
+            version = (int)moving["version"]!,
+            initials = "BF",
+            reviewer = false,
+            startedOn = "2024-01-02",
+            period = new { categoryId = category, partner = false, dailyHours = 8m, effectiveFrom = "2027-02-01", officeId = officeA, practiceGroupId = group },
+        }, ct).OkAsync(ct);
+
+        // 100,000 Time Entries written directly (the API would take an hour): the even ones the first Professional's, the odd the
+        // second's; January 2027 for the first half, February for the second. Every 1,000th Narrative says "Audiência única".
+        var now = DateTimeOffset.UtcNow;
+        var matterId = Guid.Parse((string)matter["id"]!);
+        static DateOnly Day(int n) => new(2027, 1 + (n * 2 / Lines), 1 + (n % 28));
+        Guid Worker(int n) => n % 2 == 0 ? first : second;
+        var entries = new Guid[Lines];
+        for (var start = 0; start < Lines; start += 5000)
+        {
+            await using var scope = api.Services.CreateTenantScope(tenant);
+            var te = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext>();
+            for (var n = start; n < start + 5000; n++)
+            {
+                var entry = LegalDesk.Modules.TimeExpense.Domain.TimeEntry.Create(new LegalDesk.Modules.TimeExpense.Domain.TimeEntryData(
+                    Worker(n), matterId, Guid.Parse(activity), Day(n), 60, n % Every == 0 ? $"Audiência ÚNICA {n}" : $"Reunião de rotina {n}", null, true), "test", now);
+                entries[n] = entry.Id;
+                te.TimeEntries.Add(entry);
+            }
+
+            await te.SaveChangesAsync(ct);
+        }
+
+        Guid id;
+        await using (var scope = api.Services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var prebill = Prebill.Generate(990004, Guid.Parse((string)arrangement["id"]!), Guid.Parse((string)client["id"]!), null, new DateOnly(2027, 2, 28), "Fees", "BRL",
+                null, null, "{}", "prebill-math/2", null, null, "ana.admin", now);
+            var section = PrebillMatter.Create(prebill.Id, matterId, 1, Lines * 400m, 0m, 0m, Lines, Lines * 60, now);
+            prebill.Totals([section], Lines, Lines * 60);
+            db.Prebills.Add(prebill);
+            db.PrebillMatters.Add(section);
+            await db.SaveChangesAsync(ct);
+            id = prebill.Id;
+            for (var start = 0; start < Lines; start += 5000)
+            {
+                db.ChangeTracker.Clear();
+                db.PrebillLines.AddRange(Enumerable.Range(start, 5000).Select(n => PrebillLine.Create(id, 1, n + 1, new PrebillDraftLine(
+                    PrebillLineKind.Time, entries[n], matterId, Day(n), 400m, Minutes: 60, Rate: 400m, RateCurrency: "BRL", BilledAsId: Worker(n),
+                    ReviewState: "Approved/Pending", WorkedMinutes: 60, WorkedById: Worker(n), ActivityTypeId: Guid.Parse(activity), ProductiveMinutes: 60), now)));
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/me/access", ct)).StatusCode);
+        var matches = Enumerable.Range(0, Lines / Every).Select(k => entries[k * Every].ToString()).ToList();
+        const string search = "f=narrative:contains:audiencia%20unica";
+
+        // The walk over the whole section: ≤ 2 queries a chunk of 1,000 lines, plus each request's page lines, their views and access.
+        // A slow runner may reach the 5 s budget first: the request then answers partial with where to go on, and the next request
+        // goes on from there, so the walk is followed to its end and its cost bounded per chunk plus per request.
+        var walked = new List<string>();
+        var (commands, walks) = (0, 0);
+        string? from = null;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        do
+        {
+            var (response, used) = await admin.CountedGetAsync(
+                $"/api/prebills/{id}/lines?matterPosition=1&pageSize=200&{search}{(from is null ? "" : $"&after={Uri.EscapeDataString(from)}")}", ct);
+            using (response)
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var page = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
+                walked.AddRange(page["items"]!.AsArray().Select(l => (string)l!["sourceId"]!));
+                from = (string?)page["next"];
+            }
+
+            (commands, walks) = (commands + used, walks + 1);
+        }
+        while (from is not null && walks < 50);
+        Assert.Equal(matches, walked);
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"Descrição over {Lines:N0} lines: {commands} commands in {walks} request(s), {watch.Elapsed.TotalSeconds:N1} s, {Lines / watch.Elapsed.TotalSeconds:N0} lines/s");
+        Assert.True(commands <= (2 * Lines / PrebillService.NarrativeChunk) + walks * (2 + QueryBudgets.Of("GET /api/prebills/{id}/lines")), $"The walk ran {commands} commands in {walks} requests.");
+
+        // Pages of 30 by keyset, in a view sort too: every match once, in that order.
+        foreach (var sort in new[] { "", "&sort=-day" })
+        {
+            var seen = new List<string>();
+            string? after = null;
+            do
+            {
+                var page = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterPosition=1&pageSize=30&{search}{sort}{(after is null ? "" : $"&after={Uri.EscapeDataString(after)}")}", ct))!;
+                seen.AddRange(page["items"]!.AsArray().Select(l => (string)l!["sourceId"]!));
+                after = (string?)page["next"];
+            }
+            while (after is not null);
+            Assert.Equal(sort == "" ? matches : matches.OrderByDescending(m => Day(Array.IndexOf(entries, Guid.Parse(m)))).ThenBy(m => Array.IndexOf(entries, Guid.Parse(m))).ToList(), seen);
+        }
+
+        // The totals: every match counted, never cached; followed part by part when a slow runner reaches the budget.
+        var (foundRows, foundMinutes, foundValue) = (0, 0, 0m);
+        string? fromPart = null;
+        var parts = 0;
+        do
+        {
+            var summary = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines/summary?positions=1&{search}{(fromPart is null ? "" : $"&after={Uri.EscapeDataString(fromPart)}")}", ct))!;
+            (foundRows, foundMinutes) = (foundRows + (int)summary["rows"]!, foundMinutes + (int)summary["minutes"]!);
+            foundValue = (decimal)summary["value"]!; // the whole walk's so far, rounded once by the server
+            fromPart = (string?)summary["walk"]!["after"];
+            parts++;
+        }
+        while (fromPart is not null && parts < 50);
+        Assert.Equal((Lines / Every, Lines / Every * 60, Lines / Every * 400m), (foundRows, foundMinutes, foundValue));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines/summary?{search}", ct)).StatusCode); // no single section
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&{search}&f=edited:eq:true&join=or", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&{search}&last=10", ct)).StatusCode);
+
+        // By its budget: on a host whose budget is one tick, each request reads one chunk and answers partial with where to go on;
+        // the pages and the totals' parts add up to the whole.
+        await using (var slowHost = api.WithWebHostBuilder(b => b.ConfigureTestServices(services => services.AddSingleton(new PrebillLineFilterOptions { NarrativeBudget = TimeSpan.FromTicks(1) }))))
+        {
+            var slow = slowHost.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+            Assert.Equal(HttpStatusCode.OK, (await slow.GetAsync("/api/me/access", ct)).StatusCode);
+            var seen = new List<string>();
+            string? after = null;
+            var requests = 0;
+            do
+            {
+                var page = (await slow.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterPosition=1&pageSize=100&{search}{(after is null ? "" : $"&after={Uri.EscapeDataString(after)}")}", ct))!;
+                seen.AddRange(page["items"]!.AsArray().Select(l => (string)l!["sourceId"]!));
+                after = (string?)page["next"];
+                Assert.True(after is null || (bool)page["partial"]!);
+                requests++;
+            }
+            while (after is not null);
+            Assert.Equal(matches, seen);
+            Assert.Equal(Lines / PrebillService.NarrativeChunk, requests);
+
+            // Each match worth half a cent more than 400: one part per match, so rounding each part would give 400.01 × 100; the
+            // server carries the exact sum in the cursor and rounds the whole once, 40,000.50 (half away from zero).
+            await using (var scope = api.Services.CreateTenantScope(tenant))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+                var matched = matches.Select(Guid.Parse).ToList();
+                await db.PrebillLines.Where(l => l.PrebillId == id && matched.Contains(l.SourceId)).ExecuteUpdateAsync(u => u.SetProperty(l => l.Value, 400.005m), ct);
+            }
+
+            var (rows, value) = (0, 0m);
+            string? part = null;
+            requests = 0;
+            do
+            {
+                var answer = (await slow.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines/summary?positions=1&{search}{(part is null ? "" : $"&after={Uri.EscapeDataString(part)}")}", ct))!;
+                rows += (int)answer["rows"]!;
+                value = (decimal)answer["value"]!;
+                Assert.Null(answer["walk"]!["value"]); // the browser never adds money
+                part = (string?)answer["walk"]!["after"];
+                requests++;
+            }
+            while (part is not null);
+            Assert.Equal((Lines / Every, 40_000.50m), (rows, value));
+            Assert.Equal(Lines / PrebillService.NarrativeChunk, requests);
+
+            // A cursor that is not the walk's own is refused.
+            Assert.Equal(HttpStatusCode.BadRequest, (await slow.GetAsync($"/api/prebills/{id}/lines/summary?positions=1&{search}&after=bm90LWEtY3Vyc29y", ct)).StatusCode);
+        }
+
+        // Escritório: office A is the first Professional's always and the second's from February: half of January, all of February.
+        // One query more than the lines' budget (the Periods), and than the filtered totals'.
+        var inA = await MeasureAsync(admin, "GET /api/prebills/{id}/lines (Escritório/Grupo)", "lines", $"/api/prebills/{id}/lines?matterPosition=1&pageSize=50&last=50&f=office:in:{officeA}", ct);
+        Assert.All(inA["items"]!.AsArray(), l => Assert.StartsWith("2027-02", (string)l!["day"]!, StringComparison.Ordinal));
+        var totalsKey = "GET /api/prebills/{id}/lines/summary (filtered, Escritório/Grupo)";
+        var a = await MeasureAsync(admin, totalsKey, "lines-summary", $"/api/prebills/{id}/lines/summary?f=office:in:{officeA}", ct);
+        var b = await MeasureAsync(admin, totalsKey, "lines-summary", $"/api/prebills/{id}/lines/summary?f=office:in:{officeB}", ct);
+        var notA = await MeasureAsync(admin, totalsKey, "lines-summary", $"/api/prebills/{id}/lines/summary?f=office:notIn:{officeA}", ct);
+        Assert.Equal((Lines * 3 / 4, Lines / 4, Lines / 4), ((int)a["rows"]!, (int)b["rows"]!, (int)notA["rows"]!));
+        var inGroup = await MeasureAsync(admin, totalsKey, "lines-summary", $"/api/prebills/{id}/lines/summary?f=practiceGroup:in:{group}&f=office:in:{officeB}", ct);
+        Assert.Equal(Lines / 4, (int)inGroup["rows"]!);
+        var firstPage = await MeasureAsync(admin, "GET /api/prebills/{id}/lines (Escritório/Grupo)", "lines", $"/api/prebills/{id}/lines?matterPosition=1&pageSize=50&f=office:in:{officeB}", ct);
+        Assert.All(firstPage["items"]!.AsArray(), l => Assert.Equal(second.ToString(), (string)l!["billedAsId"]!)); // billed as who worked, here
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=office:eq:{officeA}", ct)).StatusCode);
     }
 
     /// <summary>The seeded lines' mirrored Activity Types (step 8b2a): the even places have the first, the odd the second.</summary>

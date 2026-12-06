@@ -68,6 +68,7 @@ export function SortableTh({
         onSort={onSort}
         isDefault={isDefault}
         title={title}
+        inHeader
         className={cn("w-full px-3 py-2", align === "right" ? "justify-end text-right" : "text-left")}
       />
     </Th>
@@ -90,7 +91,13 @@ export function SortButton({
   disabledReason,
   text,
   quiet = false,
+  inHeader = false,
 }: {
+  /**
+   * Inside a table header that already carries `aria-sort` (`SortableTh`): the header says the order, so the button is a plain
+   * button, with no pressed state or description of its own that would say it twice.
+   */
+  inHeader?: boolean;
   /** What shows instead of `label` (a narrow column's abbreviation); `label` stays the accessible name. */
   text?: ReactNode;
   /** No idle arrow (a narrow grid header): the arrow shows only once the column sorts. */
@@ -114,8 +121,8 @@ export function SortButton({
     <button
       type="button"
       title={hint}
-      aria-pressed={key ? true : false}
-      aria-describedby={key ? described : undefined}
+      aria-pressed={inHeader ? undefined : key ? true : false}
+      aria-describedby={key && !inHeader ? described : undefined}
       aria-label={format(m.sortBy, { name: label }) + (disabledReason ? ` (${disabledReason})` : "")}
       aria-disabled={disabledReason ? true : undefined}
       data-sort-button={field}
@@ -142,7 +149,7 @@ export function SortButton({
           {at + 1}
         </span>
       )}
-      {key && (
+      {key && !inHeader && (
         <span id={described} className="sr-only">
           {key.descending ? m.sortedDescending : m.sortedAscending}
           {sort.length > 1 ? `, ${format(m.sortOrder, { n: at + 1 })}` : ""}

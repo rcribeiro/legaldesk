@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
 using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -204,9 +205,32 @@ internal sealed partial class PrebillService
         var conditions = new List<string>();
         var also = new List<Expression<Func<PrebillLine, bool>>>();
         var alsoKeys = new List<string>();
+        NarrativeTest? narrative = null;
+        var places = new List<PeriodCondition>();
         foreach (var raw in (f ?? []).Where(x => !string.IsNullOrWhiteSpace(x)))
         {
-            if (raw.StartsWith(ReviewedName + ":", StringComparison.Ordinal))
+            if (raw.StartsWith(NarrativeName + ":", StringComparison.Ordinal))
+            {
+                if (ParseNarrative(raw, found) is { } test)
+                {
+                    if (narrative is not null)
+                    {
+                        found.Add(new("f", "invalid-filter", "Filter by Descrição once."));
+                    }
+
+                    narrative = test;
+                    alsoKeys.Add($"{NarrativeName}:{test.Operator}:{ListText.SearchKey(test.Text)}");
+                }
+            }
+            else if (raw.StartsWith(OfficeName + ":", StringComparison.Ordinal) || raw.StartsWith(PracticeGroupName + ":", StringComparison.Ordinal))
+            {
+                if (ParsePlace(raw, found) is { } place)
+                {
+                    places.Add(place.Condition);
+                    alsoKeys.Add(place.Key);
+                }
+            }
+            else if (raw.StartsWith(ReviewedName + ":", StringComparison.Ordinal))
             {
                 if (ParseReviewed(raw, found) is { } reviewed)
                 {
@@ -233,8 +257,15 @@ internal sealed partial class PrebillService
             }
         }
 
-        // "Editado no campo" counts toward the platform's cap on conditions like any other.
-        if (conditions.Count + also.Count > ListFields<PrebillLine>.MaxConditions)
+        // Descrição walks the section's lines that pass every other condition (§11, 8b2b): with OU a line could match by its Narrative
+        // alone, so every line would be walked; refused, and the builder says why.
+        if (narrative is not null && or == true && (f ?? []).Count(x => !string.IsNullOrWhiteSpace(x)) > 1)
+        {
+            found.Add(new("join", NarrativeNeedsAnd, "Descrição combines with the other conditions only with 'and'."));
+        }
+
+        // "Editado no campo", Descrição, Escritório and Grupo jurídico count toward the platform's cap on conditions like any other.
+        if (conditions.Count + also.Count + places.Count + (narrative is null ? 0 : 1) > ListFields<PrebillLine>.MaxConditions)
         {
             found.Add(new("f", "too-many-conditions", $"At most {ListFields<PrebillLine>.MaxConditions} conditions."));
         }
@@ -254,26 +285,39 @@ internal sealed partial class PrebillService
             return null;
         }
 
-        return criteria.Sort.Count == 0 && criteria.Conditions.Count == 0 && also.Count == 0
+        return criteria.Sort.Count == 0 && criteria.Conditions.Count == 0 && also.Count == 0 && narrative is null && places.Count == 0
             ? LineQuery.None
-            : new LineQuery(criteria, or == true, also, alsoKeys)
+            : new LineQuery(criteria, or == true && narrative is null, also, alsoKeys)
             {
                 Source = new LineQuerySource(sort, [.. (f ?? [])], join),
-                Facts = alsoKeys.Any(k => k.StartsWith(ApprovalName + ":", StringComparison.Ordinal) || k.StartsWith(ReviewedName + ":", StringComparison.Ordinal))
+                Facts = places.Count > 0
+                    || alsoKeys.Any(k => k.StartsWith(ApprovalName + ":", StringComparison.Ordinal) || k.StartsWith(ReviewedName + ":", StringComparison.Ordinal))
                     || criteria.Conditions.Any(c => FactFields.Contains(c.Field.Name)) || criteria.Sort.Any(k => FactFields.Contains(k.Field.Name)),
+                Narrative = narrative,
+                Places = places,
             };
     }
 
-    /// <summary>The section's lines that meet the query's conditions (every one, or any with OU).</summary>
+    /// <summary>
+    /// The section's lines that meet the query's conditions (every one, or any with OU). Descrição is not among them: it is asked of
+    /// Time &amp; Expense chunk by chunk over these lines (<see cref="NarrativeLinesAsync"/>). Escritório and Grupo jurídico must be
+    /// resolved first (<see cref="ResolvePlacesAsync"/>).
+    /// </summary>
     private static IQueryable<PrebillLine> Filtered(IQueryable<PrebillLine> lines, LineQuery query)
     {
+        if (query.Places.Count > 0 && query.PlaceTests is null)
+        {
+            throw new InvalidOperationException("Resolve the query's Escritório and Grupo jurídico (ResolvePlacesAsync) before reading it.");
+        }
+
+        IReadOnlyList<Expression<Func<PrebillLine, bool>>> tests = query.PlaceTests is { Count: > 0 } placeTests ? [.. query.Also, .. placeTests] : query.Also;
         if (query.Or)
         {
-            return query.Criteria!.FilterAny(lines, query.Also);
+            return query.Criteria!.FilterAny(lines, tests);
         }
 
         var filtered = query.Criteria!.Filter(lines);
-        foreach (var test in query.Also)
+        foreach (var test in tests)
         {
             filtered = filtered.Where(test);
         }
@@ -375,6 +419,8 @@ internal sealed partial class PrebillService
             stamp.Append('|').Append(k);
         }
 
+        stamp.Append('|').Append(query.PlaceStamp);
+
         var key = new SummaryKey(tenant.SchemaName, id, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stamp.ToString()))));
         var listed = versions.Select(v => v.Position).ToList();
         var slug = tenant.Slug ?? throw new InvalidOperationException("No Tenant is set.");
@@ -414,6 +460,8 @@ internal sealed partial class PrebillService
         var own = scope.ServiceProvider.GetRequiredService<PrebillService>();
         var source = query.Source ?? throw new InvalidOperationException("A filtered query keeps what it was read from.");
         var again = own.ParseLineQuery(id, source.Sort, source.F, source.Join, true, out _) ?? throw new InvalidOperationException("The query was read before.");
+        // Escritório and Grupo jurídico were resolved by the caller; their tests are constants, so they run here as they are.
+        again = again with { PlaceTests = query.PlaceTests, PlaceStamp = query.PlaceStamp };
         return await own.AggregateHereAsync(id, positions, again, amounts);
     }
 
@@ -479,6 +527,18 @@ public sealed record LineQuery(
 
     /// <summary>Reads the entry's facts mirrored on the lines (step 8b2a): only on a Pre-bill with <see cref="Prebill.LineFacts"/>.</summary>
     public bool Facts { get; init; }
+
+    /// <summary>Descrição (step 8b2b): asked of Time &amp; Expense over the lines the other conditions keep, inside one section.</summary>
+    public NarrativeTest? Narrative { get; init; }
+
+    /// <summary>Escritório and Grupo jurídico (step 8b2b): the Professional Period of the line's month, resolved to tests on the worker.</summary>
+    public IReadOnlyList<PeriodCondition> Places { get; init; } = [];
+
+    /// <summary><see cref="Places"/> as tests on the line, once resolved; constants only, so another context may run them.</summary>
+    public IReadOnlyList<Expression<Func<PrebillLine, bool>>>? PlaceTests { get; init; }
+
+    /// <summary>What the resolved <see cref="Places"/> came to, for the filtered totals' cache key (a Period change is a new key).</summary>
+    public string? PlaceStamp { get; init; }
 }
 
 /// <summary>A lines request's sort, conditions and join as sent.</summary>
@@ -489,4 +549,7 @@ public sealed class PrebillLineFilterOptions
 {
     /// <summary>How long the filtered totals may take before they answer "unavailable".</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long a Descrição request walks a section before it answers with what it found and where to go on (ux-v2 §11).</summary>
+    public TimeSpan NarrativeBudget { get; init; } = TimeSpan.FromSeconds(5);
 }

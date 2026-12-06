@@ -35,6 +35,14 @@ public interface IPrebillItems
     /// </summary>
     Task<IReadOnlyDictionary<Guid, PrebillTimeText>> TextsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The review grid's Descrição filter (docs/specs/prebill-review-ux-v2.md §11, step 8b2b): which of these entries' Narratives meet
+    /// <paramref name="test"/>, compared through the Narrative's search key (<c>narrative_search</c>, ignoring case and accents). One
+    /// primary-key <c>IN</c> statement for at most <see cref="NarrativeTest.MaxIds"/> ids, its list OR-ed by 500 (Oracle's limit is 1,000);
+    /// Billing walks a section in chunks of that size. Ids that are no Time Entry are left out.
+    /// </summary>
+    Task<IReadOnlySet<Guid>> NarrativeMatchesAsync(IReadOnlyCollection<Guid> ids, NarrativeTest test, CancellationToken cancellationToken);
+
     /// <summary>Releases these entries from a canceled Pre-bill: Unbilled and editable again.</summary>
     Task UnlinkAsync(IReadOnlyCollection<Guid> ids, DbTransaction transaction, CancellationToken cancellationToken);
 
@@ -248,6 +256,19 @@ public sealed record PrebillEntryFacts(
 /// §3.15), its times, billable flag, review states, worker and version as they are now.
 /// </summary>
 public sealed record PrebillTimeText(string? Narrative, string? ActivityType, PrebillEntryFacts? Facts = null, bool ActivityZeroesTime = false);
+
+/// <summary>
+/// A test of a Time Entry's Narrative (<see cref="IPrebillItems.NarrativeMatchesAsync"/>): <c>contains</c>, <c>notContains</c>,
+/// <c>empty</c> or <c>notEmpty</c>, the list grammar's long-text operators. <paramref name="Text"/> is the typed text for the first two;
+/// it is compared through its search key (<c>ListText.SearchKey</c>). <c>notContains</c> also keeps an entry with no Narrative.
+/// </summary>
+public sealed record NarrativeTest(string Operator, string? Text)
+{
+    /// <summary>The most ids one call reads.</summary>
+    public const int MaxIds = 1_000;
+
+    public static readonly IReadOnlyList<string> Operators = ["contains", "notContains", "empty", "notEmpty"];
+}
 
 /// <summary>The days of one Matter a unit bills: from <paramref name="From"/> (null: everything pending) to <paramref name="To"/>.</summary>
 public sealed record MatterDays(Guid MatterId, DateOnly? From, DateOnly To);

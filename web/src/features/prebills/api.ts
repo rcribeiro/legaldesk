@@ -564,7 +564,17 @@ export type EditChoices = {
   professionals: { id: string; initials: string; name: string; categoryId: string | null }[];
 };
 
-export type PrebillLinePage = { items: PrebillLine[]; next: string | null; pageSize: number };
+/**
+ * One page of lines. `partial` (Descrição, step 8b2b): the server stopped at its 5 s budget before the page was full, and `next` goes
+ * on filling it. `previous` (a page read from the end, `last=` or `before=`): the cursor of the page before it, absent at the start.
+ */
+export type PrebillLinePage = {
+  items: PrebillLine[];
+  next: string | null;
+  pageSize: number;
+  partial?: boolean;
+  previous?: string;
+};
 
 /**
  * The lines grid's totals row with no filter (prebill-review-ux-v2 §2.5): `rows` counts every line shown (non-billable ones too);
@@ -579,6 +589,11 @@ export type LinesSummary = {
   sections: { position: number; rows: number }[];
   /** Under a filter: the sum took longer than its 5 s timeout; refine the filter. */
   unavailable?: boolean;
+  /**
+   * Descrição (step 8b2b, one section): this answer counts the section up to `after` (null when it read it all). Its counts are this
+   * part's; its `value` is the whole walk's so far, rounded once by the server.
+   */
+  walk?: { after: string | null };
 };
 
 /** The summary of these sections ("1,2,3"), or of every section with none. */

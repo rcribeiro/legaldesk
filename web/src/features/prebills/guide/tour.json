@@ -306,9 +306,9 @@
             "es": "Filtrar los registros"
           },
           "body": {
-            "pt-BR": "Escolha a situação (todos, cobráveis ou não cobráveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução, e do lançamento de horas: quem trabalhou, tipo de atividade, tempo produtivo, marcado como revisado, aprovação. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro.",
-            "en": "Pick a status (all, billable or non-billable) or click Filter (or press F) to build conditions: date, bill as, classification, times, amount, edited and in which field, billed above worked, with an instruction, and the time entry's timekeeper, activity type, productive time, marked reviewed and approval. Every condition must hold (AND) or any one is enough (OR); each becomes a chip. The totals and the footer count only the filtered entries.",
-            "es": "Elige la situación (todos, facturables o no facturables) o haz clic en Filtrar (o pulsa F) para armar condiciones: fecha, facturar como, categoría, tiempos, valor, editado y en qué campo, facturable por encima de lo trabajado, con instrucción, y del registro de horas: quién trabajó, tipo de actividad, tiempo productivo, marcado como revisado, aprobación. Se cumplen todas (Y) o basta una (O); cada una se vuelve un chip. Los totales y el pie cuentan solo los registros del filtro."
+            "pt-BR": "Escolha a situação (todos, cobráveis ou não cobráveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução, e do lançamento de horas: quem trabalhou, tipo de atividade, tempo produtivo, marcado como revisado, aprovação, escritório e grupo jurídico; dentro de um caso, também a descrição. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro (com a descrição, x+ encontrados enquanto a busca anda).",
+            "en": "Pick a status (all, billable or non-billable) or click Filter (or press F) to build conditions: date, bill as, classification, times, amount, edited and in which field, billed above worked, with an instruction, and the time entry's timekeeper, activity type, productive time, marked reviewed, approval, office and practice group; within one matter, the narrative too. Every condition must hold (AND) or any one is enough (OR); each becomes a chip. The totals and the footer count only the filtered entries (with the narrative, x+ found while the search runs).",
+            "es": "Elige la situación (todos, facturables o no facturables) o haz clic en Filtrar (o pulsa F) para armar condiciones: fecha, facturar como, categoría, tiempos, valor, editado y en qué campo, facturable por encima de lo trabajado, con instrucción, y del registro de horas: quién trabajó, tipo de actividad, tiempo productivo, marcado como revisado, aprobación, oficina y grupo de práctica; dentro de un asunto, también la descripción. Se cumplen todas (Y) o basta una (O); cada una se vuelve un chip. Los totales y el pie cuentan solo los registros del filtro (con la descripción, x+ encontrados mientras avanza la búsqueda)."
           },
           "optional": true
         },
@@ -362,9 +362,9 @@
             "es": "Dónde estás"
           },
           "body": {
-            "pt-BR": "Sempre visível: quais lançamentos estão na tela, a página (de 100 em 100) e os botões para a primeira, anterior, próxima e última. Em Ir para a linha, digite o número e tecle Enter.",
-            "en": "Always on screen: which entries are in view, the page (100 at a time) and buttons for the first, previous, next and last. In Go to line, type the number and press Enter.",
-            "es": "Siempre visible: qué registros están en pantalla, la página (de 100 en 100) y los botones a la primera, anterior, siguiente y última. En Ir a la línea, escribe el número y pulsa Enter."
+            "pt-BR": "Sempre visível: quais lançamentos estão na tela, a página (de 100 em 100) e os botões para a primeira, anterior, próxima e última (com filtro, a última é lida direto do fim). Em Ir para a linha, digite o número e tecle Enter.",
+            "en": "Always on screen: which entries are in view, the page (100 at a time) and buttons for the first, previous, next and last (with a filter, the last is read straight from the end). In Go to line, type the number and press Enter.",
+            "es": "Siempre visible: qué registros están en pantalla, la página (de 100 en 100) y los botones a la primera, anterior, siguiente y última (con un filtro, la última se lee directo desde el final). En Ir a la línea, escribe el número y pulsa Enter."
           },
           "optional": true
         },
@@ -984,9 +984,9 @@
             "es": "Filtrar los registros"
           },
           "body": {
-            "pt-BR": "Escolha a situação (todos, cobráveis ou não cobráveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução, e do lançamento de horas: quem trabalhou, tipo de atividade, tempo produtivo, marcado como revisado, aprovação. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro.",
-            "en": "Pick a status (all, billable or non-billable) or click Filter (or press F) to build conditions: date, bill as, classification, times, amount, edited and in which field, billed above worked, with an instruction, and the time entry's timekeeper, activity type, productive time, marked reviewed and approval. Every condition must hold (AND) or any one is enough (OR); each becomes a chip. The totals and the footer count only the filtered entries.",
-            "es": "Elige la situación (todos, facturables o no facturables) o haz clic en Filtrar (o pulsa F) para armar condiciones: fecha, facturar como, categoría, tiempos, valor, editado y en qué campo, facturable por encima de lo trabajado, con instrucción, y del registro de horas: quién trabajó, tipo de actividad, tiempo productivo, marcado como revisado, aprobación. Se cumplen todas (Y) o basta una (O); cada una se vuelve un chip. Los totales y el pie cuentan solo los registros del filtro."
+            "pt-BR": "Escolha a situação (todos, cobráveis ou não cobráveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução, e do lançamento de horas: quem trabalhou, tipo de atividade, tempo produtivo, marcado como revisado, aprovação, escritório e grupo jurídico; dentro de um caso, também a descrição. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro (com a descrição, x+ encontrados enquanto a busca anda).",
+            "en": "Pick a status (all, billable or non-billable) or click Filter (or press F) to build conditions: date, bill as, classification, times, amount, edited and in which field, billed above worked, with an instruction, and the time entry's timekeeper, activity type, productive time, marked reviewed, approval, office and practice group; within one matter, the narrative too. Every condition must hold (AND) or any one is enough (OR); each becomes a chip. The totals and the footer count only the filtered entries (with the narrative, x+ found while the search runs).",
+            "es": "Elige la situación (todos, facturables o no facturables) o haz clic en Filtrar (o pulsa F) para armar condiciones: fecha, facturar como, categoría, tiempos, valor, editado y en qué campo, facturable por encima de lo trabajado, con instrucción, y del registro de horas: quién trabajó, tipo de actividad, tiempo productivo, marcado como revisado, aprobación, oficina y grupo de práctica; dentro de un asunto, también la descripción. Se cumplen todas (Y) o basta una (O); cada una se vuelve un chip. Los totales y el pie cuentan solo los registros del filtro (con la descripción, x+ encontrados mientras avanza la búsqueda)."
           }
         },
         {
@@ -1037,9 +1037,9 @@
             "es": "Dónde estás"
           },
           "body": {
-            "pt-BR": "Sempre visível: quais lançamentos estão na tela, a página (de 100 em 100) e os botões para a primeira, anterior, próxima e última. Em Ir para a linha, digite o número e tecle Enter.",
-            "en": "Always on screen: which entries are in view, the page (100 at a time) and buttons for the first, previous, next and last. In Go to line, type the number and press Enter.",
-            "es": "Siempre visible: qué registros están en pantalla, la página (de 100 en 100) y los botones a la primera, anterior, siguiente y última. En Ir a la línea, escribe el número y pulsa Enter."
+            "pt-BR": "Sempre visível: quais lançamentos estão na tela, a página (de 100 em 100) e os botões para a primeira, anterior, próxima e última (com filtro, a última é lida direto do fim). Em Ir para a linha, digite o número e tecle Enter.",
+            "en": "Always on screen: which entries are in view, the page (100 at a time) and buttons for the first, previous, next and last (with a filter, the last is read straight from the end). In Go to line, type the number and press Enter.",
+            "es": "Siempre visible: qué registros están en pantalla, la página (de 100 en 100) y los botones a la primera, anterior, siguiente y última (con un filtro, la última se lee directo desde el final). En Ir a la línea, escribe el número y pulsa Enter."
           }
         },
         {

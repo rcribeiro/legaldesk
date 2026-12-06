@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { entryLabel, type ReferenceEntryPage } from "@/features/reference-lists/reference-lists";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 import { usePreferences } from "@/shell/preferences-context";
@@ -28,6 +29,7 @@ import {
   lineFields,
   MAX_SAVED_FILTERS,
   MAX_SAVED_LENGTH,
+  NARRATIVE_FIELD,
   savedFilters,
   usesFacts,
   type ApprovalState,
@@ -65,7 +67,7 @@ export function LinesFilterBar({
   lineFacts: boolean;
   openRef?: MutableRefObject<(() => void) | null>;
 }) {
-  const { m, format } = useI18n(lineFilterMessages);
+  const { m, format, locale } = useI18n(lineFilterMessages);
   const preferences = usePreferences();
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
@@ -79,6 +81,23 @@ export function LinesFilterBar({
         ? types.data.map((a) => ({ id: a.id, name: a.active ? a.name : format(m.inactive, { name: a.name }) }))
         : [],
     [types, format, m.inactive],
+  );
+  // Escritório and Grupo jurídico (step 8b2b): the Tenant's Offices and Practice Groups, a short Reference List each (≤ 100 read).
+  const officeList = useGet<ReferenceEntryPage>(
+    lineFacts ? "/api/reference-lists/offices?pageSize=100&sort=name" : null,
+  );
+  const groupList = useGet<ReferenceEntryPage>(
+    lineFacts ? "/api/reference-lists/practice-groups?pageSize=100&sort=name" : null,
+  );
+  const offices = useMemo(
+    () =>
+      officeList.status === "ok" ? officeList.data.items.map((o) => ({ id: o.id, name: entryLabel(o, locale) })) : [],
+    [officeList, locale],
+  );
+  const practiceGroups = useMemo(
+    () =>
+      groupList.status === "ok" ? groupList.data.items.map((o) => ({ id: o.id, name: entryLabel(o, locale) })) : [],
+    [groupList, locale],
   );
   const resolvePeople = useCallback(
     async (ids: string[]) => {
@@ -130,11 +149,21 @@ export function LinesFilterBar({
             ApprovalState,
             string
           >,
+          narrative: m.narrative,
+          office: m.office,
+          practiceGroup: m.practiceGroup,
         },
-        { amounts, categories, professionals, matters, lineFacts, activityTypes, workedBy },
+        { amounts, categories, professionals, matters, lineFacts, activityTypes, workedBy, offices, practiceGroups },
       ),
-    [m, amounts, categories, professionals, matters, lineFacts, activityTypes, workedBy],
+    [m, amounts, categories, professionals, matters, lineFacts, activityTypes, workedBy, offices, practiceGroups],
   );
+  /** Why a saved filter can't be used here: the entry's facts on an older Pre-bill, or Descrição over Todos os casos. */
+  const savedWhy = (conditions: readonly string[]) =>
+    !lineFacts && usesFacts(conditions)
+      ? m.factsMissing
+      : matters && conditions.some((c) => c.startsWith(`${NARRATIVE_FIELD}:`))
+        ? m.narrativeNeedsSection
+        : undefined;
   const saved = savedFilters(preferences.values);
   const slot = freeSlot(preferences.values);
   const state = query.conditions.find((c) => c.field === "state" && c.op === "in")?.value ?? "";
@@ -217,8 +246,8 @@ export function LinesFilterBar({
                 <div key={at} className="flex items-center">
                   <DropdownMenuItem
                     className="flex-1"
-                    disabled={!lineFacts && usesFacts(filter.conditions)}
-                    reason={!lineFacts && usesFacts(filter.conditions) ? m.factsMissing : undefined}
+                    disabled={savedWhy(filter.conditions) !== undefined}
+                    reason={savedWhy(filter.conditions)}
                     onSelect={() => apply(filter.conditions, filter.join)}
                     data-testid="lines-saved-filter"
                   >
@@ -251,6 +280,21 @@ export function LinesFilterBar({
           {m.factsMissing}
         </span>
       )}
+      {matters && (
+        <span className="flex items-center gap-1 text-muted-foreground" data-testid="lines-narrative-section">
+          <Icon name="info" size="sm" />
+          {m.narrativeNeedsSection}
+        </span>
+      )}
+      {!matters &&
+        query.join === "or" &&
+        query.conditions.length > 1 &&
+        query.conditions.some((c) => c.field === NARRATIVE_FIELD) && (
+          <span role="status" className="flex items-center gap-1 text-destructive" data-testid="lines-narrative-or">
+            <Icon name="error" size="sm" />
+            {m.narrativeNeedsAnd}
+          </span>
+        )}
       <Dialog
         open={naming}
         onOpenChange={setNaming}
