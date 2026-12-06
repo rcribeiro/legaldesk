@@ -490,7 +490,7 @@ public sealed class InvoiceCancelTests(DatabaseFixture database)
     }
 
     [Fact]
-    public async Task A_cancel_naming_other_invoices_than_the_prebill_s_issued_ones_is_stale()
+    public async Task A_cancel_naming_other_invoices_or_a_reissue_echoing_other_data_than_its_dialog_showed_is_stale()
     {
         await using var s = await SetupAsync(database, "ic_stale");
         var diego = s.As("diego.billing");
@@ -498,6 +498,16 @@ public sealed class InvoiceCancelTests(DatabaseFixture database)
         await MarkedAsync(s);
         var seen = await IdsAsync(s, prebill);
         var old = await InvoiceAsync(diego, seen[0]);
+
+        // Reemitir echoes what its dialog showed: a tax ID or due date other than the act's is refused stale and takes no number.
+        var shown = (await diego.GetFromJsonAsync<JsonObject>($"/api/invoices/{old["invoice"]!["id"]}/reissue-preview", s.Ct))!;
+        var seriesBefore = await SeriesStateAsync(s);
+        var dueDate = DateOnly.Parse((string)shown["dueDate"]!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal("stale", await ConflictAsync(diego, Reissue(old),
+            new { version = Version(old), reason = "Eco", seenTaxId = "00.000.000/0000-00", seenDueDate = (string?)shown["dueDate"] }));
+        Assert.Equal("stale", await ConflictAsync(diego, Reissue(old),
+            new { version = Version(old), reason = "Eco", seenTaxId = (string?)shown["taxIdAfter"], seenDueDate = dueDate.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }));
+        Assert.Equal(seriesBefore, await SeriesStateAsync(s));
 
         // Another User reissues after this one opened the page: the cancel names the old Invoice and is refused.
         await PostAsync(diego, Reissue(old), new { version = Version(old), reason = "Outro usuário" }, HttpStatusCode.OK);
