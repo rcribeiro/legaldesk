@@ -1,12 +1,9 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
-using System.Security.Cryptography;
 using System.Text;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Oracle.ManagedDataAccess.Client;
@@ -21,7 +18,9 @@ namespace LegalDesk.Host.Api.Tests;
 /// replaced by the Tenant's: the same tables, constraints, indexes, reference data (Localities) and migration-history rows. A
 /// schema the module already migrated (a test that migrates down and up again) goes to the real migrator.
 /// <para>
-/// The template's name carries a hash of the module's migration ids, so a changed migration set never meets an old template.
+/// Every module records into the same template schema, one per test database and process, migrated in registration order as
+/// provisioning runs the modules one at a time: a module's migrations may reference an earlier module's tables (a cross-module
+/// foreign key, ADR-0031). The name carries a random token, so a template left by an earlier run never meets this one.
 /// <c>ReplayedMigrationsTests</c> compares a replayed schema with a migrated one on both databases; tests of migrations
 /// themselves (<c>TenantProvisioningTests</c>, migration up/down tests) use <see cref="ApiFactory.RealMigrations"/>.
 /// </para>
@@ -30,6 +29,9 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
 {
     // Per process (one test database per test assembly): the module's recorded statements, keyed by database, provider and context.
     private static readonly ConcurrentDictionary<string, Lazy<Task<Recording>>> Recordings = new(StringComparer.Ordinal);
+
+    // Per process and test database: the one template schema every module records into.
+    private static readonly ConcurrentDictionary<string, string> Templates = new(StringComparer.Ordinal);
 
     public string Module => real.Module;
 
@@ -51,19 +53,16 @@ internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, T
         await ReplayAsync(recording, schemaName, cancellationToken);
     }
 
-    /// <summary>Runs the module's real migrations into its template schema, recording every statement EF sends.</summary>
+    /// <summary>Runs the module's real migrations into the shared template schema, recording every statement EF sends.</summary>
     private async Task<Recording> RecordAsync(CancellationToken cancellationToken)
     {
-        string template;
-        await using (var probe = CreateContext(TenantSchema.Prefix + "probe", interceptor: null))
-        {
-            var ids = string.Join('\n', probe.GetService<IMigrationsAssembly>().Migrations.Keys.Order(StringComparer.Ordinal));
-            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ids)))[..12];
-            template = $"{TenantSchema.Prefix}zz_template_{hash}";
-        }
+        var template = Templates.GetOrAdd(
+            $"{database.Provider}|{database.ConnectionString}",
+            _ => $"{TenantSchema.Prefix}zz_template_{Guid.NewGuid():N}"[..(TenantSchema.Prefix.Length + 24)]);
 
-        // The template schema must exist with the modules before this one, as provisioning creates it: every module's
-        // template is the same schema, migrated in registration order (the first Tenant provisioned drives that order).
+        // The template already holds the modules before this one (provisioning migrates them one at a time, in registration
+        // order, and this module's recording starts only after theirs): this module's migrations see what they would in a
+        // Tenant schema. The first module creates the schema, as provisioning does.
         await CreateSchemaAsync(template, cancellationToken);
         var recorder = new StatementRecorder();
         await using (var context = CreateContext(template, recorder))
