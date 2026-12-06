@@ -112,7 +112,7 @@ O app web é uma aplicação React 19 de página única, em TypeScript 6, compil
 **Por que esta stack (ADR-0006).**
 
 - **Não Vue 3 (o front-end do LegalDesk 12):** está preso a uma licença paga do Kendo UI.
-- **Não Angular com PO UI (a biblioteca da TOTVS):** carrega a identidade da TOTVS e parece um ERP corporativo, não o produto moderno, no estilo Conta Azul, que queremos.
+- **Não Angular com PO UI (a biblioteca da TOTVS):** carrega a identidade da TOTVS e parece um ERP corporativo, não o produto moderno e simples que queremos.
 - **React com shadcn/ui:** os componentes são copiados para o nosso repositório, não alugados de um fornecedor. Os agentes de IA, que escrevem a maior parte da interface, conhecem esta stack melhor.
 
 **Bibliotecas em uso.** React Router 8 para navegação, TanStack Virtual para listas longas, Recharts para os gráficos do dashboard, `@bufbuild/cel` para avaliar Condições no navegador.
@@ -122,7 +122,7 @@ O app web é uma aplicação React 19 de página única, em TypeScript 6, compil
 - **Visual e acessibilidade:** cores só dos tokens do DS, nos temas claro e escuro, e o lint verifica o contraste WCAG 2.2 AA nos dois.
 - **Três idiomas:** nenhum texto fica fixo no código. Toda mensagem existe em pt-BR, en e es, ou o TypeScript não compila.
 - **Aprendizado:** toda funcionalidade vem com seu Guia (textos de ajuda nos três idiomas), um Tour guiado por página e ajuda nos campos. O CI reprova uma página sem guia ou tour (ADR-0013).
-- **Padrões de interação:** as telas seguem os padrões do Conta Azul (chips de filtro, abas de situação com contagens, ações por linha). Ações desabilitadas dizem o porquê. `alert` e `confirm` do navegador são proibidos.
+- **Padrões de interação:** as telas seguem os nossos padrões (chips de filtro, abas de situação com contagens, ações por linha). Ações desabilitadas dizem o porquê. `alert` e `confirm` do navegador são proibidos.
 
 ## Identidade e acesso: o Keycloak autentica, a plataforma decide o que cada um pode fazer
 

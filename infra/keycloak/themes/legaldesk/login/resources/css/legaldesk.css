@@ -87,7 +87,7 @@ html.login-pf,
 }
 
 /*
- * Page frame: a form panel beside a brand panel (Conta Azul's sign-in pattern, DS look). Spacing scale 4/8/12/16/24/32/48.
+ * Page frame: a form panel beside a brand panel (split sign-in layout, DS look). Spacing scale 4/8/12/16/24/32/48.
  * The brand panel is the app header's brand colour as a gradient (--header to --header-hover), with the header's text.
  */
 .ld-auth {

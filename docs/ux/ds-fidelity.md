@@ -50,13 +50,12 @@ All new token pairs are checked for WCAG 2.2 AA in both themes by `web/scripts/c
 
 ## Sign-in pages
 
-The first theme (a single card under the app header) read as "a bare card on an empty page". We compared three references on 2026-11-29:
+The first theme (a single card under the app header) read as "a bare card on an empty page". We compared two references on 2026-11-29:
 
 | Reference | What it does | What we took |
 |---|---|---|
 | **LegalDesk 12** (`Views/Account/Login.cshtml`, `Views/Shared/_LayoutLogin.cshtml`, `Content/less/login.less`) | One 416 px box centred on a `--main-primary-tint` page, soft brand shadow, small radius. TOTVS logo + LegalDesk logo at the top, labelled Usuário and Senha, a Caps Lock warning, language flags and **Entrar** at the bottom right, copyright and version at the bottom left. The two-factor step adds a code field and "Lembre-se deste computador por 30 dias" | The wording (Usuário, Senha, Entrar), the version in the footer, the brand-tinted surface. Not the TOTVS logo (ADR-0021) and not flags for languages (flags are countries, not languages) |
 | **juriTIs DS Core** (Figma) | The Figma MCP was not connected for this change, so no login or auth template, illustration or logo mark could be read. The earlier reading (Sources above) has no auth page in "Workarea" or "Form, grid and page-detail" | The DS tokens, Open Sans, `Heading/h1` and `Body/sm sbold` labels, and the brand colours of the header. **To check with the designer:** whether the DS has a sign-in template or a logo mark. Until then the mark is a placeholder ("L" in a rounded square) |
-| **Conta Azul** (public sign-in page, viewed in a browser, nothing stored) | Split screen: form on the left (logo, "Informe seus dados", labelled e-mail and password with the eye inside the field, "Esqueci minha senha" link, full-width **Entrar**), a brand panel on the right with a large value proposition | **The layout:** form panel on the left, brand panel on the right, the eye inside the field, a full-width primary button, a large one-line value proposition |
 
 What we do (`infra/keycloak/themes/legaldesk/login`):
 

@@ -174,7 +174,7 @@ export function InvoicesPage() {
         ]}
       />
 
-      {/* The tab's totals per currency (Conta Azul's totals tabs): the server's sums, never the browser's. */}
+      {/* The tab's totals per currency (the totals tabs): the server's sums, never the browser's. */}
       {amounts && totalsShown && (totalsShown.capped || (totalsShown.totals ?? []).length > 0) && (
         <div className="flex flex-wrap gap-3" data-tour="invoices-totals" aria-label={m.totalsTitle}>
           {totalsShown.capped ? (

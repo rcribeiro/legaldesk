@@ -1,5 +1,7 @@
 # Home Dashboard: Widgets over module Datasets, permission-scoped, no SQL
 
+> **Note (2026-12-05):** a mention of another product as a UX reference was removed from this ADR. The decision is unchanged; the interaction patterns are now described as LegalDesk's own in `docs/ux/reference-patterns.md`.
+
 The product owner wants KPIs and charts on the home screen. Each User picks Widgets from a catalogue, and Tenant Admins can define new Widgets when they need them. LegalDesk 12 does this with LDDashBoard (`docs/legacy/lddashboard-research.md`):
 
 - a widget is raw SQL or an HTTP call stored in 16 `DSH_*` tables, plus a React file;
@@ -89,7 +91,7 @@ Profiles, the Active Profile, Permissions (the catalogue of ADR-0036 §8) and `A
   - Metabase's open edition is AGPL.
 
   It stays an option for future managerial analytics, replacing LegalDesk 12's APEX "Gerencial › Dashboard".
-- **Only built-in Widgets, no Custom Widgets.** Rejected: the product owner requires that Tenant Admins can create Widgets, and "simple but closed" is what Conta Azul users complain about (`docs/ux/reference-patterns.md`).
+- **Only built-in Widgets, no Custom Widgets.** Rejected: the product owner requires that Tenant Admins can create Widgets, and "simple but closed" is the complaint to avoid (`docs/ux/reference-patterns.md`).
 - **Chart libraries:**
   - **Apache ECharts** (Apache-2.0): rejected. Its bundle is much larger unless each chart type is imported by hand, it renders to canvas by default (weaker for screen readers), and has its own theme system outside Tailwind and shadcn.
   - **Chart.js** (MIT): rejected. It is canvas only.

@@ -112,7 +112,7 @@ The web app is a single-page React 19 app in TypeScript 6, built by Vite 8. Its 
 **Why this stack (ADR-0006).**
 
 - **Not Vue 3 (LegalDesk 12's front end):** it is tied to a paid Kendo UI licence.
-- **Not Angular with PO UI (TOTVS's library):** it carries TOTVS's identity and looks like a corporate ERP, not the modern, Conta Azul-style product we want.
+- **Not Angular with PO UI (TOTVS's library):** it carries TOTVS's identity and looks like a corporate ERP, not the modern, simple product we want.
 - **React with shadcn/ui:** components are copied into our repo, not rented from a vendor. AI agents, who write most of the UI, know it best.
 
 **Libraries in use.** React Router 8 for navigation, TanStack Virtual for long lists, Recharts for dashboard charts, `@bufbuild/cel` to evaluate Conditions in the browser.
@@ -122,7 +122,7 @@ The web app is a single-page React 19 app in TypeScript 6, built by Vite 8. Its 
 - **Look and accessibility:** colours come only from DS tokens, light and dark, and lint checks WCAG 2.2 AA contrast in both themes.
 - **Three languages:** text is never hard-coded. Every message exists in pt-BR, en and es, or TypeScript refuses to compile.
 - **Learnability:** every Feature ships its Feature Guide (help text in three languages), a Guided Tour per page and field help. CI fails a page with no guide or tour (ADR-0013).
-- **Interaction patterns:** screens follow Conta Azul's patterns (filter chips, status tabs with counts, row actions). Disabled actions say why. Browser `alert` and `confirm` are banned.
+- **Interaction patterns:** screens follow our own patterns (filter chips, status tabs with counts, row actions). Disabled actions say why. Browser `alert` and `confirm` are banned.
 
 ## Identity and access: Keycloak signs Users in, the platform decides what they may do
 

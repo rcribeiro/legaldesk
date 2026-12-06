@@ -43,7 +43,7 @@ Assets reused as specification: the 298 rules in `.ia\rules.md`, 4,586 xUnit tes
 1. One platform (back-office + front-office) on PostgreSQL, with no Oracle dependency.
 2. Move 100% of existing customers, predictably and with a short window.
 3. Run as multi-Tenant SaaS (AWS) and installed on any cloud or on-premises, from the same artifact.
-4. A modern experience (Conta Azul as reference) with the LegalDesk/juriTIs identity ("distributed by TOTVS" where resold).
+4. A modern, simple experience with the LegalDesk/juriTIs identity ("distributed by TOTVS" where resold).
 5. Multi-language (pt-BR, en, es) and multi-currency; tax and banking for Brazil only.
 6. Reliable, scalable, light and fast, with minimal licence cost.
 
