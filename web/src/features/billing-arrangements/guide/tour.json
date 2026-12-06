@@ -348,6 +348,7 @@
         },
         {
           "target": "[data-tour='arrangement-prebill-reviewers']",
+          "only": ["/billing-arrangements/:id"],
           "title": {
             "pt-BR": "Revisores da pré-fatura",
             "en": "Pre-bill reviewers",
