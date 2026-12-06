@@ -1,0 +1,30 @@
+# Weekly CI health report (ci/budgets.json): reads the last 7 days of CI runs of main and of pull requests through the GitHub API
+# and writes, to the job summary and to the one open issue labelled `ci-health`: median and p90 wall time per round and per job,
+# billed minutes, queue wait, the tests that failed and then passed on a re-run (names from the xUnit reports or the job log),
+# and the slowest 20 test classes against scripts/oracle-shard-timings.tsv. A median more than 10% over its budget, or a test
+# that flaked twice, adds the label `ci-regression` (removed again when the next report is clean). About 2 minutes of one runner a week.
+name: CI health
+
+on:
+  schedule:
+    - cron: "0 9 * * 1" # Mondays, after the shard timings refresh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  report:
+    name: CI health report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Report
+        run: python3 -I scripts/ci-health.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
