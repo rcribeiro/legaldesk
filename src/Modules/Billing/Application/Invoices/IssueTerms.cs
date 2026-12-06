@@ -55,11 +55,13 @@ internal sealed class IssueTerms
     public DateOnly IssueDate { get; }
 
     /// <param name="offices">The Payors' billing offices (<see cref="OfficeOf"/>), whose calendars <see cref="For"/> dates on.</param>
+    /// <param name="issueDate">The issue date when the caller already fixed it (<i>Reemitir</i>, invoices.md §3.7.5 (vi)); else the day of <paramref name="now"/>.</param>
     public static async Task<IssueTerms> LoadAsync(
-        BillingDbContext db, IBusinessDays businessDays, ITenantSettings settings, Prebill prebill, IEnumerable<Guid?> offices, DateTimeOffset now, CancellationToken ct)
+        BillingDbContext db, IBusinessDays businessDays, ITenantSettings settings, Prebill prebill, IEnumerable<Guid?> offices, DateTimeOffset now, CancellationToken ct,
+        DateOnly? issueDate = null)
     {
         var tenant = await businessDays.GetAsync(ct);
-        var issueDate = tenant.DayOf(now);
+        var dated = issueDate ?? tenant.DayOf(now);
         var arrangement = await db.Arrangements.AsNoTracking().FirstAsync(a => a.Id == prebill.ArrangementId, ct);
         // The Pre-bill's billing office, frozen at generation from its arrangement (§3.4.2, BA §1), never looked up again: SISJURI's
         // pré-fatura carries its office the same way (PRE_FATURA.ORGNCODIG). Generation refuses an arrangement without one, so null is
@@ -78,15 +80,19 @@ internal sealed class IssueTerms
         }
 
         var client = await db.ClientPaymentTerms.AsNoTracking().FirstOrDefaultAsync(t => t.ClientId == prebill.ClientId, ct);
-        return new IssueTerms(officeId, calendar, calendars, arrangement, client, await settings.GetAsync(ct), issueDate);
+        return new IssueTerms(officeId, calendar, calendars, arrangement, client, await settings.GetAsync(ct), dated);
     }
+
+    /// <summary>The arrangement's Payor with this id as it is now (<i>Reemitir</i>, invoices.md §3.7.5 (iii)); null when it was removed.</summary>
+    public ArrangementPayor? CurrentPayor(Guid payorId) => arrangement.Payors.FirstOrDefault(p => p.Id == payorId);
 
     /// <summary>
     /// The due date of the Payor <paramref name="payorId"/>'s document in <paramref name="currency"/>: its own Payment Terms, else the
     /// arrangement's, else the default days (the Client's own by currency, else the Tenant's), with <see cref="PaymentTerms.DueDate(DateOnly, PaymentTerms?, int, BusinessCalendar, bool)"/>
     /// on the calendar of the Payor's billing office <paramref name="officeId"/> (loaded by <see cref="LoadAsync"/>).
     /// </summary>
-    public PayorDue For(Guid payorId, string currency, Guid? officeId)
+    /// <param name="issueDate">Another issue date than <see cref="IssueDate"/> (a reissue dated forward under its series lock, §3.7.5 (vi)).</param>
+    public PayorDue For(Guid payorId, string currency, Guid? officeId, DateOnly? issueDate = null)
     {
         var calendar = officeId is { } o && calendars.TryGetValue(o, out var officeCalendar) ? officeCalendar : Calendar;
         var own = arrangement.PayorsInOrder().FirstOrDefault(p => p.Id == payorId)?.PaymentTermsOverride;
@@ -94,7 +100,7 @@ internal sealed class IssueTerms
         var foreign = !string.Equals(currency, BillingArrangement.DefaultCurrency, StringComparison.OrdinalIgnoreCase);
         var days = PaymentTerms.DefaultDays(foreign, client?.DaysNational, client?.DaysForeign,
             (int)values.Integer(InvoiceSettings.DefaultDueDays), (int)values.Integer(InvoiceSettings.DefaultDueDaysForeign));
-        var due = PaymentTerms.DueDate(IssueDate, terms, days, calendar, values.Boolean(InvoiceSettings.DueDateNextBusinessDay));
+        var due = PaymentTerms.DueDate(issueDate ?? IssueDate, terms, days, calendar, values.Boolean(InvoiceSettings.DueDateNextBusinessDay));
         return new PayorDue(due, terms, origin, terms is null ? days : null);
     }
 

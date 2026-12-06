@@ -1,12 +1,10 @@
 {
   "$schema": "./workflow-template-interview.schema.json",
-  "version": 3,
+  "version": 4,
   "pending": {
     "prebill-batches.skip-review": "prebill-batches.md plan step 12",
     "time-entries.write-off": "prebill-review.md plan step 9",
     "invoices.send": "invoices.md plan step 6",
-    "invoices.reissue": "invoices.md plan step 7",
-    "invoices.cancel": "invoices.md plan step 7",
     "payments.*": "receivables plan (M6)",
     "receivables.*": "receivables plan (M6)"
   },

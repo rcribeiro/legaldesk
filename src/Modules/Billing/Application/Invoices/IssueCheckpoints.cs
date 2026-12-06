@@ -34,6 +34,15 @@ internal static class IssueCheckpoint
     /// <summary>A chunk of Issuance rows written under its fence, not yet committed: the Issuance's row is held.</summary>
     public const string InRows = "in-rows";
 
+    /// <summary><i>Reemitir</i>: the new number taken, its series row held, nothing saved (invoices.md §3.7.5).</summary>
+    public const string ReissueAfterTake = "reissue-after-take";
+
+    /// <summary><i>Reemitir</i>: both Invoices and their events saved, not yet committed (a failure here must keep no number).</summary>
+    public const string ReissueAfterSave = "reissue-after-save";
+
+    /// <summary>A cancel holds levels 1, 2, 2a, 3 and 8 of the Pre-bill, before it reads the Cap Ledger.</summary>
+    public const string CancelLocked = "cancel-locked";
+
     /// <summary>A failing unit holds the Pre-bill's header and the Issuance's row, before its rows are deleted.</summary>
     public const string FailLocked = "fail-locked";
 }

@@ -122,6 +122,7 @@ public sealed class WorkflowTemplateInterviewTests
         [1] = "7759846644B2C6591CD8DE4878CD243EADB3BC9BAD918CB294F555796611AB2B",
         [2] = "C32F255372E6DB3A1E66D996C14AF85EA6EDE815B2C55EDCD9B9EA0E7082CE82", // #313: Edit Total shipped
         [3] = "D7709ECEFCE11FBEF519B343F6BE7F9E677CF928017F40C7BC41BC515DE9FE69", // invoices.md step 4b: invoices.issue shipped
+        [4] = "406C61F04FC7BC9A8BE83949DBCE2D8DA02394FAC30B8CF48D13FF3689D57700", // invoices.md §3.7.5: invoices.reissue and invoices.cancel shipped
     };
 
     [Fact]

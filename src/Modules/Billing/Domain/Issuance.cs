@@ -449,6 +449,9 @@ public enum InvoiceEventKind
     /// <c>invoices.issue-unapproved</c> and confirmed it); detail: the Issuance and the Invoice. Written with <see cref="Invoiced"/>.
     /// </summary>
     ApprovalSkipped,
+
+    /// <summary>An Invoice issued by <i>Reemitir</i> (invoices.md §3.7.5): detail: the Invoice it replaces and its number.</summary>
+    Reissued,
 }
 
 /// <summary>One change of a Draft Invoice or Invoice, append-only (<c>invoice_event</c>, invoices.md §3.16).</summary>

@@ -1,7 +1,7 @@
 {
   "$schema": "./workflow-template.schema.json",
   "key": "centralized-billing",
-  "version": 4,
+  "version": 5,
   "name": {
     "pt-BR": "Faturamento centralizado",
     "en": "Centralized billing",
@@ -122,8 +122,6 @@
     "expenses.closed-matter": "expenses.md plan",
     "expense-types.manage": "expenses.md plan",
     "invoices.send": "invoices.md plan step 6",
-    "invoices.reissue": "invoices.md plan step 7",
-    "invoices.cancel": "invoices.md plan step 7",
     "invoice-templates.manage": "invoices.md plan",
     "work-groups.view": "access-by-permission.md plan step 6",
     "professionals.view-details": "access-by-permission.md plan step 6",

@@ -262,12 +262,12 @@ public sealed class Prebill : IVersioned
     }
 
     /// <summary>
-    /// <b>Recolher</b> (from <i>Encaminhada para minuta</i>) or <b>Cancelar minuta e ajustar</b> (from <i>Minuta emitida</i>): → <i>Em
-    /// ajuste</i> with the instruction; every line and entry stays linked.
+    /// <b>Recolher</b> (from <i>Encaminhada para minuta</i>), <b>Cancelar minuta e ajustar</b> (from <i>Minuta emitida</i>) or <b>Cancelar e
+    /// corrigir</b> (from <i>Faturada</i>, invoices.md §3.7.2): → <i>Em ajuste</i> with the instruction; every line and entry stays linked.
     /// </summary>
     internal void Adjust(string instruction, string user, DateTimeOffset now)
     {
-        Require(PrebillState.ForwardedDraft, PrebillState.ForwardedInvoice, PrebillState.DraftIssued);
+        Require(PrebillState.ForwardedDraft, PrebillState.ForwardedInvoice, PrebillState.DraftIssued, PrebillState.Invoiced);
         State = PrebillState.Adjusting;
         AdjustInstruction = instruction;
         AdjustedBy = user;
@@ -1324,6 +1324,15 @@ public enum PrebillEventKind
     /// assim</i>, invoices.md §3.4.6): by whom; detail: the Issuance and those Drafts' numbers. Written with <see cref="InvoicesIssued"/>.
     /// </summary>
     ApprovalSkipped,
+
+    /// <summary>One of its Invoices replaced by <i>Reemitir</i> (invoices.md §3.7.5): detail: the old and the new Invoice and numbers.</summary>
+    InvoiceReissued,
+
+    /// <summary>
+    /// Its Invoices cancelled by <i>Cancelar e corrigir</i> (→ <i>Em ajuste</i>) or <i>Cancelar e liberar lançamentos</i> (→ <i>Cancelada</i>)
+    /// (invoices.md §3.7.5): detail: the way, the numbers, the instruction.
+    /// </summary>
+    InvoicesCanceled,
 }
 
 /// <summary>

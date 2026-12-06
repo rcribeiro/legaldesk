@@ -308,11 +308,13 @@ internal sealed class DraftInvoiceIssuer(
             if (started.Issued)
             {
                 // A run that died after its commit: the documents of this request's Issuance are the unit's result, in Payor order, as
-                // the commit took them (numbers of several series do not sort together).
+                // the commit took them (numbers of several series do not sort together). A reissue shares its Issuance (invoices.md
+                // §3.7.5 (ii)) and is not the commit's: left out, so the report keeps the numbers the commit took.
                 var done = started.IssuanceId!.Value;
                 var amounts = await db.Issuances.AsNoTracking().Where(i => i.Id == done).Select(i => i.AmountsIssuanceId ?? i.Id).FirstAsync(ct);
                 var taken = document == SeriesDocument.Invoice
-                    ? await db.Invoices.AsNoTracking().Where(d => d.IssuanceId == amounts).OrderBy(d => d.PayorPosition).Select(d => new { d.Number, d.SeriesId }).ToListAsync(ct)
+                    ? await db.Invoices.AsNoTracking().Where(d => d.IssuanceId == amounts
+                            && !db.Invoices.Any(o => o.Id == d.ReplacesId && o.IssuanceId == d.IssuanceId)).OrderBy(d => d.PayorPosition).Select(d => new { d.Number, d.SeriesId }).ToListAsync(ct)
                     : await db.DraftInvoices.AsNoTracking().Where(d => d.IssuanceId == done).OrderBy(d => d.PayorPosition).Select(d => new { d.Number, d.SeriesId }).ToListAsync(ct);
                 return (done, null, taken.Select(d => (d.Number, d.SeriesId)).ToList());
             }
@@ -877,19 +879,15 @@ internal sealed class DraftInvoiceIssuer(
         // Invoice into the previous month, §3.4.4). Earlier: rolled back (no number kept), re-dated forward and run again. A date ahead
         // of the clocks (a faster worker's start) is kept: never dated back.
         var databaseNow = await databaseClock.NowAsync(db, ct);
-        var databaseToday = tenantCalendar.DayOf(databaseNow);
-        var required = seriesOf.Select(x => x.LastIssueDate).Append(tenantCalendar.DayOf(clock.Now)).Append(databaseToday).OfType<DateOnly>().Max();
-        var dated = issuance.IssueDate > required ? issuance.IssueDate : required;
-        // Bounded above by the database's clock too (§3.4.4): a date later than the database's day a few minutes from now (a worker or
-        // series slightly ahead just before midnight) never reaches a series, so a fast worker can't push an office's series into
-        // tomorrow, or into the next month, while the database is still on today.
-        if (dated > tenantCalendar.DayOf(databaseNow + ClockAheadTolerance))
+        var (dateRefusal, required) = IssueDating.Check(issuance.IssueDate, seriesOf.Select(x => x.LastIssueDate), tenantCalendar.DayOf(clock.Now),
+            tenantCalendar.DayOf(databaseNow), tenantCalendar.DayOf(databaseNow + ClockAheadTolerance));
+        if (dateRefusal == ClockAhead)
         {
-            log.LogError("Issuance {Issuance} of Pre-bill {Prebill}: dated {Dated}, past the database's day 5 minutes from now (this worker's clock runs ahead).", issuanceId, prebillId, dated);
+            log.LogError("Issuance {Issuance} of Pre-bill {Prebill}: dated past the database's day 5 minutes from now (this worker's clock runs ahead).", issuanceId, prebillId);
             return new(ClockAhead, []);
         }
 
-        if (issuance.IssueDate < required)
+        if (dateRefusal == IssueDateChanged)
         {
             return new(IssueDateChanged, [], required, issuance.IssueDate);
         }
@@ -909,6 +907,22 @@ internal sealed class DraftInvoiceIssuer(
             db.Invoices.AddRange(invoices);
             documents.AddRange(invoices.Select(x => (x.Id, x.Number)));
             var byPosition = invoices.ToDictionary(x => x.PayorPosition);
+            // Issued again after Cancelar e corrigir (§3.7.5 "Effects"): each Payor's new Invoice replaces its latest Invoice cancelled to
+            // correct that nothing replaces yet, matched by Payor id (positions follow the shares, which review may edit); by the
+            // (prebill_id, number) index, a handful per Pre-bill.
+            var corrected = await db.Invoices.AsNoTracking()
+                .Where(x => x.PrebillId == prebillId && x.State == InvoiceState.Canceled && x.CancelWay == InvoiceCancelWay.Corrected
+                    && !db.Invoices.Any(r => r.ReplacesId == x.Id))
+                .Select(x => new { x.Id, x.PayorId, x.CanceledAt }).ToListAsync(ct);
+            var byPayor = invoices.ToDictionary(x => x.PayorId);
+            foreach (var latest in corrected.GroupBy(x => x.PayorId).Select(g => g.MaxBy(x => x.CanceledAt)!))
+            {
+                if (byPayor.TryGetValue(latest.PayorId, out var replacing))
+                {
+                    replacing.Replaces(latest.Id);
+                }
+            }
+
             foreach (var draft in sourceDrafts)
             {
                 // Faturada, pointing to its Payor's Invoice (plan step 4d).

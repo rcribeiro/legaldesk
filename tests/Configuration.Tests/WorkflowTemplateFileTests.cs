@@ -120,6 +120,8 @@ public sealed class WorkflowTemplateFileTests
         ["small-firm@3"] = "8FC0A43F21C33D44ED8F0DB34859DC2BF69277CCADBAE173853B81D431418C0E",
         ["centralized-billing@4"] = "1175BD94AFC7A697D972605EF8A5D9BA10DF80D0847CD59BED8540EB5690E749", // invoices.md §3.4.6: invoices.issue-unapproved
         ["small-firm@4"] = "E614F2F516A1262F0827113760F3BEE2ED817A0EE9F7E084255D8126CD9C47E4",
+        ["centralized-billing@5"] = "4548F6C4001A160C7F6442FC9967450C503A9AD1BBF255B896FEDF66D4454288", // invoices.md §3.7.5: invoices.reissue and invoices.cancel shipped
+        ["small-firm@5"] = "6E2F72FE307CC58E94E9EDBFF687956FAFE8C04B6458B1F7DEB43DC3D3F719B7",
     };
 
     [Theory]
@@ -157,7 +159,7 @@ public sealed class WorkflowTemplateFileTests
         var differ = centralized.Grants.Keys.Where(k => !centralized.Grants[k].Order().SequenceEqual(small.Grants[k].Order())).Order(StringComparer.Ordinal);
         Assert.Equal([BuiltInProfiles.Lawyer, BuiltInProfiles.Partner], differ);
         // Only the Sócio revisor gets the irreversible or firm-wide acts (ADR-0059 §5; Spec §3.3, O5).
-        string[] partnerOnly = [Permissions.PrebillsCancel, "invoices.cancel", Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes,
+        string[] partnerOnly = [Permissions.PrebillsCancel, Permissions.InvoicesCancel, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes,
             Permissions.RatesEdit, "prebill-batches.manage-all", "prebill-batches.schedule", Permissions.TimeEntriesBillingReviewAny];
         Assert.All(partnerOnly, p => Assert.Contains(p, small.Grants[BuiltInProfiles.Partner]));
         Assert.All(partnerOnly, p => Assert.DoesNotContain(p, small.Grants[BuiltInProfiles.Lawyer]));

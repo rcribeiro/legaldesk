@@ -13,6 +13,20 @@ public enum InvoiceState
     Canceled,
 }
 
+/// <summary>How a <i>Cancelada</i> Invoice was cancelled (invoices.md §3.7.5).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<InvoiceCancelWay>))]
+public enum InvoiceCancelWay
+{
+    /// <summary><i>Reemitir</i>: replaced by a new Invoice with the same amounts (§3.7.1).</summary>
+    Reissued,
+
+    /// <summary><i>Cancelar e corrigir</i>: its Pre-bill went back to <i>Em ajuste</i> (§3.7.2).</summary>
+    Corrected,
+
+    /// <summary><i>Cancelar e liberar lançamentos</i>: its Pre-bill was cancelled and its items released (§3.7.3).</summary>
+    Released,
+}
+
 /// <summary>
 /// An Invoice (<i>Fatura</i>, glossary; invoices.md §3.1): one Payor's share of a Pre-bill, numbered in its billing office's Invoice
 /// Numbering Series (the Series Kind chosen by <see cref="InvoiceSeries.Choose"/>), with its dates and the Payor's data frozen at issue.
@@ -78,11 +92,78 @@ public sealed class Invoice : IVersioned
     public string? CanceledBy { get; private set; }
     public DateTimeOffset? CanceledAt { get; private set; }
     public string? CancelReason { get; private set; }
+
+    /// <summary>How it was cancelled; null while <i>Emitida</i>.</summary>
+    public InvoiceCancelWay? CancelWay { get; private set; }
+
+    /// <summary>
+    /// The Invoice this one replaces (<i>Substitui a fatura N</i>, invoices.md §3.7.5): the one <i>Reemitir</i> cancelled (same Issuance), or
+    /// the Payor's Invoice <i>Cancelar e corrigir</i> cancelled before this Pre-bill was issued again (an earlier Issuance).
+    /// </summary>
+    public Guid? ReplacesId { get; private set; }
     public string CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public int Version { get; private set; }
 
     void IVersioned.IncrementVersion() => Version++;
+
+    /// <summary><i>Emitida</i> → <i>Cancelada</i> (invoices.md §3.7.5); the number, amounts and data stay.</summary>
+    internal void Cancel(InvoiceCancelWay way, string reason, string user, DateTimeOffset now)
+    {
+        if (State != InvoiceState.Issued)
+        {
+            throw new InvalidOperationException($"Invoice {Number} is {State}; only an issued Invoice is cancelled.");
+        }
+
+        State = InvoiceState.Canceled;
+        CancelWay = way;
+        CancelReason = reason;
+        CanceledBy = user;
+        CanceledAt = now;
+    }
+
+    /// <summary>Issued again after <i>Cancelar e corrigir</i>: this Invoice replaces the Payor's cancelled one (set in the issue commit).</summary>
+    internal void Replaces(Guid invoiceId) => ReplacesId = invoiceId;
+
+    /// <summary>
+    /// <i>Reemitir</i> (invoices.md §3.7.1, §3.7.5): a new Invoice of the same Issuance, Payor position, office and amounts as
+    /// <paramref name="old"/>, with a new number and dates and the Payor's current data. The caller cancels <paramref name="old"/>.
+    /// </summary>
+    internal static Invoice Reissue(Invoice old, long number, string? prefix, Guid seriesId, SeriesKind kind, DateOnly issueDate, DateOnly dueDate,
+        string? payorName, string addressee, string user, DateTimeOffset now) => new()
+        {
+            Id = Guid.CreateVersion7(now),
+            IssuanceId = old.IssuanceId,
+            PrebillId = old.PrebillId,
+            PrebillNumber = old.PrebillNumber,
+            ArrangementId = old.ArrangementId,
+            ClientId = old.ClientId,
+            OfficeId = old.OfficeId,
+            SeriesId = seriesId,
+            SeriesKind = kind,
+            Number = number,
+            Prefix = prefix,
+            PayorId = old.PayorId,
+            PayorPosition = old.PayorPosition,
+            PersonId = old.PersonId,
+            PayorName = payorName is { Length: > 300 } name ? name[..300] : payorName,
+            BillingAttorneyId = old.BillingAttorneyId,
+            State = InvoiceState.Issued,
+            IssueDate = issueDate,
+            DueDate = dueDate,
+            Currency = old.Currency,
+            Gross = old.Gross,
+            Discounts = old.Discounts,
+            Net = old.Net,
+            PayorCurrency = old.PayorCurrency,
+            PayorRate = old.PayorRate,
+            NetPayorCurrency = old.NetPayorCurrency,
+            Addressee = addressee,
+            ReplacesId = old.Id,
+            CreatedBy = user,
+            CreatedAt = now,
+            Version = 1,
+        };
 
     internal static Invoice Issue(DraftInvoiceData d, long number, string? prefix, Guid seriesId, SeriesKind kind, string user, DateTimeOffset now) => new()
     {

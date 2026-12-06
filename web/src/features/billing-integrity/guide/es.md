@@ -16,18 +16,18 @@ Encima de las pestañas, la **última verificación** indica cuándo se ejecutó
 
 ## Qué revisa cada verificación
 
-| Verificación                                   | Código                       | Qué significa                                                                                                                      |
-| ---------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Totales de la prefactura vs. asuntos           | `prebill-totals-sections`    | Los totales de la prefactura no coinciden con la suma de sus asuntos.                                                              |
-| Totales de la prefactura vs. pagadores         | `prebill-totals-payors`      | Los importes de los pagadores no suman los totales de la prefactura.                                                               |
-| Números saltados en la serie                   | `invoice-number-gap`         | Faltan números en una serie de facturas o borradores, sin rango reservado ni cambio del administrador que lo explique.             |
-| Último número emitido de la serie              | `invoice-highest-issued`     | Hay un documento con número mayor al último emitido de la serie, o el próximo número no es mayor que él.                           |
-| Factura duplicada                              | `invoice-live-duplicate`     | Dos facturas emitidas para la misma prefactura y el mismo pagador.                                                                 |
-| Importes de la emisión                         | `issuance-amounts`           | Los importes de una factura o borrador difieren de los registrados en su emisión.                                                  |
-| Factura vs. borrador                           | `draft-invoice-mismatch`     | Una factura emitida a partir de borradores aprobados no coincide con su borrador.                                                  |
-| Registros de horas no marcados como facturados | `entries-not-billed`         | Registros de horas de una prefactura ya facturada no están marcados como Facturados por una de sus facturas ni castigados.         |
-| Registros facturados por una factura anulada   | `entries-billed-by-canceled` | Todas las facturas de la prefactura se anularon, pero hay registros de horas que siguen marcados como Facturados por una de ellas. |
-| Registros de horas aún en actualización        | `entries-still-marking`      | La marcación de los registros de horas de una prefactura facturada no terminó desde la verificación anterior.                      |
+| Verificación                                   | Código                       | Qué significa                                                                                                              |
+| ---------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Totales de la prefactura vs. asuntos           | `prebill-totals-sections`    | Los totales de la prefactura no coinciden con la suma de sus asuntos.                                                      |
+| Totales de la prefactura vs. pagadores         | `prebill-totals-payors`      | Los importes de los pagadores no suman los totales de la prefactura.                                                       |
+| Números saltados en la serie                   | `invoice-number-gap`         | Faltan números en una serie de facturas o borradores, sin rango reservado ni cambio del administrador que lo explique.     |
+| Último número emitido de la serie              | `invoice-highest-issued`     | Hay un documento con número mayor al último emitido de la serie, o el próximo número no es mayor que él.                   |
+| Factura duplicada                              | `invoice-live-duplicate`     | Dos facturas emitidas para la misma prefactura y el mismo pagador.                                                         |
+| Importes de la emisión                         | `issuance-amounts`           | Los importes de una factura o borrador difieren de los registrados en su emisión.                                          |
+| Factura vs. borrador                           | `draft-invoice-mismatch`     | Una factura emitida a partir de borradores aprobados no coincide con su borrador.                                          |
+| Registros de horas no marcados como facturados | `entries-not-billed`         | Registros de horas de una prefactura ya facturada no están marcados como Facturados por una de sus facturas ni castigados. |
+| Registros facturados por una factura anulada   | `entries-billed-by-canceled` | Hay registros de horas que siguen marcados como Facturados por una factura anulada que no se reemitió.                     |
+| Registros de horas aún en actualización        | `entries-still-marking`      | La marcación de los registros de horas de una prefactura facturada no terminó desde la verificación anterior.              |
 
 ## Leer una diferencia
 

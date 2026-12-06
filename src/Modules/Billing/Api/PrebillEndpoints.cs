@@ -140,6 +140,7 @@ internal static class PrebillEndpoints
             await service.CancelAsync(id, request.Version ?? 0, request.Reason, await ActorAsync(http), ct) switch
             {
                 { NotFound: true } => Results.NotFound(),
+                { Stale: true, Problems: [var p] } => Results.Conflict(new { message = p.Message, code = p.Code }),
                 { Stale: true } => Results.Conflict(new { message = "This Pre-bill changed or is no longer in review. Reload it and try again.", code = "prebill-changed" }),
                 { Value: { } view } => Results.Ok(view),
                 var outcome => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
