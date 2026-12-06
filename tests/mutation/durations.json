@@ -10,6 +10,6 @@
     "concurrency": 2,
     "additional-timeout": 5000,
     "reporters": ["html", "json", "progress"],
-    "thresholds": { "high": 95, "low": 85, "break": 90 }
+    "thresholds": { "high": 95, "low": 90, "break": 90 }
   }
 }

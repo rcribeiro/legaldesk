@@ -75,18 +75,52 @@ Two kinds of code in the mutated files get no score, so a reader knows what the 
   current source at run time (Stryker's spans are character offsets, which a fixed value would let drift), and fails the run when the
   declaration is no longer found.
 
+## Baseline
+
+Dev container, 2 test sessions, 6 Dec 2026. Run time: **billing about 19 minutes, Durations about 2** (Stryker's own time; the build
+before it adds a minute or two, and the CI runner is of the same order). Each config's `thresholds.break` (billing 85, Durations 90)
+sits a little below its total.
+
+| File | Score |
+| --- | --- |
+| `Correction.cs` | 97.4 % |
+| `EditTotalMath.cs` | 82.4 % |
+| `InvoiceNumbering.cs` | 92.1 % |
+| `MinimumFee.cs` | 91.9 % |
+| `PaymentTerms.cs` | 100 % |
+| `PayorLineShares.cs` | 96.8 % |
+| `PrebillConversion.cs` | 88.5 % |
+| `PrebillLayers.cs` | 87.0 % (88.0 % with the month-spread test, fixed after the run) |
+| `PrebillMath.cs` (without `Compute` and `Bounded`, see above) | 86.9 % |
+| `PrebillPayorSplit.cs` | 89.3 % |
+| `ValuationEngine.cs` | 92.9 % |
+| **billing** | **91.4 %** |
+| `Durations.cs` | 94.6 % |
+
 ## Known survivors
 
-Survivors that remain on purpose, so a weekly reader doesn't chase them again (5 Dec 2026 baseline):
+Survivors that remain on purpose, so a weekly reader doesn't chase them again:
 
 - **Equivalent**: `Durations` (`minutes < 0` for `<= 0`: 0 rounds to 0; the half test `> 60`: minutes × 100 is never an exact
   half of 60); `Allocation.Spread` (the `remainder == 0` early return, the `remainder > 0` sign, the second `parts[i] + cent` of
-  the zero guard); `InvoiceSeries.Allocate`/`Skip` (ascending order and the repeated pass: either alone is enough); the cap
-  comparisons at equality (`fees >= cap`, `carried > 0`, `billed > remaining`: the other branch moves 0,00); `EditTotalMath`
-  zero and sign cases and the `Fraction` reduction; `ValuationEngine` floor at exactly 0 and the order of rules in one scope
-  (never more than one in force); `PrebillPayorSplit`'s own-discount flag (its inverse gives the same split whenever all or no
-  Payors have their own discount).
-- **Unreachable defensive code**: `PrebillMath.Bounded`'s clamp and `Allocation.Spread`'s fallback: with non-negative bases a
-  cut never passes a part's base (checked on 150,000 random cases); both keep the sum exact if that ever changed.
-- **Not worth a test**: the 20-level guard on Parent Matter chains, tie-breaks by id between lines at the same position, and the
-  duplicate entries a "use the Category rate" rule adds to the fingerprint (deterministic).
+  the zero guard, and the `moved` flag: with bases of one sign every part can take its cent, so one pass always ends it);
+  `InvoiceSeries.Allocate`/`Skip` (ascending order and the repeated pass: either alone is enough); the cap comparisons at
+  equality (`fees >= cap`, `carried > 0`: the other branch moves 0,00; an `amount == 0` cap step adds nothing either way);
+  `EditTotalMath` zero and sign cases and the `Fraction` reduction; `ValuationEngine` floor at exactly 0 and the order of rules
+  in one scope (never more than one in force); `PrebillPayorSplit`'s own-discount flag (its inverse gives the same split whenever
+  all or no Payors have their own discount); `MinimumFee`/`ExcessFee` (`minutes <= 0` and `minutes <= allowance` at equality: no
+  minute above the allowance either way; `Sum` or `Max` of hours that are never negative, compared with 0); `Correction` (a target in
+  the base month has no anniversary with `<` or `<=`); `PrebillConversion.CapMoves` (the `Draw == 0` and `Carry == 0` shortcuts give
+  0 either way); `PrebillLayers` (the group key's canonical decimal, `/ 1.000…` or `× 1.000…`, both canonical; `Cents`' `+ 0.00m`
+  or `- 0.00m`, both two decimals; the months of the stored terms in ascending or descending order, read back by month; the
+  split-only inputs `PrebillLayers.Compute` passes when the Pre-bill isn't split by month, which the money function ignores; the
+  later lines' text of a period without a correction, the same either way).
+- **Unreachable defensive code**: `Allocation.Spread`'s fallback (`parts[order[0]] += remainder`); `PrebillMath.Bounded` is left out
+  of the score (above).
+- **Not decided by the Spec**: the overall cap at `billed > remaining` when both are 0,00 (`billing-methods-m3.md` §3.4 lists both
+  "F ≤ remaining: reserved" and "remaining ≤ 0,00: `cap-exhausted`"; the code raises nothing, the mutant raises `cap-exhausted`); an
+  instalment or adjustment without a month on a Pre-bill split by month (`PrebillMath`'s month helpers); a discount line with no
+  label (`PrebillDiscountRows.Draft` prints it itemised). Each needs the Spec to say what it does before a test can.
+- **Not worth a test**: the 20-level guard on Parent Matter chains, tie-breaks by id between lines at the same position, the
+  duplicate entries a "use the Category rate" rule adds to the fingerprint (deterministic), and `PrebillExchangeRate`'s private
+  constructor (EF Core's).
