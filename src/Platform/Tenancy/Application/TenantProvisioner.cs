@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Platform.Tenancy.Domain;
 using LegalDesk.Platform.Tenancy.Infrastructure;
@@ -16,13 +18,31 @@ public sealed class TenantProvisioner(
     // parallel callers (tests, a second request) from racing on DDL, which Oracle does not lock the way PostgreSQL does.
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
+    /// <summary>The meter of provisioning times (seconds): waiting for <see cref="OneAtATime"/>, provisioning, each module.</summary>
+    public const string MeterName = "LegalDesk.Tenancy";
+
+    private static readonly Meter Meter = new(MeterName);
+    private static readonly Histogram<double> WaitSeconds =
+        Meter.CreateHistogram<double>("tenant.provisioning.wait", "s", "Time a provisioning waited for the one running before it");
+    private static readonly Histogram<double> ProvisionSeconds =
+        Meter.CreateHistogram<double>("tenant.provisioning.duration", "s", "Time to create a Tenant and migrate its schema, without the wait");
+    private static readonly Histogram<double> ModuleSeconds =
+        Meter.CreateHistogram<double>("tenant.migration.module.duration", "s", "Time to migrate one module in one Tenant schema");
+
     /// <summary>Creates the Tenant if it does not exist, then brings its schema up to date. Idempotent.</summary>
     public async Task<Tenant> ProvisionAsync(string slug, string name, CancellationToken cancellationToken)
     {
+        var started = Stopwatch.GetTimestamp();
         await OneAtATime.WaitAsync(cancellationToken);
+        var waited = Stopwatch.GetElapsedTime(started);
+        WaitSeconds.Record(waited.TotalSeconds);
         try
         {
-            return await ProvisionOneAsync(slug, name, cancellationToken);
+            var tenant = await ProvisionOneAsync(slug, name, cancellationToken);
+            var took = Stopwatch.GetElapsedTime(started) - waited;
+            ProvisionSeconds.Record(took.TotalSeconds);
+            logger.LogInformation("Provisioned Tenant {Slug} in {Seconds:F1} s after waiting {Waited:F1} s", slug, took.TotalSeconds, waited.TotalSeconds);
+            return tenant;
         }
         finally
         {
@@ -113,7 +133,9 @@ public sealed class TenantProvisioner(
             foreach (var migrator in migrators)
             {
                 logger.LogInformation("Migrating module {Module} in {Schema}", migrator.Module, schemaName);
+                var started = Stopwatch.GetTimestamp();
                 await migrator.MigrateAsync(schemaName, cancellationToken);
+                ModuleSeconds.Record(Stopwatch.GetElapsedTime(started).TotalSeconds, new KeyValuePair<string, object?>("module", migrator.Module));
             }
         }
         finally

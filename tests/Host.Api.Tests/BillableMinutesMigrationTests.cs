@@ -25,7 +25,7 @@ public sealed class BillableMinutesMigrationTests(DatabaseFixture database)
     {
         const string tenant = "te_index_rerun";
         var ct = TestContext.Current.CancellationToken;
-        await using var factory = new ApiFactory(database);
+        await using var factory = new ApiFactory(database) { RealMigrations = true };
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm", ct);

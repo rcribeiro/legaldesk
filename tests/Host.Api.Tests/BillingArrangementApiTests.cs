@@ -430,7 +430,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
     [Fact]
     public async Task The_migration_moves_every_Matter_Payor_row_as_it_is_keeps_the_legacy_key_and_its_Down_restores_Legals_schema()
     {
-        var (factory, api, ct) = await ApiAsync("ba_migrate");
+        var (factory, api, ct) = await ApiAsync("ba_migrate", realMigrations: true);
         await using var _ = factory;
         var client = await ClientAsync(api, "11.222.333/0001-81", ct);
         var matter = await MatterAsync(api, client, "Antes da regra", ct, openedOn: "2025-03-17");

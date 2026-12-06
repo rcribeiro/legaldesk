@@ -1,0 +1,301 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
+using LegalDesk.Platform.Tenancy.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Oracle.ManagedDataAccess.Client;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>
+/// Test-only provisioning that costs a fraction of running every module's EF migrations for each test's Tenant, with the same
+/// result. Per test process and module, the real migrations run once, through EF exactly as <c>TenantSchemaMigrator</c> runs
+/// them, into a template schema that is never a Tenant; every statement they send is recorded. A Tenant schema the module has
+/// never migrated then gets those statements replayed, in the same order and transactions, with the template schema's name
+/// replaced by the Tenant's: the same tables, constraints, indexes, reference data (Localities) and migration-history rows. A
+/// schema the module already migrated (a test that migrates down and up again) goes to the real migrator.
+/// <para>
+/// The template's name carries a hash of the module's migration ids, so a changed migration set never meets an old template.
+/// <c>ReplayedMigrationsTests</c> compares a replayed schema with a migrated one on both databases; tests of migrations
+/// themselves (<c>TenantProvisioningTests</c>, migration up/down tests) use <see cref="ApiFactory.RealMigrations"/>.
+/// </para>
+/// </summary>
+internal sealed class ReplayedTenantSchemaMigrator(ITenantSchemaMigrator real, TenantDatabase database, TimeSpan commandTimeout) : ITenantSchemaMigrator
+{
+    // Per process (one test database per test assembly): the module's recorded statements, keyed by database, provider and context.
+    private static readonly ConcurrentDictionary<string, Lazy<Task<Recording>>> Recordings = new(StringComparer.Ordinal);
+
+    public string Module => real.Module;
+
+    public Type ContextType => real.ContextType;
+
+    public Task AfterAllModulesAsync(string schemaName, CancellationToken cancellationToken) => real.AfterAllModulesAsync(schemaName, cancellationToken);
+
+    public async Task MigrateAsync(string schemaName, CancellationToken cancellationToken)
+    {
+        var recording = await Recordings.GetOrAdd(
+            $"{database.Provider}|{database.ConnectionString}|{ContextType.FullName}",
+            _ => new Lazy<Task<Recording>>(() => RecordAsync(CancellationToken.None))).Value;
+        if (await HistoryExistsAsync(schemaName, cancellationToken))
+        {
+            await real.MigrateAsync(schemaName, cancellationToken);
+            return;
+        }
+
+        await ReplayAsync(recording, schemaName, cancellationToken);
+    }
+
+    /// <summary>Runs the module's real migrations into its template schema, recording every statement EF sends.</summary>
+    private async Task<Recording> RecordAsync(CancellationToken cancellationToken)
+    {
+        string template;
+        await using (var probe = CreateContext(TenantSchema.Prefix + "probe", interceptor: null))
+        {
+            var ids = string.Join('\n', probe.GetService<IMigrationsAssembly>().Migrations.Keys.Order(StringComparer.Ordinal));
+            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ids)))[..12];
+            template = $"{TenantSchema.Prefix}zz_template_{hash}";
+        }
+
+        // The template schema must exist with the modules before this one, as provisioning creates it: every module's
+        // template is the same schema, migrated in registration order (the first Tenant provisioned drives that order).
+        await CreateSchemaAsync(template, cancellationToken);
+        var recorder = new StatementRecorder();
+        await using (var context = CreateContext(template, recorder))
+        {
+            context.Database.SetCommandTimeout(commandTimeout);
+            await context.Database.MigrateAsync(cancellationToken);
+        }
+
+        return new Recording(template, recorder.Statements);
+    }
+
+    private async Task ReplayAsync(Recording recording, string schemaName, CancellationToken cancellationToken)
+    {
+        var oracle = database.Provider == DatabaseProvider.Oracle;
+        var from = TenantDbContextExtensions.SchemaName(database.Provider, recording.Template);
+        var to = TenantDbContextExtensions.SchemaName(database.Provider, schemaName);
+        await using var connection = await OpenAsync(schemaName, cancellationToken);
+        try
+        {
+            var i = 0;
+            while (i < recording.Statements.Count)
+            {
+                // Consecutive statements EF ran in one transaction run in one transaction again; the rest one by one.
+                var transactional = recording.Statements[i].InTransaction;
+                var j = i;
+                while (j < recording.Statements.Count && recording.Statements[j].InTransaction == transactional && transactional)
+                {
+                    j++;
+                }
+
+                if (j == i)
+                {
+                    j = i + 1;
+                }
+
+                var batch = recording.Statements.Skip(i).Take(j - i).Select(s => s.Sql.Replace(from, to, StringComparison.Ordinal)).ToList();
+                await using var transaction = transactional && !oracle ? await connection.BeginTransactionAsync(cancellationToken) : null;
+                await ExecuteAsync(connection, transaction, batch, cancellationToken);
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
+
+                i = j;
+            }
+        }
+        finally
+        {
+            if (oracle)
+            {
+                await ResetOracleSchemaAsync(connection);
+            }
+        }
+    }
+
+    private async Task ExecuteAsync(DbConnection connection, DbTransaction? transaction, List<string> statements, CancellationToken cancellationToken)
+    {
+        if (connection is NpgsqlConnection npgsql)
+        {
+            // One round trip for the whole batch; Npgsql splits the text into its statements as it does for one EF command
+            // (which may itself hold several). A statement may end in a comment, so its terminator goes on a line of its own.
+            var text = new StringBuilder();
+            foreach (var sql in statements)
+            {
+                var trimmed = sql.TrimEnd();
+                text.Append(trimmed).Append(trimmed.EndsWith(';') ? "\n" : "\n;\n");
+            }
+
+            await using var batch = new NpgsqlCommand(text.ToString(), npgsql, (NpgsqlTransaction?)transaction) { CommandTimeout = (int)commandTimeout.TotalSeconds };
+            await batch.ExecuteNonQueryAsync(cancellationToken);
+            return;
+        }
+
+        // Oracle runs one statement per call (DDL commits by itself anyway).
+        foreach (var sql in statements)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.CommandTimeout = (int)commandTimeout.TotalSeconds;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
+
+    private async Task<bool> HistoryExistsAsync(string schemaName, CancellationToken cancellationToken)
+    {
+        var oracle = database.Provider == DatabaseProvider.Oracle;
+        var table = $"__ef_migrations_{Module}";
+        await using var connection = await OpenAsync(schemaName: null, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = oracle
+            ? "SELECT COUNT(*) FROM all_tables WHERE owner = :owner AND table_name = :name"
+            : "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = @owner AND table_name = @name";
+        AddParameter(command, "owner", TenantDbContextExtensions.SchemaName(database.Provider, schemaName));
+        AddParameter(command, "name", oracle ? table.ToUpperInvariant() : table);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken), System.Globalization.CultureInfo.InvariantCulture) > 0;
+    }
+
+    private async Task CreateSchemaAsync(string schemaName, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(schemaName: null, cancellationToken);
+        await using var command = connection.CreateCommand();
+        // Test-only constant-shaped name ([a-z0-9_]).
+        command.CommandText = database.Provider == DatabaseProvider.Oracle
+            ? $"""
+              BEGIN
+                EXECUTE IMMEDIATE 'CREATE USER {schemaName.ToUpperInvariant()} NO AUTHENTICATION QUOTA UNLIMITED ON USERS';
+              EXCEPTION WHEN OTHERS THEN
+                IF SQLCODE != -1920 THEN RAISE; END IF;
+              END;
+              """
+            : $"CREATE SCHEMA IF NOT EXISTS \"{schemaName}\"";
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>A connection on the schema (search_path / CURRENT_SCHEMA), or on none.</summary>
+    private async Task<DbConnection> OpenAsync(string? schemaName, CancellationToken cancellationToken)
+    {
+        if (database.Provider == DatabaseProvider.Oracle)
+        {
+            var oracle = new OracleConnection(database.ConnectionString);
+            await oracle.OpenAsync(cancellationToken);
+            if (schemaName is not null)
+            {
+                await using var command = oracle.CreateCommand();
+                command.CommandText = $"ALTER SESSION SET CURRENT_SCHEMA = {schemaName.ToUpperInvariant()}";
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            return oracle;
+        }
+
+        var postgres = await database.Postgres.OpenConnectionAsync(cancellationToken);
+        if (schemaName is not null)
+        {
+            await using var command = new NpgsqlCommand("SELECT set_config('search_path', $1, false)", postgres);
+            command.Parameters.Add(new NpgsqlParameter { Value = schemaName });
+            await command.ExecuteScalarAsync(cancellationToken);
+        }
+
+        return postgres; // Npgsql resets the session (search_path included) when it goes back to the pool
+    }
+
+    // ODP.NET keeps session state in the pool: put the session back on its own schema.
+    private static async Task ResetOracleSchemaAsync(DbConnection connection)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "BEGIN EXECUTE IMMEDIATE 'ALTER SESSION SET CURRENT_SCHEMA = ' || SYS_CONTEXT('USERENV', 'SESSION_USER'); END;";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static void AddParameter(DbCommand command, string name, object value)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
+    private DbContext CreateContext(string schemaName, StatementRecorder? interceptor)
+    {
+        var oracle = database.Provider == DatabaseProvider.Oracle;
+        var type = oracle
+            ? ContextType.Assembly.GetTypes().Single(t => t.BaseType == ContextType && t.Name == "Oracle" + ContextType.Name)
+            : ContextType;
+        var options = new DbContextOptionsBuilder((DbContextOptions)Activator.CreateInstance(typeof(DbContextOptions<>).MakeGenericType(type))!);
+        options.UseTenantSchema(database, schemaName, Module);
+        if (interceptor is not null)
+        {
+            options.AddInterceptors(interceptor);
+        }
+
+        return (DbContext)Activator.CreateInstance(type, options.Options)!;
+    }
+
+    private sealed record Recording(string Template, IReadOnlyList<Statement> Statements);
+
+    private sealed record Statement(string Sql, bool InTransaction);
+
+    /// <summary>
+    /// Records the statements that change the schema: what EF runs with ExecuteNonQuery (the migrations' commands, the history
+    /// table and its rows). Its reads (does the history table exist, which migrations ran) and the schema-setting statement
+    /// of the connection interceptors are not replayed: a fresh schema has no history, and replay sets the schema itself.
+    /// </summary>
+    private sealed class StatementRecorder : DbCommandInterceptor
+    {
+        public List<Statement> Statements { get; } = [];
+
+        public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            Record(command);
+            return ValueTask.FromResult(result);
+        }
+
+        public override int NonQueryExecuted(DbCommand command, CommandExecutedEventData eventData, int result)
+        {
+            Record(command);
+            return result;
+        }
+
+        /// <summary>Statements with parameters: EF's migration lock, never a migration's own command (those are literal SQL).</summary>
+        public List<string> Skipped { get; } = [];
+
+        private void Record(DbCommand command)
+        {
+            if (command.Parameters.Count > 0)
+            {
+                Skipped.Add(command.CommandText);
+                return;
+            }
+
+            Statements.Add(new Statement(command.CommandText, command.Transaction is not null));
+        }
+    }
+}
+
+/// <summary>Swaps every module's migrator for <see cref="ReplayedTenantSchemaMigrator"/>.</summary>
+internal static class ReplayedTenantMigrations
+{
+    public static void Use(IServiceCollection services)
+    {
+        var registrations = services.Where(d => d.ServiceType == typeof(ITenantSchemaMigrator)).ToList();
+        foreach (var registration in registrations)
+        {
+            var index = services.IndexOf(registration);
+            services[index] = ServiceDescriptor.Singleton<ITenantSchemaMigrator>(sp =>
+            {
+                var real = registration.ImplementationFactory is { } factory
+                    ? (ITenantSchemaMigrator)factory(sp)
+                    : (ITenantSchemaMigrator)(registration.ImplementationInstance ?? ActivatorUtilities.CreateInstance(sp, registration.ImplementationType!));
+                var configuration = sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+                return new ReplayedTenantSchemaMigrator(real, sp.GetRequiredService<TenantDatabase>(), TenantDbContextExtensions.MigrationCommandTimeout(configuration));
+            });
+        }
+    }
+}

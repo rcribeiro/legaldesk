@@ -139,7 +139,7 @@ public sealed class BillingArrangementCoverageApiTests(DatabaseFixture database)
     [Fact]
     public async Task The_data_migration_runs_again_after_failing_at_any_step()
     {
-        var (factory, api, ct) = await ApiAsync("ba_rerun");
+        var (factory, api, ct) = await ApiAsync("ba_rerun", realMigrations: true);
         await using var _ = factory;
         var client = await ClientAsync(api, "11.222.333/0001-81", ct);
         var matter = await MatterAsync(api, client, "Consultoria", ct, openedOn: "2025-03-17");
