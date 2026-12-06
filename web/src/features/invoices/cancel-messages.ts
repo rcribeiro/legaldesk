@@ -13,7 +13,7 @@ export const cancelMessages = defineMessages({
     "problem.payor-without-address": "O pagador não tem endereço. Cadastre um e tente de novo.",
     "problem.due-date-before-issue": "O vencimento não pode ser antes da emissão (hoje).",
     "problem.carried-balance-used":
-      "Pré-faturas posteriores já usaram o saldo que esta deixou para a próxima (pré-faturas {prebills}). Cancele-as antes.",
+      "Outras pré-faturas já usaram o saldo que esta deixou para a próxima (pré-faturas {prebills}). Cancele-as antes.",
     "problem.items-still-marking":
       "Os lançamentos da pré-fatura ainda estão sendo atualizados. Tente em alguns minutos.",
     "problem.invalid-state": "A fatura ou a pré-fatura mudou de situação. Recarregue a página.",
@@ -38,7 +38,7 @@ export const cancelMessages = defineMessages({
     "problem.payor-without-address": "The payor has no address. Add one and try again.",
     "problem.due-date-before-issue": "The due date can't be before the invoice date (today).",
     "problem.carried-balance-used":
-      "Later pre-bills already used the balance this one carried forward (pre-bills {prebills}). Cancel them first.",
+      "Other pre-bills already used the balance this one carried forward (pre-bills {prebills}). Cancel them first.",
     "problem.items-still-marking": "The pre-bill's entries are still being updated. Try again in a few minutes.",
     "problem.invalid-state": "The invoice or the pre-bill changed status. Reload the page.",
     "problem.busy": "Someone else is saving this pre-bill. Try again.",
@@ -62,7 +62,7 @@ export const cancelMessages = defineMessages({
     "problem.payor-without-address": "El pagador no tiene dirección. Regístrala e inténtalo de nuevo.",
     "problem.due-date-before-issue": "El vencimiento no puede ser anterior a la emisión (hoy).",
     "problem.carried-balance-used":
-      "Prefacturas posteriores ya usaron el saldo que esta dejó para la siguiente (prefacturas {prebills}). Anúlalas antes.",
+      "Otras prefacturas ya usaron el saldo que esta dejó para la siguiente (prefacturas {prebills}). Anúlalas antes.",
     "problem.items-still-marking":
       "Los registros de la prefactura aún se están actualizando. Inténtalo en unos minutos.",
     "problem.invalid-state": "La factura o la prefactura cambió de situación. Recarga la página.",

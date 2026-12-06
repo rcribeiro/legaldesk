@@ -30,7 +30,7 @@ An issued invoice is never deleted or edited: it is **canceled**, keeps its numb
 
 ### Reissue
 
-Use it when only the billing details must change: the address, the PO number, the contacts, the invoice texts or the due date. The invoice is canceled and a new one is issued **for the same amounts**, with the **next number of the same series** and **today's date**. The new invoice carries the payor's current address, PO number and billing contacts on the billing arrangement, and the person's current name and tax ID. The texts you write print on the new invoice instead of the pre-bill's. Before you confirm, the dialog shows the new invoice date, the computed and the current due dates, and the payor's name and tax ID as they were and as they will be, when they changed; the new one is what you type or, left blank, it is computed again from the billing arrangement's current payment terms, starting today. The pre-bill stays **Invoiced** and its entries don't change. The page shows **Replaces invoice** on the new one and **Replaced by invoice** on the old one.
+Use it when only the billing details must change: the address, the PO number, the contacts, the invoice texts or the due date. The invoice is canceled and a new one is issued **for the same amounts**, with the **next number of the same series** and **today's date**. The new invoice carries the payor's current address, PO number and billing contacts on the billing arrangement, and the person's current name and tax ID. The texts you write print on the new invoice instead of the pre-bill's. Before you confirm, the dialog shows the new invoice date, the computed and the current due dates, and the payor's name and tax ID as they were and as they will be, when they changed (when the reissue isn't possible, for example because the payor left the billing arrangement, the dialog says why and the Reissue button is disabled); the new one is what you type or, left blank, it is computed again from the billing arrangement's current payment terms, starting today. The pre-bill stays **Invoiced** and its entries don't change. The page shows **Replaces invoice** on the new one and **Replaced by invoice** on the old one.
 
 Why a new number? Invoice numbering is continuous and never goes back: a number once used, even if canceled, is never issued again.
 
@@ -46,7 +46,7 @@ Use it when this pre-bill should not bill at all. **Every issued invoice of the 
 
 ### When a cancel is refused
 
-- **Balance used by later pre-bills**: the pre-bill carried a per-invoice cap's balance forward, and later pre-bills already invoiced used it, so giving it back would make the balance negative. Cancel the later ones first; the message names them. A pre-bill still in review that used the balance doesn't stop the cancel.
+- **Balance used by other pre-bills**: the pre-bill carried a per-invoice cap's balance forward, and pre-bills already invoiced used it, so giving it back would make the balance negative. Cancel them first; the message names them. A pre-bill still in review that used the balance doesn't stop **Cancel and correct**, which keeps the balance; **Cancel and release entries** is refused while it holds that balance, and the message names it.
 - **The invoices changed**: someone reissued an invoice of the pre-bill after you opened the page. Reload and check.
 - **Entries still being updated**: wait a few minutes and try again.
 

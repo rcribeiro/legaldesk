@@ -35,6 +35,7 @@ export function ActionDialog({
   tour,
   problemText,
   extra,
+  blocked,
   onClose,
   onDone,
 }: {
@@ -52,6 +53,8 @@ export function ActionDialog({
   problemText?: (code: string) => string;
   /** Sent with the typed fields (e.g. the ids of the records the dialog names). */
   extra?: Record<string, unknown>;
+  /** Why the act can't be confirmed now (a refusal already known): the confirm button is disabled and the dialog says why. */
+  blocked?: string | null;
   onClose: () => void;
   onDone: (result: ApiResult<unknown>) => void;
 }) {
@@ -92,7 +95,8 @@ export function ActionDialog({
             type="submit"
             form="draft-action"
             variant={destructive ? "destructive" : "default"}
-            disabled={busy || missing}
+            disabled={busy || missing || !!blocked}
+            title={blocked ?? undefined}
           >
             {confirmLabel}
           </Button>
@@ -107,6 +111,11 @@ export function ActionDialog({
           void submit();
         }}
       >
+        {blocked && (
+          <p role="alert" className="text-sm text-destructive" data-testid="action-blocked">
+            {blocked}
+          </p>
+        )}
         {general && (
           <p role="alert" className="text-sm text-destructive">
             {general}

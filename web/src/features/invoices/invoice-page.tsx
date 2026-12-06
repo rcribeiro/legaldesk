@@ -96,7 +96,7 @@ export function InvoicePage() {
   const reissueFacts = (): string[] => {
     if (preview.status !== "ok") return [];
     const p = preview.data;
-    if (p.refusal) return [problem(p.refusal)];
+    if (p.refusal) return [];
     const facts = [
       format(m.reissueDates, {
         issue: p.issueDate ? date(p.issueDate) : "",
@@ -272,6 +272,12 @@ export function InvoicePage() {
           closeLabel={m.close}
           backLabel={m.back}
           destructive
+          blocked={preview.status === "ok" && preview.data.refusal ? problem(preview.data.refusal) : null}
+          extra={
+            preview.status === "ok" && !preview.data.refusal
+              ? { seenTaxId: preview.data.taxIdAfter, seenDueDate: preview.data.dueDate }
+              : undefined
+          }
           path={`/api/invoices/${d.id}/reissue`}
           version={d.version}
           problemText={(code) => problem(code)}

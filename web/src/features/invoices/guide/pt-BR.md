@@ -30,7 +30,7 @@ Uma fatura emitida não é apagada nem editada: ela é **cancelada**, guarda o n
 
 ### Reemitir
 
-Use quando só os dados de cobrança precisam mudar: o endereço, o pedido de compra, os contatos, os textos da fatura ou o vencimento. A fatura é cancelada e uma nova é emitida **com os mesmos valores**, o **próximo número da mesma série** e **emissão hoje**. A nova fatura leva o endereço, o pedido de compra e os contatos de faturamento atuais do pagador na regra de faturamento, e o nome e o CPF/CNPJ atuais da pessoa. Os textos que você escrever saem na nova fatura no lugar dos textos da pré-fatura. Antes de confirmar, o diálogo mostra a nova data de emissão, o vencimento calculado e o vencimento atual, e o nome e o CPF/CNPJ do pagador como estavam e como ficarão, quando mudaram; o novo vencimento é o que você digitar ou, em branco, é calculado de novo pela condição de pagamento atual da regra de faturamento, a partir de hoje. A pré-fatura continua **Faturada** e os lançamentos não mudam. A página mostra **Substitui a fatura** na nova e **Substituída pela fatura** na antiga.
+Use quando só os dados de cobrança precisam mudar: o endereço, o pedido de compra, os contatos, os textos da fatura ou o vencimento. A fatura é cancelada e uma nova é emitida **com os mesmos valores**, o **próximo número da mesma série** e **emissão hoje**. A nova fatura leva o endereço, o pedido de compra e os contatos de faturamento atuais do pagador na regra de faturamento, e o nome e o CPF/CNPJ atuais da pessoa. Os textos que você escrever saem na nova fatura no lugar dos textos da pré-fatura. Antes de confirmar, o diálogo mostra a nova data de emissão, o vencimento calculado e o vencimento atual, e o nome e o CPF/CNPJ do pagador como estavam e como ficarão, quando mudaram (se a reemissão não for possível, por exemplo porque o pagador saiu da regra de faturamento, o diálogo diz por quê e o botão Reemitir fica desativado); o novo vencimento é o que você digitar ou, em branco, é calculado de novo pela condição de pagamento atual da regra de faturamento, a partir de hoje. A pré-fatura continua **Faturada** e os lançamentos não mudam. A página mostra **Substitui a fatura** na nova e **Substituída pela fatura** na antiga.
 
 Por que um número novo? A numeração de faturas é contínua e nunca volta: um número usado, mesmo cancelado, não é emitido de novo.
 
@@ -46,7 +46,7 @@ Use quando a cobrança não deve ser feita por esta pré-fatura. **Todas as fatu
 
 ### Quando o cancelamento é recusado
 
-- **Saldo usado por pré-faturas posteriores**: a pré-fatura deixou saldo de um teto por fatura para a próxima, e pré-faturas posteriores já faturadas usaram esse saldo, de modo que devolvê-lo deixaria o saldo negativo. Cancele primeiro as posteriores; a mensagem diz quais são. Uma pré-fatura ainda em revisão que usou o saldo não impede o cancelamento.
+- **Saldo usado por outras pré-faturas**: a pré-fatura deixou saldo de um teto por fatura para a próxima, e pré-faturas já faturadas usaram esse saldo, de modo que devolvê-lo deixaria o saldo negativo. Cancele-as primeiro; a mensagem diz quais são. Uma pré-fatura ainda em revisão que usou o saldo não impede **Cancelar e corrigir**, que mantém o saldo; já **Cancelar e liberar lançamentos** é recusado enquanto ela tiver esse saldo, e a mensagem a indica.
 - **As faturas mudaram**: alguém reemitiu uma fatura da pré-fatura depois que você abriu a página. Recarregue e confira.
 - **Lançamentos ainda em atualização**: aguarde alguns minutos e tente de novo.
 

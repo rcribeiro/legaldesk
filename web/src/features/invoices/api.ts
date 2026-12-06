@@ -103,6 +103,8 @@ export interface ReissuePreview {
   issueDate: string | null;
   dueDate: string | null;
   originalDueDate: string;
+  /** The series kind it would number in today (owner decision B5). */
+  seriesKind: string | null;
   nameBefore: string | null;
   nameAfter: string | null;
   taxIdBefore: string | null;
