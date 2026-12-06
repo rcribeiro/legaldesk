@@ -265,6 +265,56 @@ public sealed class BillingIntegrityCheckTests(DatabaseFixture database)
         Assert.DoesNotContain(await OpenAsync(s), f => f.SubjectId == draftId);
     }
 
+    [Fact(Timeout = 300_000)]
+    public async Task A_reissued_invoice_keeps_its_entries_and_a_preload_floors_the_gaps_at_its_legacy_last()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested(); // s.Ct carries it into every call
+        await using var s = await SetupAsync(database, "bic_reissue");
+        var diego = s.As("diego.billing");
+        await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = s.Office, document = "Invoice", kind = "Standard", firstNumber = 1001 }, s.Ct)
+            .OkAsync(s.Ct, HttpStatusCode.Created);
+        var prebill = (await GenerateAsync(s, [await TwoPayorArrangementAsync(s)]))[0];
+        await ConcludeAllAsync(s, prebill);
+        await PostAsync(diego, $"/api/prebills/{prebill}/forward", new { version = await VersionAsync(s, prebill), document = "invoice" }, HttpStatusCode.OK);
+        await IssueAsync(diego, prebill, "invoice");
+        await RunJobsAsync(s);
+        await DrainAsync(s, PrebillItemStatus.Kind);
+        await DrainAsync(s, PrebillItemStatusDone.Kind);
+        var (first, _, series) = await InvoicesAsync(s, prebill);
+        var entry = await FirstEntryAsync(s, prebill);
+        Assert.Equal(first, await WithTimeAsync(s, db => db.TimeEntries.Where(e => e.Id == entry).Select(e => e.InvoiceRef).SingleAsync(s.Ct)));
+
+        // Reemitir the first Invoice: the entries keep pointing to it (Reemitir touches no item), and its replacement shares its Issuance
+        // and Payor position, so nothing is found.
+        var old = (await diego.GetFromJsonAsync<JsonObject>($"/api/invoices/{first}", s.Ct))!;
+        await PostAsync(diego, $"/api/invoices/{first}/reissue", new { version = (int)old["invoice"]!["version"]!, reason = "Endereço novo" }, HttpStatusCode.OK);
+        await RunAsync(s);
+        Assert.Empty(await OpenAsync(s));
+
+        // The replacement cancelled behind the API while the other Payor's Invoice stays live: the entries are Billed by a cancelled
+        // Invoice no live one replaces, which a live Invoice of the Pre-bill no longer excuses.
+        var replacement = await WithBillingAsync(s, db => db.Invoices.Where(i => i.ReplacesId == first).Select(i => new { i.Id, i.Number }).SingleAsync(s.Ct));
+        await WithBillingAsync(s, db => db.Invoices.Where(i => i.Id == replacement.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(i => i.State, InvoiceState.Canceled).SetProperty(i => i.CanceledAt, (DateTimeOffset?)s.Clock.Now), s.Ct));
+        await RunAsync(s);
+        var billed = Assert.Single(await OpenAsync(s), f => f.CheckCode == IntegrityChecks.EntriesBilledByCanceled);
+        Assert.Equal(prebill, billed.SubjectId);
+        Assert.Contains(entry.ToString(), billed.Detail);
+
+        // A Pre-load run after the platform issued records the platform's next number; the floor is its legacy last (none above the
+        // first number here), so a platform gap below that next number is still found on a first run.
+        await WithBillingAsync(s, db => db.Invoices.Where(i => i.Id == replacement.Id).ExecuteUpdateAsync(u => u.SetProperty(i => i.Number, replacement.Number + 2), s.Ct));
+        await WithBillingAsync(s, async db =>
+        {
+            db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(series, "preloaded", $"legacy last 1000, next {replacement.Number + 10}", "preload", s.Clock.Now));
+            await db.SaveChangesAsync(s.Ct);
+            return await db.IntegrityCheckRuns.ExecuteDeleteAsync(s.Ct);
+        });
+        await RunAsync(s);
+        var gap = Assert.Single(await OpenAsync(s), f => f.CheckCode == IntegrityChecks.InvoiceNumberGap);
+        Assert.Contains($"\"ranges\":[[{replacement.Number},{replacement.Number + 1}]]", gap.Detail);
+    }
+
     private static async Task<IntegrityCheckRun> RunAsync(Setup s)
     {
         await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);

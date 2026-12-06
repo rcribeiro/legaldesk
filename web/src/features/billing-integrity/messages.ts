@@ -64,7 +64,7 @@ export const billingIntegrityMessages = defineMessages({
       "Lançamentos de horas de uma pré-fatura já faturada não estão marcados como Faturados por uma das suas faturas nem com write-off (W.O.).",
     "check.entries-billed-by-canceled": "Lançamentos faturados por fatura cancelada",
     "help.entries-billed-by-canceled":
-      "Todas as faturas da pré-fatura foram canceladas, mas lançamentos de horas continuam marcados como Faturados por uma delas.",
+      "Lançamentos de horas continuam marcados como Faturados por uma fatura cancelada que não foi reemitida.",
     "check.entries-still-marking": "Lançamentos ainda em atualização",
     "help.entries-still-marking":
       "A marcação dos lançamentos de horas de uma pré-fatura faturada não terminou desde a verificação anterior.",
@@ -174,7 +174,7 @@ export const billingIntegrityMessages = defineMessages({
       "Time entries of an invoiced pre-bill are neither marked Billed by one of its invoices nor written down.",
     "check.entries-billed-by-canceled": "Time entries billed by a canceled invoice",
     "help.entries-billed-by-canceled":
-      "All of a pre-bill's invoices were canceled, but time entries are still marked Billed by one of them.",
+      "Time entries are still marked Billed by a canceled invoice that wasn't reissued.",
     "check.entries-still-marking": "Time entries still being updated",
     "help.entries-still-marking":
       "Marking the time entries of an invoiced pre-bill hasn't finished since the previous check.",
@@ -288,7 +288,7 @@ export const billingIntegrityMessages = defineMessages({
       "Registros de horas de una prefactura ya facturada no están marcados como Facturados por una de sus facturas ni castigados.",
     "check.entries-billed-by-canceled": "Registros facturados por una factura anulada",
     "help.entries-billed-by-canceled":
-      "Todas las facturas de la prefactura se anularon, pero hay registros de horas que siguen marcados como Facturados por una de ellas.",
+      "Hay registros de horas que siguen marcados como Facturados por una factura anulada que no se reemitió.",
     "check.entries-still-marking": "Registros de horas aún en actualización",
     "help.entries-still-marking":
       "La marcación de los registros de horas de una prefactura facturada no terminó desde la verificación anterior.",

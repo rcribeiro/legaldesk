@@ -351,9 +351,9 @@ internal sealed partial class BillingIntegrityCheck(
 
     /// <summary>
     /// The Pre-bill's Time Entries against its Invoices (invoices.md §3.4.1, §3.7). With live Invoices, every entry of its time lines is
-    /// Billed by one of the Pre-bill's Invoices, or Written off (<c>entries-not-billed</c>); an entry may still point to a cancelled one
-    /// when it was reissued (§3.7.1 Reemitir touches no item). With none live, no entry stays Billed by one of its cancelled Invoices
-    /// (<c>entries-billed-by-canceled</c>). A Pre-bill whose entries are still being marked is carried to the next run; the same
+    /// Billed by one of the Pre-bill's Invoices, or Written off (<c>entries-not-billed</c>). No entry stays Billed by a cancelled Invoice
+    /// (<c>entries-billed-by-canceled</c>) unless that Invoice was reissued: a live Invoice shares its Issuance and Payor position
+    /// (§3.7.5 (i): Reemitir keeps both and touches no item); the cancels clear the entries' reference. A Pre-bill whose entries are still being marked is carried to the next run; the same
     /// generation still not done then is <c>entries-still-marking</c>.
     /// </summary>
     private async Task CheckEntriesAsync(Guid prebill, RunState state, CancellationToken ct)
@@ -379,10 +379,12 @@ internal sealed partial class BillingIntegrityCheck(
 
         state.Check(IntegrityChecks.EntriesStillMarking, "prebill", prebill, null);
         var invoices = await db.Invoices.AsNoTracking().Where(i => i.PrebillId == prebill && i.LegacyKey == null)
-            .Select(i => new { i.Id, i.State }).ToListAsync(ct);
+            .Select(i => new { i.Id, i.State, i.IssuanceId, i.PayorPosition }).ToListAsync(ct);
         var all = invoices.Select(i => i.Id).ToHashSet();
         var live = invoices.Count(i => i.State == InvoiceState.Issued);
-        var canceled = invoices.Where(i => i.State == InvoiceState.Canceled).Select(i => i.Id).ToHashSet();
+        var reissuedFrom = invoices.Where(i => i.State == InvoiceState.Issued).Select(i => (i.IssuanceId, i.PayorPosition)).ToHashSet();
+        var canceledNotReissued = invoices.Where(i => i.State == InvoiceState.Canceled && !reissuedFrom.Contains((i.IssuanceId, i.PayorPosition)))
+            .Select(i => i.Id).ToHashSet();
         var notBilled = new List<Guid>();
         var billedByCanceled = new List<Guid>();
         var (notBilledCount, billedByCanceledCount) = (0, 0);
@@ -415,7 +417,7 @@ internal sealed partial class BillingIntegrityCheck(
                         }
                     }
 
-                    if (live == 0 && billed && entry.InvoiceRef is { } c && canceled.Contains(c))
+                    if (billed && entry.InvoiceRef is { } c && canceledNotReissued.Contains(c))
                     {
                         billedByCanceledCount++;
                         if (billedByCanceled.Count < Sample)
@@ -442,8 +444,8 @@ internal sealed partial class BillingIntegrityCheck(
     /// Highest issued: when the series' largest number is a platform document it equals <c>highest_issued</c> (a number taken with no
     /// document is the fault gapless numbering exists to prevent); a legacy history may stop below it, so then it is only not above it;
     /// and the next number is above it. Gaps: the numbers above the start are consecutive, except numbers in a reserved range, numbers a
-    /// Tenant Admin skipped by moving the next number up, and numbers at or below the series' floor (its first number, the next number a
-    /// Pre-load set, the highest legacy number): those are the legacy system's. The start is the previous run's mark, the floor on the
+    /// Tenant Admin skipped by moving the next number up, and numbers at or below the series' floor (its first number, the legacy last a
+    /// Pre-load recorded, the highest legacy number): those are the legacy system's. The start is the previous run's mark, the floor on the
     /// first run, and the first missing number of an open gap finding, which is read again until explained. Gaps are walked as intervals,
     /// so their cost follows the numbers issued, not the size of a gap. Returns the new marks.
     /// </summary>
@@ -482,14 +484,16 @@ internal sealed partial class BillingIntegrityCheck(
                     ? Detail(new { highestIssued = s.HighestIssued, largestNumber = s.Largest, largestIsLegacy = !platformTop && s.Largest != null, nextNumber = s.NextNumber })
                     : null);
 
-            // The floor: the first number, the next number of every Pre-load, the highest legacy number (read on the first run only).
+            // The floor: the first number, the legacy last of every Pre-load, the highest legacy number (read on the first run only). Never
+            // a Pre-load's next number: a Pre-load run after the platform issued records the platform's next, which would hide its gaps;
+            // between the legacy last and the next it set lie only reserved numbers (InvoiceSeriesPreload.Next), already explained.
             var floor = s.FirstNumber - 1;
             var explained = reserved[s.Id].ToList();
             foreach (var change in history[s.Id])
             {
-                if (change.Action == "preloaded" && PreloadedNext().Match(change.Detail!) is { Success: true } p)
+                if (change.Action == "preloaded" && PreloadedLegacyLast().Match(change.Detail!) is { Success: true } p)
                 {
-                    floor = Math.Max(floor, long.Parse(p.Groups[1].Value, CultureInfo.InvariantCulture) - 1);
+                    floor = Math.Max(floor, long.Parse(p.Groups[1].Value, CultureInfo.InvariantCulture));
                 }
                 else if (change.Action == "changed")
                 {
@@ -705,9 +709,9 @@ internal sealed partial class BillingIntegrityCheck(
     [GeneratedRegex(@"^next (\d+) → (\d+)$")]
     private static partial Regex NextMoved();
 
-    /// <summary>The Pre-load's series history (<c>InvoiceSeriesPreload.Detail</c>, action <c>preloaded</c>): the next number it set.</summary>
-    [GeneratedRegex(@"^legacy last (?:\d+|—), next (\d+)$")]
-    private static partial Regex PreloadedNext();
+    /// <summary>The Pre-load's series history (<c>InvoiceSeriesPreload.Detail</c>, action <c>preloaded</c>): the legacy system's last number (none: "—").</summary>
+    [GeneratedRegex(@"^legacy last (\d+), next \d+$")]
+    private static partial Regex PreloadedLegacyLast();
 
     private sealed record Amounts(decimal Gross, decimal Discounts, decimal Net);
 

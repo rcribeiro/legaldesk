@@ -26,7 +26,7 @@ Acima das abas, a **última verificação** diz quando rodou, quantos itens conf
 | Valores da emissão                         | `issuance-amounts`           | Os valores de uma fatura ou minuta diferem dos registrados na sua emissão.                                                              |
 | Fatura × minuta                            | `draft-invoice-mismatch`     | Uma fatura emitida a partir de minutas aprovadas não confere com a sua minuta.                                                          |
 | Lançamentos não marcados como faturados    | `entries-not-billed`         | Lançamentos de horas de uma pré-fatura já faturada não estão marcados como Faturados por uma das suas faturas nem com write-off (W.O.). |
-| Lançamentos faturados por fatura cancelada | `entries-billed-by-canceled` | Todas as faturas da pré-fatura foram canceladas, mas lançamentos de horas continuam marcados como Faturados por uma delas.              |
+| Lançamentos faturados por fatura cancelada | `entries-billed-by-canceled` | Lançamentos de horas continuam marcados como Faturados por uma fatura cancelada que não foi reemitida.                                  |
 | Lançamentos ainda em atualização           | `entries-still-marking`      | A marcação dos lançamentos de horas de uma pré-fatura faturada não terminou desde a verificação anterior.                               |
 
 ## Ler uma divergência

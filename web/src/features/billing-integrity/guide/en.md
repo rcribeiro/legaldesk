@@ -26,7 +26,7 @@ Above the tabs, the **last check** says when it ran, how many items it checked, 
 | Amounts at issue                          | `issuance-amounts`           | An invoice's or draft invoice's amounts differ from those recorded when it was issued.                                     |
 | Invoice vs. draft invoice                 | `draft-invoice-mismatch`     | An invoice issued from approved draft invoices doesn't match its draft.                                                    |
 | Time entries not marked billed            | `entries-not-billed`         | Time entries of an invoiced pre-bill are neither marked Billed by one of its invoices nor written down.                    |
-| Time entries billed by a canceled invoice | `entries-billed-by-canceled` | All of a pre-bill's invoices were canceled, but time entries are still marked Billed by one of them.                       |
+| Time entries billed by a canceled invoice | `entries-billed-by-canceled` | Time entries are still marked Billed by a canceled invoice that wasn't reissued.                                           |
 | Time entries still being updated          | `entries-still-marking`      | Marking the time entries of an invoiced pre-bill hasn't finished since the previous check.                                 |
 
 ## Reading a discrepancy
