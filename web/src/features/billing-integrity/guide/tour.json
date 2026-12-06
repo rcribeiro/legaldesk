@@ -1,0 +1,66 @@
+{
+  "feature": "billing-integrity",
+  "pages": ["/billing-integrity"],
+  "tours": [
+    {
+      "id": "main",
+      "routes": ["/billing-integrity"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-billing-integrity']",
+          "title": {
+            "pt-BR": "Integridade do faturamento",
+            "en": "Billing integrity",
+            "es": "Integridad de la facturación"
+          },
+          "body": {
+            "pt-BR": "Toda noite a plataforma confere os totais, a numeração e os valores do faturamento. O que ela encontrar aparece aqui.",
+            "en": "Every night the platform cross-checks billing totals, numbering and amounts. Anything it finds shows here.",
+            "es": "Cada noche la plataforma verifica los totales, la numeración y los importes de la facturación. Lo que encuentre aparece aquí."
+          }
+        },
+        {
+          "target": "[data-tour='billing-integrity-note']",
+          "title": { "pt-BR": "Só para consulta", "en": "Read-only", "es": "Solo consulta" },
+          "body": {
+            "pt-BR": "Nada aqui altera o faturamento e ninguém do faturamento precisa agir. Se houver divergência aberta, fale com o suporte informando o código.",
+            "en": "Nothing here changes billing data, and billing users don't need to act. If there's an open discrepancy, contact support with its code.",
+            "es": "Nada aquí modifica la facturación y nadie de facturación tiene que actuar. Si hay una diferencia abierta, comunícate con soporte e indica el código."
+          }
+        },
+        {
+          "target": "[data-tour='billing-integrity-last-run']",
+          "title": { "pt-BR": "Última verificação", "en": "Last check", "es": "Última verificación" },
+          "body": {
+            "pt-BR": "Quando a verificação rodou, quantos itens conferiu, quantas divergências encontrou e resolveu.",
+            "en": "When the check last ran, how many items it checked, and how many discrepancies it found and resolved.",
+            "es": "Cuándo se ejecutó la verificación, cuántos elementos verificó y cuántas diferencias encontró y resolvió."
+          }
+        },
+        {
+          "target": "[data-tour='billing-integrity-tabs']",
+          "title": {
+            "pt-BR": "Abertas, a confirmar, resolvidas",
+            "en": "Open, to confirm, resolved",
+            "es": "Abiertas, por confirmar, resueltas"
+          },
+          "body": {
+            "pt-BR": "Uma divergência vista uma vez fica em A confirmar; se a noite seguinte a vê de novo, passa a Aberta. Quando deixa de aparecer, vai para Resolvidas.",
+            "en": "A discrepancy found once goes to To confirm; if the next night finds it again, it becomes Open. When it no longer shows up, it moves to Resolved.",
+            "es": "Una diferencia encontrada una vez queda en Por confirmar; si la noche siguiente la vuelve a ver, pasa a Abierta. Cuando deja de aparecer, pasa a Resueltas."
+          }
+        },
+        {
+          "target": "[data-tour='billing-integrity-list']",
+          "title": { "pt-BR": "Divergências", "en": "Discrepancies", "es": "Diferencias" },
+          "body": {
+            "pt-BR": "Cada linha diz o que foi conferido, em qual documento e quando. Em Ver detalhes, os valores e números envolvidos.",
+            "en": "Each row says what was checked, on which document and when. Show details lists the amounts and numbers involved.",
+            "es": "Cada fila indica qué se verificó, en qué documento y cuándo. En Ver detalles, los importes y números involucrados."
+          },
+          "optional": true
+        }
+      ]
+    }
+  ]
+}

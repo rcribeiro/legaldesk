@@ -60,6 +60,12 @@ if (args.Length > 0 && args[0] == "seed-volume")
     return;
 }
 
+if (args.Length > 0 && args[0] == "integrity-check")
+{
+    Environment.ExitCode = await IntegrityCheckCommand.RunAsync(app.Services, args.Length > 1 ? args[1] : null, CancellationToken.None);
+    return;
+}
+
 if (args.Length > 0 && args[0] is "migrate" or "seed")
 {
     await using var scope = app.Services.CreateAsyncScope();

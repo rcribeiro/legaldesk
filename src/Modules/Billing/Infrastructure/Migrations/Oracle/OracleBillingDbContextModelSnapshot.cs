@@ -1694,6 +1694,124 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IntegrityCheckRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("Carry")
+                        .IsRequired()
+                        .HasColumnType("CLOB")
+                        .HasColumnName("CARRY");
+
+                    b.Property<int>("Checked")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("CHECKED");
+
+                    b.Property<int>("Dropped")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("DROPPED");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("ENDED_AT");
+
+                    b.Property<int>("Found")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("FOUND");
+
+                    b.Property<string>("Marks")
+                        .IsRequired()
+                        .HasColumnType("CLOB")
+                        .HasColumnName("MARKS");
+
+                    b.Property<int>("Resolved")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("RESOLVED");
+
+                    b.Property<int>("Skipped")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("SKIPPED");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("STARTED_AT");
+
+                    b.Property<DateTimeOffset>("WindowFrom")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("WINDOW_FROM");
+
+                    b.HasKey("Id")
+                        .HasName("PK_INTEGRITY_CHECK_RUN");
+
+                    b.HasIndex("StartedAt")
+                        .HasDatabaseName("IX_INTEGRITY_CHECK_RUN_STARTED_AT");
+
+                    b.ToTable("INTEGRITY_CHECK_RUN", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_INTEGRITY_CHECK_RUN_CARRY", "CARRY IS JSON");
+
+                            t.HasCheckConstraint("CK_INTEGRITY_CHECK_RUN_MARKS", "MARKS IS JSON");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IntegrityFinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("CheckCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("CHECK_CODE");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("NCLOB")
+                        .HasColumnName("DETAIL");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("FIRST_SEEN_AT");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("LAST_SEEN_AT");
+
+                    b.Property<int>("Occurrences")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("OCCURRENCES");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("RESOLVED_AT");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("SUBJECT_ID");
+
+                    b.Property<string>("SubjectKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("SUBJECT_KIND");
+
+                    b.HasKey("Id")
+                        .HasName("PK_INTEGRITY_FINDING");
+
+                    b.HasIndex("CheckCode", "SubjectId", "ResolvedAt")
+                        .HasDatabaseName("IX_INTEGRITY_FINDING_CHECK_CODE_SUBJECT_ID_RESOLVED_AT");
+
+                    b.HasIndex("ResolvedAt", "LastSeenAt", "Id")
+                        .HasDatabaseName("IX_INTEGRITY_FINDING_RESOLVED_AT_LAST_SEEN_AT_ID");
+
+                    b.ToTable("INTEGRITY_FINDING", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Invoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1857,6 +1975,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.HasKey("Id")
                         .HasName("PK_INVOICE");
+
+                    b.HasIndex("CanceledAt")
+                        .HasDatabaseName("IX_INVOICE_CANCELED_AT");
 
                     b.HasIndex("LegacyKey")
                         .IsUnique()
@@ -2238,6 +2359,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("AmountsIssuanceId")
                         .HasDatabaseName("IX_ISSUANCE_AMOUNTS_ISSUANCE_ID");
+
+                    b.HasIndex("EndedAt")
+                        .HasDatabaseName("IX_ISSUANCE_ENDED_AT");
 
                     b.HasIndex("RequestId")
                         .HasDatabaseName("IX_ISSUANCE_REQUEST_ID");

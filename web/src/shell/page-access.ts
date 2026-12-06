@@ -17,6 +17,7 @@ const RATES: readonly Permission[] = ["rates.view", "rates.edit"];
  */
 export const PAGE_PERMISSIONS: Partial<Record<PagePath, readonly Permission[]>> = {
   "/settings": ["configuration.manage"],
+  "/billing-integrity": ["configuration.manage"],
   "/time-entries/narrative-shortcuts": ["configuration.manage"],
   "/profiles": ["profiles.manage"],
   "/profiles/new": ["profiles.manage"],

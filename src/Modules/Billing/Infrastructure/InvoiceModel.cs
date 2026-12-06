@@ -28,6 +28,7 @@ internal static class InvoiceModel
         issuance.HasOne<Prebill>().WithMany().HasForeignKey(i => i.PrebillId).OnDelete(DeleteBehavior.Restrict);
         issuance.HasIndex(i => new { i.PrebillId, i.CreatedAt });
         issuance.HasIndex(i => i.RequestId);
+        issuance.HasIndex(i => i.EndedAt); // the integrity check's window (billing-integrity-check.md §4)
         // Invoices from Draft Invoices (plan step 4d) reuse the Drafts' Issuance's rows: read by key from the unit's own Issuance. EF gives
         // the foreign key its index (ix_issuance_amounts_issuance_id), which the delete of a Drafts' Issuance needs.
         issuance.HasOne<Issuance>().WithMany().HasForeignKey(i => i.AmountsIssuanceId).OnDelete(DeleteBehavior.Restrict);
@@ -153,6 +154,7 @@ internal static class InvoiceModel
         invoice.HasIndex(i => new { i.DueDate, i.Id });
         invoice.HasIndex(i => new { i.Number, i.Id }); // the list sorted by number (§3.4.5), keyset
         invoice.HasIndex(i => new { i.PrebillId, i.Number });
+        invoice.HasIndex(i => i.CanceledAt); // the integrity check's window of cancellations (billing-integrity-check.md §4)
         // One Invoice per Payor of an Issuance: never fires (the header lock and state hold any second issue), a structural guard.
         invoice.HasIndex(i => new { i.IssuanceId, i.PayorPosition }).IsUnique();
         invoice.HasIndex(i => i.LegacyKey).IsUnique(); // the history Pre-load (plan step 9); a platform Invoice has none (NULLs never collide on either database)

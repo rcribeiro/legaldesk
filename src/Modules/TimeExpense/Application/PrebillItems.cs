@@ -326,6 +326,20 @@ internal sealed class PrebillItems(
         return await PrebillEntryEdits.ApplyAsync(context.Context, edit, increment, justifyCuts, ct);
     }
 
+    public async Task<IReadOnlyList<PrebillEntryBilling>> BillingStatesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(ids.Count, 1_000);
+        var states = new List<PrebillEntryBilling>(ids.Count);
+        foreach (var chunk in ids.Distinct().Chunk(QueryableIn.ChunkSize))
+        {
+            var rows = await db.TimeEntries.AsNoTracking().Where(e => chunk.Contains(e.Id))
+                .Select(e => new { e.Id, e.BillingStatus, e.InvoiceRef }).ToListAsync(ct);
+            states.AddRange(rows.Select(e => new PrebillEntryBilling(e.Id, e.BillingStatus.ToString(), e.InvoiceRef)));
+        }
+
+        return states;
+    }
+
     public async Task<IReadOnlyDictionary<Guid, PrebillTotalEditFacts>> TotalEditFactsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
         var facts = new Dictionary<Guid, PrebillTotalEditFacts>(ids.Count);

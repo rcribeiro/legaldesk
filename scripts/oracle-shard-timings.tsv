@@ -18,6 +18,7 @@ BillableMinutesMigrationTests	71
 BillableTimeTests	0
 BillingArrangementApiTests	623
 BillingArrangementCoverageApiTests	649
+BillingIntegrityCheckTests	120
 BillingIssueApiTests	184
 BillingPreloadIssuesTests	33
 BillingReadGateTests	81

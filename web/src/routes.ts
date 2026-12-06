@@ -54,6 +54,7 @@ export const PAGES = {
   "/settings": "features/tenant-settings/settings-page",
   "/firm-holidays": "features/firm-holidays/firm-holidays-page",
   "/invoice-series": "features/invoice-series/invoice-series-page",
+  "/billing-integrity": "features/billing-integrity/billing-integrity-page",
   "/indicators": "features/indicators/indicators-page",
   "/reference-lists": "features/reference-lists/reference-lists-page",
   "/preferences/notifications": "features/notifications/notification-preferences-page",

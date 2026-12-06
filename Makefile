@@ -49,7 +49,7 @@ SLOT = $(if $(CI),,$(if $(shell command -v flock 2>/dev/null),mkdir -p $(dir $(D
 # The docs generators (db-diagram, docs-index) need only Node: use the host's when it has one, else the dev container's.
 NODE = $(if $(shell command -v node 2>/dev/null),node,$(TOOL) node)
 
-.PHONY: tilt db-diagram docs-index mutation test-shard test-web test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
+.PHONY: tilt db-diagram docs-index integrity-check mutation test-shard test-web test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -86,6 +86,9 @@ down: ## Stop every service (keeps data)
 
 logs: ## Follow service logs (make logs s=api for one service)
 	$(COMPOSE) logs -f --tail 100 $(s)
+
+integrity-check: ## Run the nightly billing integrity check now: make integrity-check [TENANT=slug] (read-only; docs/specs/billing-integrity-check.md)
+	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- integrity-check $(TENANT)
 
 migrate: ## Apply every module's migrations to every Tenant schema
 	$(COMPOSE) exec -T api dotnet run --no-build -c $(or $(APP_CONFIG),Debug) --no-launch-profile --project src/Host.Api -- migrate
