@@ -6,7 +6,7 @@
 #   keeps the cheap ones cheap.
 # - "Feature Guides" always runs and also classifies the PR's files (merge commit vs its base):
 #     docs only (docs/**, *.md outside web/)       -> guide check only; the other jobs are skipped
-#     web/**                                       -> + make lint test e2e (lint, web unit tests, e2e; no backend tests)
+#     web/**                                       -> + make lint test-web and make lint test e2e (the e2e stack); no backend tests
 #     src/**, tests/**, infra/**, *.props, sln,    -> + make lint test e2e, the PostgreSQL and the Oracle shards
 #     global.json, .config/**, Makefile, compose.yaml, .github/workflows/**
 #     anything else                                -> + make lint test e2e and the backend shards (when in doubt, test)
@@ -134,12 +134,61 @@ jobs:
           compression-level: 0 # already zstd
           retention-days: 1
 
+  lint:
+    # `make lint` (dotnet format, ESLint, Prettier, the agent-model hook test) and the web unit tests: they need a restore, not
+    # the build, so they run beside it and a web-only change no longer waits for lint before the e2e stack starts.
+    name: make lint test-web
+    needs: feature-guides
+    if: ${{ !cancelled() && needs.feature-guides.outputs.code == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.1
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Restore the NuGet cache
+        id: nuget
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/nuget
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '.config/dotnet-tools.json', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore tools and packages
+        run: |
+          dotnet tool restore
+          dotnet restore LegalDesk.sln
+          npm --prefix web ci --no-audit --no-fund
+
+      - name: Save the NuGet cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.nuget.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/nuget
+          key: ${{ steps.nuget.outputs.cache-primary-key }}
+
+      - name: Lint
+        run: make lint
+
+      - name: Web unit tests
+        run: make test-web
+
   build-test:
     name: make lint test e2e
     needs: [feature-guides, build]
     if: ${{ !cancelled() && needs.feature-guides.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
-    # Lint + web unit tests + stack + e2e. The PostgreSQL backend tests run in the backend-postgres shards below, in
+    # The stack + e2e (lint and the web unit tests are the job above; this job keeps its old name, "make lint test e2e", because
+    # the merge watcher and branch protection count it). The PostgreSQL backend tests run in the backend-postgres shards below, in
     # parallel (unsharded, lint + tests + e2e passed 45 minutes on 2026-12-03 and cancelled e2e on every PR).
     timeout-minutes: 30
     env:
@@ -173,18 +222,8 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '.config/dotnet-tools.json', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      - name: Restore tools and packages
-        run: |
-          dotnet tool restore
-          dotnet restore LegalDesk.sln
-          npm --prefix web ci --no-audit --no-fund
-
-      - name: Save the NuGet cache (main only)
-        if: github.ref == 'refs/heads/main' && steps.nuget.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/nuget
-          key: ${{ steps.nuget.outputs.cache-primary-key }}
+      - name: Restore the web packages
+        run: npm --prefix web ci --no-audit --no-fund
 
       - name: Restore Playwright's Chromium
         id: playwright-version
@@ -198,12 +237,6 @@ jobs:
 
       - name: Install Playwright's Chromium and system packages in the background
         run: (npx --prefix web playwright install --with-deps chromium > /tmp/playwright.log 2>&1; echo $? > /tmp/playwright.rc) &
-
-      - name: Lint
-        run: make lint
-
-      - name: Web unit tests
-        run: make test-web
 
       - name: Wait for the background image pull and Playwright install
         run: |
