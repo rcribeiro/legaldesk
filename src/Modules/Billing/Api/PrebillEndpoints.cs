@@ -196,6 +196,10 @@ internal static class PrebillEndpoints
             var outcome = await service.StartAsync(request, Actor(http, access), access.ActiveProfile?.Id, http.Request.Headers["Idempotency-Key"].FirstOrDefault(), ct);
             return BatchHttp(outcome, accepted: true);
         }).RequirePermission(Permissions.PrebillBatchesRun);
+        // Whether a batch may start now (ADR-0060 §3): { refusal: null } or { refusal: { code, message } }, the rule POST applies.
+        batches.MapGet("/readiness", async (PrebillBatchService service, CancellationToken ct) =>
+            Results.Ok(new { refusal = await service.RefusalAsync(ct) is { } r ? new { code = r.Code, message = r.Message } : null }))
+            .RequirePermission(Permissions.PrebillBatchesRun);
         // The User's batches, or everyone's with prebill-batches.view-all and everyone=true (ADR-0047 §14).
         batches.MapGet("/", async (string? tab, bool? everyone, string? after, int? pageSize, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
             Results.Ok(await service.ListAsync(tab, everyone ?? false, after, pageSize ?? 25, await ActorAsync(http), ct)))
@@ -203,8 +207,9 @@ internal static class PrebillEndpoints
         batches.MapGet("/{id:guid}", async (Guid id, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
             await service.GetAsync(id, await ActorAsync(http), ct) is { } batch ? Results.Ok(batch) : Results.NotFound())
             .RequireAuthorization();
-        batches.MapGet("/{id:guid}/units", async (Guid id, PrebillUnitOutcome? outcome, string? after, int? pageSize, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
-            await service.UnitsAsync(id, outcome, after, pageSize ?? 50, await ActorAsync(http), ct) is { } page ? Results.Ok(page) : Results.NotFound())
+        batches.MapGet("/{id:guid}/units", async (
+                Guid id, PrebillUnitOutcome? outcome, string? after, int? pageSize, bool? withoutReviewer, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
+            await service.UnitsAsync(id, outcome, after, pageSize ?? 50, await ActorAsync(http), ct, withoutReviewer == true) is { } page ? Results.Ok(page) : Results.NotFound())
             .RequireAuthorization();
         batches.MapPost("/{id:guid}/cancel", async (Guid id, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
             BatchHttp(await service.CancelAsync(id, await ActorAsync(http), ct))).RequirePermission(Permissions.PrebillBatchesRun);

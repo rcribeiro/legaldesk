@@ -127,6 +127,19 @@
           "optional": true
         },
         {
+          "target": "[data-tour='settings-prebill-review']",
+          "title": {
+            "pt-BR": "Revisão de pré-faturas",
+            "en": "Pre-bill review",
+            "es": "Revisión de prefacturas"
+          },
+          "body": {
+            "pt-BR": "O revisor padrão revisa os casos em que ninguém mais pode revisar. Defina-o antes da primeira pré-fatura: sem ele, a geração é recusada.",
+            "en": "The default reviewer reviews the matters nobody else may review. Set it before the first pre-bill: without it, generation is refused.",
+            "es": "El revisor predeterminado revisa los asuntos que nadie más puede revisar. Defínelo antes de la primera prefactura: sin él, la generación se rechaza."
+          }
+        },
+        {
           "target": "[data-tour='settings-invoices']",
           "title": {
             "pt-BR": "Faturas",

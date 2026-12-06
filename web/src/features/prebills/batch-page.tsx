@@ -23,6 +23,7 @@ import {
   type PrebillUnit,
   type PrebillUnitOutcome,
   type PrebillUnitPage,
+  withoutReviewerPath,
 } from "./api";
 import { prebillMessages } from "./messages";
 import { useGet } from "./use-get";
@@ -261,6 +262,16 @@ function BatchView({ id }: { id: string }) {
         </p>
       )}
 
+      {(b.sectionsWithoutReviewer ?? 0) > 0 && (
+        <p
+          role="status"
+          data-tour="batch-without-reviewer"
+          className="rounded-sm border border-[var(--ds-border-warning-base)] bg-[var(--ds-background-warning-emphasis)] p-3 text-sm text-[var(--ds-foreground-warning)]"
+        >
+          {format(m.withoutReviewer, { count: count(b.sectionsWithoutReviewer ?? 0) })}
+        </p>
+      )}
+
       <div className="flex flex-wrap gap-3 text-sm">
         <Link to={`/prebills?state=All&batchId=${b.id}`} className="text-[var(--ds-foreground-brand)] hover:underline">
           <Icon name="receipt_long" size="sm" /> {m.viewPrebills}
@@ -400,6 +411,15 @@ function UnitRow({
             className={`${link} block`}
           >
             {format(m.unitIssues, { count: count(unit.issues) })}
+          </Link>
+        )}
+        {(unit.sectionsWithoutReviewer ?? 0) > 0 && unit.prebillId && (
+          <Link
+            to={withoutReviewerPath(unit.prebillId)}
+            className={`${link} block`}
+            data-testid="unit-without-reviewer"
+          >
+            {format(m.unitWithoutReviewer, { count: count(unit.sectionsWithoutReviewer ?? 0) })}
           </Link>
         )}
         {unit.otherBatchId && (

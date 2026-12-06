@@ -21,6 +21,7 @@ import {
   type FlowStep,
   type PrebillSectionRow,
   type PrebillState,
+  type ReviewerOrigin,
   type SectionAction,
   type SectionReview,
 } from "./api";
@@ -54,6 +55,7 @@ export function SectionBar({
   onStale,
   navButton,
   editTotal,
+  origin,
 }: {
   prebillId: string;
   prebillState: PrebillState;
@@ -73,6 +75,8 @@ export function SectionBar({
   navButton?: ReactNode;
   /** Mais › Editar total do caso… (docs/specs/prebill-review.md §3.5): its label, why not (undefined: allowed) and how to open it. */
   editTotal?: { label: string; why?: string; onOpen: () => void };
+  /** Where the flow came from at generation (ADR-0060); no chip for the Matter's own route or none. */
+  origin?: ReviewerOrigin;
 }) {
   const api = useApiClient();
   const { m: w, format } = useI18n(workspaceMessages);
@@ -214,6 +218,17 @@ export function SectionBar({
             </li>
           ))}
         </ol>
+        {origin && origin !== "Matter" && origin !== "None" && (
+          <span
+            className="rounded-sm border px-1.5 py-0.5 text-xs text-muted-foreground"
+            title={w.originHelp}
+            aria-label={`${w.originLabel}: ${w[`origin${origin}`]}`}
+            data-testid="section-reviewer-origin"
+            data-tour="workspace-reviewer-origin"
+          >
+            {w[`origin${origin}`]}
+          </span>
+        )}
         <div
           className="ml-auto flex flex-wrap items-center gap-1.5"
           role="group"

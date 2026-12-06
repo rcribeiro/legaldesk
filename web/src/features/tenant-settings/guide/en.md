@@ -93,6 +93,12 @@ In a firm that used SISJURI, both came from SISJURI's preferences (days ahead of
 
 **Generate pre-bills at a used-up cap** (off by default): on a capped hourly arrangement whose overall cap is fully billed (or reserved by open pre-bills), when on, the pre-bill comes out at zero, with an **Amount over the overall cap** line taking off the fees, and the time becomes billed; when off, the arrangement gets the issue **Fee cap used up** and the time stays unbilled. In a firm that used SISJURI, it came from SISJURI's preference to issue pre-bills when the total cap is exceeded.
 
+## Pre-bill review
+
+The **default pre-bill reviewer** reviews a matter on a pre-bill when nobody else may review it. At generation, each matter goes to the first who may review pre-bills, in this order: the matter reviewer, the responsible attorney and the matter's additional reviewers; the parent matter (for a child matter); the client's responsible attorney; and, last, this default reviewer. Only active timekeepers with a user whose profile has **Review my matters on prebills** or **Review any prebill** can be chosen.
+
+**It is required before the first pre-bill.** While it is not set, pre-bill generation is refused, with a message that points here. That way no matter is left without someone who may review it. It can be replaced but not removed. If the default reviewer loses the permission or leaves the firm, they stay saved and the screen shows a warning, but they count as not set: pre-bill generation is refused until you choose someone else.
+
 ## Invoices
 
 **Default due date** (in reais and in a foreign currency, 30 days by default): for a payor with no payment terms of its own, the arrangement's or the client's, the invoice is due that many calendar days after the invoice date, on the next business day. A client can have its own days, in reais and in a foreign currency, on its **Payment terms** card; the invoice's currency picks which. In a firm that used SISJURI, both come from SISJURI's suggested due date preferences, the firm's and each client's.

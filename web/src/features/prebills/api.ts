@@ -303,7 +303,12 @@ export type PrebillSectionDetail = {
   returnedAt: string | null;
   /** Every line of the section, non-billable ones included: the lines grid's length. */
   lineRows: number;
+  /** Where the flow came from at generation (ADR-0060): the first source that gave someone who may review. */
+  reviewerOrigin?: ReviewerOrigin;
 };
+
+/** Where a section's reviewer flow came from (glossary: Reviewer Origin; ADR-0060). */
+export type ReviewerOrigin = "Matter" | "ParentMatter" | "Arrangement" | "Client" | "FirmDefault" | "None";
 
 /** The sections per state on the summary (prebill-review §3.15 cards). */
 export type SectionCounts = {
@@ -639,6 +644,8 @@ export type PrebillBatch = {
   weight: number;
   weightDone: number;
   notCoveredIssues: number;
+  /** Sections of this batch's Pre-bills that reached nobody who may review (ADR-0060 §3). */
+  sectionsWithoutReviewer?: number;
 };
 
 export type PrebillBatchRow = Pick<
@@ -680,6 +687,8 @@ export type PrebillUnit = {
   errorCode: string | null;
   note: string | null;
   issues: number;
+  /** Sections of this unit's Pre-bill that reached nobody who may review (ADR-0060 §3). */
+  sectionsWithoutReviewer?: number;
   finishedAt: string | null;
 };
 
@@ -1065,4 +1074,17 @@ export function patchNav(nav: SectionNav, matterId: string, review: SectionRevie
       return { ...r, state: review.state, reviewerId: review.reviewerId, mine };
     }),
   };
+}
+
+/** Why a Pre-bill Batch would be refused now (ADR-0060 §3), the rule POST /api/prebill-batches applies; null when it may start. */
+export type BatchReadiness = {
+  refusal: { code: "default-reviewer-required" | "default-reviewer-ineligible" | string; message: string } | null;
+};
+
+/**
+ * The Pre-bill on Casos filtered by Sem revisor (ADR-0060 §3), from a batch's unit. `view=all` keeps a User who reviews a section of
+ * that Pre-bill on the list instead of landing on their own section.
+ */
+export function withoutReviewerPath(prebillId: string): string {
+  return `/prebills/${prebillId}?view=all&show=matters&reviewer=none`;
 }

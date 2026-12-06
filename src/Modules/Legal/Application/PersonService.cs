@@ -361,9 +361,10 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
                 .OrderBy(r => r.MatterId).ThenBy(r => r.Position).ThenBy(r => r.ProfessionalId) // the stored order (prebill-review.md §3.2)
                 .Select(r => new { r.MatterId, r.ProfessionalId }).ToListAsync(ct)).ToLookup(r => r.MatterId, r => r.ProfessionalId);
             foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id))
-                .Select(m => new { m.Id, m.Code, m.ClientId, m.ResponsiblePartnerId, m.ReviewerProfessionalId }).ToListAsync(ct))
+                .Select(m => new { m.Id, m.Code, m.ClientId, m.ResponsiblePartnerId, m.ReviewerProfessionalId, m.ParentMatterId }).ToListAsync(ct))
             {
-                result[m.Id] = new MatterReviewers(m.Id, m.Code, m.ClientId, m.ResponsiblePartnerId, m.ReviewerProfessionalId, others[m.Id].ToList());
+                result[m.Id] = new MatterReviewers(
+                    m.Id, m.Code, m.ClientId, m.ResponsiblePartnerId, m.ReviewerProfessionalId, others[m.Id].ToList(), m.ParentMatterId);
             }
         }
 
@@ -441,9 +442,9 @@ internal sealed class ClientDirectory(LegalDbContext db) : IClientDirectory
         var result = new Dictionary<Guid, ClientSummary>();
         foreach (var chunk in ids.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
         {
-            foreach (var c in await db.Clients.AsNoTracking().Where(c => chunk.Contains(c.Id)).Select(c => new { c.Id, c.Code, c.Person.Name, c.PersonId }).ToListAsync(ct))
+            foreach (var c in await db.Clients.AsNoTracking().Where(c => chunk.Contains(c.Id)).Select(c => new { c.Id, c.Code, c.Person.Name, c.PersonId, c.ResponsiblePartnerId }).ToListAsync(ct))
             {
-                result[c.Id] = new ClientSummary(c.Id, c.Code, c.Name, c.PersonId);
+                result[c.Id] = new ClientSummary(c.Id, c.Code, c.Name, c.PersonId, c.ResponsiblePartnerId);
             }
         }
 

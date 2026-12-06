@@ -48,7 +48,11 @@ internal static class PrebillModel
         prebill.HasIndex(p => new { p.BillingAttorneyId, p.GeneratedAt, p.Id });
 
         var section = modelBuilder.Entity<PrebillMatter>();
-        section.ToTable(context.PortableTable("prebill_matter"), t => t.HasAllowedValues<PrebillSectionState>(context, "state"));
+        section.ToTable(context.PortableTable("prebill_matter"), t =>
+        {
+            t.HasAllowedValues<PrebillSectionState>(context, "state");
+            t.HasAllowedValues<ReviewerOrigin>(context, "reviewer_origin");
+        });
         section.Property(s => s.Id).ValueGeneratedNever();
         section.HasOne<Prebill>().WithMany().HasForeignKey(s => s.PrebillId).OnDelete(DeleteBehavior.Cascade);
         section.HasIndex(s => new { s.PrebillId, s.Position }).IsUnique();
@@ -58,6 +62,7 @@ internal static class PrebillModel
         section.HasIndex(s => new { s.PrebillId, s.State });
         section.HasIndex(s => new { s.ReviewerProfessionalId, s.State, s.PrebillId });
         section.Property(s => s.ReviewerFlow).HasMaxLength(PrebillMatter.FlowMaxLength); // null: nobody (Oracle keeps no empty strings)
+        section.Property(s => s.ReviewerOrigin).HasConversion<string>().HasMaxLength(20); // ADR-0060
         section.Ignore(s => s.IsOpen);
         section.Property(s => s.ConcludedBy).HasMaxLength(200);
         section.Property(s => s.Restriction).HasMaxLength(PrebillMatter.TextMaxLength);

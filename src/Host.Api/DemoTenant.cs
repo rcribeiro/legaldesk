@@ -124,6 +124,12 @@ internal static class DemoTenant
 
         var carla = professionals["carla.partner"];
 
+        // Carla is the Default Pre-bill Reviewer (ADR-0060): required before a batch, and the reviewer of sections nobody else may review.
+        foreach (var problem in await billing.EnsureDefaultPrebillReviewerAsync(carla, ct))
+        {
+            log?.LogWarning("Demo seed: the default prebill reviewer was not set ({Problem}).", problem);
+        }
+
         // Two Clients with two Matters each; Carla is the Responsible Partner of three.
         var horizonte = await legal.EnsureClientAsync("Construtora Horizonte Exemplo Ltda.", "990000010001", carla, OpenedOn, ct);
         var aurora = await legal.EnsureClientAsync("Distribuidora Aurora Exemplo Ltda.", "990000020001", carla, OpenedOn, ct);

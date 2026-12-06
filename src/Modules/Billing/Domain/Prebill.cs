@@ -73,6 +73,32 @@ public static class PrebillStates
         openSections > 0 ? PrebillState.InReview : restrictedSections > 0 ? PrebillState.ReviewedWithRestrictions : PrebillState.Reviewed;
 }
 
+/// <summary>
+/// Where a section's reviewer flow came from at generation (glossary: Reviewer Origin; ADR-0060 §2; prebill-review.md §3.2.1): the
+/// first source that gave someone who may review.
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ReviewerOrigin>))]
+public enum ReviewerOrigin
+{
+    /// <summary>The Matter's route: Matter Reviewer, Responsible Partner, Other Reviewers.</summary>
+    Matter,
+
+    /// <summary>A child Matter's parent Matter's route.</summary>
+    ParentMatter,
+
+    /// <summary>The Pre-bill Reviewers of the Billing Arrangement whose Pre-bill it is.</summary>
+    Arrangement,
+
+    /// <summary>The Client's Responsible Partner.</summary>
+    Client,
+
+    /// <summary>The Default Pre-bill Reviewer (Tenant Setting <c>billing.defaultPrebillReviewerId</c>).</summary>
+    FirmDefault,
+
+    /// <summary>Nobody: <i>Sem revisor</i>.</summary>
+    None,
+}
+
 /// <summary>Where one Matter section of a Pre-bill stands in its review (docs/specs/prebill-review.md §3.2; LegalDesk 12 <c>FAT_PREFATURA_CASO</c>).</summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PrebillSectionState>))]
 public enum PrebillSectionState
@@ -416,13 +442,16 @@ public sealed class PrebillMatter
 
     /// <summary>
     /// The ordered reviewer flow (prebill-review §3.2; LegalDesk 12 <c>FAT_PREFATURA_REVISORES.ORDEM</c>): Professionals' ids ("N"
-    /// format), comma-separated, copied at generation from the Matter's route (Responsible Partner, Matter Reviewer, Other Reviewers in
-    /// their order), only those with a User. Delegating replaces the current step's reviewer, as LegalDesk 12 does.
+    /// format), comma-separated, copied at generation from the first source of ADR-0060 that gives someone who may review (the Matter's
+    /// route: Matter Reviewer, Responsible Partner, Other Reviewers in their order), only those with a User who may review. Delegating replaces the current step's reviewer, as LegalDesk 12 does.
     /// </summary>
     public string? ReviewerFlow { get; private set; }
 
     /// <summary>The flow's current step (from 0); meaningless when the flow is empty.</summary>
     public int ReviewerStep { get; private set; }
+
+    /// <summary>Where the flow came from at generation (ADR-0060); delegations and second reviews don't change it.</summary>
+    public ReviewerOrigin ReviewerOrigin { get; private set; } = ReviewerOrigin.None;
 
     public PrebillSectionState State { get; private set; }
     public string? ConcludedBy { get; private set; }
@@ -460,9 +489,10 @@ public sealed class PrebillMatter
 
     public const int TextMaxLength = 2000;
 
-    /// <summary>Generation: the flow, its first step as Section Reviewer.</summary>
-    internal void AssignFlow(IReadOnlyList<Guid> flow)
+    /// <summary>Generation: the flow, its first step as Section Reviewer, and where it came from (none when empty).</summary>
+    internal void AssignFlow(IReadOnlyList<Guid> flow, ReviewerOrigin origin)
     {
+        ReviewerOrigin = flow.Count == 0 ? ReviewerOrigin.None : origin;
         ReviewerFlow = FlowText(flow);
         ReviewerStep = 0;
         ReviewerProfessionalId = flow.Count == 0 ? null : flow[0];

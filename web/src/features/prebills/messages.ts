@@ -88,6 +88,10 @@ export const prebillMessages = defineMessages({
     start: "Gerar",
     started: "Lote {number} iniciado. Acompanhe o andamento abaixo.",
     inBatch: "Esta regra já está em um lote em andamento.",
+    defaultReviewerRequired:
+      "Antes da primeira pré-fatura, um administrador precisa definir o revisor padrão de pré-faturas em Administração › Configurações › Revisão de pré-faturas. Ele revisa os casos em que ninguém mais pode revisar.",
+    defaultReviewerIneligible:
+      "O revisor padrão de pré-faturas não pode mais revisar (inativo, sem usuário ou sem a permissão de revisar pré-faturas). Um administrador precisa escolher outro em Administração › Configurações › Revisão de pré-faturas.",
     seeBatch: "Ver o lote",
     noArrangementsView: "Seu perfil não permite buscar regras de faturamento",
     chooseOne: "Escolha ao menos uma regra ou cliente.",
@@ -304,6 +308,9 @@ export const prebillMessages = defineMessages({
     unitFinished: "Fim",
     prebillLink: "Pré-fatura {number}",
     unitIssues: "{count} pendências",
+    unitWithoutReviewer: "{count} casos sem revisor",
+    withoutReviewer:
+      "{count} casos das pré-faturas deste lote ficaram sem revisor: ninguém da regra de quem revisa pode revisar pré-faturas. Abra cada pré-fatura pelo link na linha e escolha um revisor, ou revise o revisor padrão em Configurações.",
     unitError: "Erro técnico ({code}). Use Reprocessar falhas.",
     unitNoCharge: "Regra sem cobrança",
     unitBillingStopped: "Cobrança de honorários encerrada na regra",
@@ -413,6 +420,10 @@ export const prebillMessages = defineMessages({
     start: "Generate",
     started: "Batch {number} started. Follow its progress below.",
     inBatch: "This arrangement is already in a running batch.",
+    defaultReviewerRequired:
+      "Before the first pre-bill, an administrator must set the default pre-bill reviewer in Administration › Settings › Pre-bill review. They review the matters nobody else may review.",
+    defaultReviewerIneligible:
+      "The default pre-bill reviewer can no longer review (inactive, without a user, or without the permission to review pre-bills). An administrator must choose another in Administration › Settings › Pre-bill review.",
     seeBatch: "View the batch",
     noArrangementsView: "Your profile can't search billing arrangements",
     chooseOne: "Choose at least one arrangement or client.",
@@ -630,6 +641,9 @@ export const prebillMessages = defineMessages({
     unitFinished: "Ended",
     prebillLink: "Pre-bill {number}",
     unitIssues: "{count} billing issues",
+    unitWithoutReviewer: "{count} matters with no reviewer",
+    withoutReviewer:
+      "{count} matters on this batch's pre-bills have no reviewer: nobody among those who would review may review pre-bills. Open each pre-bill from its row's link and choose a reviewer, or check the default reviewer in Settings.",
     unitError: "Technical error ({code}). Use Re-run failed.",
     unitNoCharge: "No-charge arrangement",
     unitBillingStopped: "Fee billing stopped on the arrangement",
@@ -739,6 +753,10 @@ export const prebillMessages = defineMessages({
     start: "Generar",
     started: "Lote {number} iniciado. Sigue su avance abajo.",
     inBatch: "Este acuerdo ya está en un lote en curso.",
+    defaultReviewerRequired:
+      "Antes de la primera prefactura, un administrador debe definir el revisor predeterminado de prefacturas en Administración › Configuración › Revisión de prefacturas. Revisa los asuntos que nadie más puede revisar.",
+    defaultReviewerIneligible:
+      "El revisor predeterminado de prefacturas ya no puede revisar (inactivo, sin usuario o sin el permiso de revisar prefacturas). Un administrador debe elegir otro en Administración › Configuración › Revisión de prefacturas.",
     seeBatch: "Ver el lote",
     noArrangementsView: "Tu perfil no permite buscar acuerdos de facturación",
     chooseOne: "Elige al menos un acuerdo o cliente.",
@@ -957,6 +975,9 @@ export const prebillMessages = defineMessages({
     unitFinished: "Fin",
     prebillLink: "Prefactura {number}",
     unitIssues: "{count} pendientes",
+    unitWithoutReviewer: "{count} asuntos sin revisor",
+    withoutReviewer:
+      "{count} asuntos de las prefacturas de este lote quedaron sin revisor: nadie de quienes revisarían puede revisar prefacturas. Abre cada prefactura desde el enlace de su fila y elige un revisor, o revisa el revisor predeterminado en Configuración.",
     unitError: "Error técnico ({code}). Usa Reprocesar fallidos.",
     unitNoCharge: "Acuerdo sin cobro",
     unitBillingStopped: "Facturación de honorarios suspendida en el acuerdo",

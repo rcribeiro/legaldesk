@@ -23,6 +23,7 @@ import { ReminderSettings } from "./reminder-settings";
 import { CutoffSettings, type SettingsResponse } from "./cutoff-settings";
 import { tenantSettingsMessages } from "./messages";
 import { NumberingSettings } from "./numbering-settings";
+import { PrebillReviewSettings } from "./prebill-review-settings";
 import { ValuationSettings } from "./valuation-settings";
 
 const INCREMENT = "timeExpense.billingIncrementMinutes";
@@ -289,6 +290,7 @@ export function SettingsPage() {
       <IndicatorSettings settings={loaded} onSaved={apply} />
       <FixedFeeSettings settings={loaded} onSaved={apply} />
       <CapSettings settings={loaded} onSaved={apply} />
+      <PrebillReviewSettings settings={loaded} onSaved={apply} />
       <InvoiceSettings settings={loaded} onSaved={apply} />
       <NumberingSettings settings={loaded} onSaved={apply} />
       <ValuationSettings settings={loaded} onSaved={apply} />

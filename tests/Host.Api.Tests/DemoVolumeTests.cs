@@ -51,12 +51,15 @@ public sealed class DemoVolumeTests(DatabaseFixture database)
             Assert.Contains(prebills, p => p.Total == 80_000m); // the Valor mínimo tops the month up
             Assert.Contains(prebills, p => p.LineCount == 520); // 400 of the month and 120 deferred into it; 40 still deferred
 
-            // Section Reviewers from the Matters: Carla, Marina and Lucas each review sections of the volume Pre-bill; one in ten has none.
+            // Section Reviewers from the Matters: Carla, Marina and Lucas each review sections of the volume Pre-bill; one in ten has nobody
+            // on its route and goes to the Default Pre-bill Reviewer, Carla (ADR-0060), so none is Sem revisor.
             // Bruno (Advogado) is on routes too but no longer reviews: no Profile of his grants prebills.review-own (owner decision 2026-12-04).
             var reviewers = await billing.PrebillMatters.AsNoTracking().Where(m => m.PrebillId == volume.Id).GroupBy(m => m.ReviewerProfessionalId)
                 .Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
-            Assert.Equal(4, reviewers.Count);
-            Assert.Equal(profile.Matters / 10, reviewers.Single(r => r.Key == null).Count);
+            Assert.Equal(3, reviewers.Count);
+            Assert.DoesNotContain(reviewers, r => r.Key == null);
+            Assert.Equal(profile.Matters / 10, await billing.PrebillMatters.AsNoTracking()
+                .CountAsync(m => m.PrebillId == volume.Id && m.ReviewerOrigin == ReviewerOrigin.FirmDefault, ct));
 
             // The seeded valuations are the engine's own: a full revaluation (the nightly check) changes none and flags no Pre-bill.
             var bulk = await time.TimeEntries.AsNoTracking().Where(e => e.CreatedBy == TimeExpenseDemoData.VolumeAuthor).Select(e => e.Id).ToListAsync(ct);

@@ -340,6 +340,25 @@ public sealed class BillingDemoData(IServiceProvider services)
         public bool Billable { get; init; }
     }
 
+    /// <summary>
+    /// Names the Default Pre-bill Reviewer (ADR-0060) where the Tenant has none yet, so Pre-bill Batches may start and no demo section is
+    /// left <i>Sem revisor</i>. Returns the problems when the Professional may not review (the caller logs them).
+    /// </summary>
+    public async Task<IReadOnlyList<string>> EnsureDefaultPrebillReviewerAsync(Guid professionalId, CancellationToken ct)
+    {
+        var settings = services.GetRequiredService<LegalDesk.Platform.Configuration.Contracts.ITenantSettings>();
+        if ((await settings.GetAsync(ct)).Id(LegalDesk.Modules.Billing.Application.Prebills.PrebillReviewerSettings.DefaultReviewer) is not null)
+        {
+            return [];
+        }
+
+        var change = await settings.ChangeAsync(null, new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.Ordinal)
+        {
+            [LegalDesk.Modules.Billing.Application.Prebills.PrebillReviewerSettings.DefaultReviewer] = LegalDesk.Platform.Configuration.Contracts.TenantSettingValues.ToJson(professionalId),
+        }, Seed.Login, "Demonstração: revisor padrão de pré-faturas", ct);
+        return change.Problems.Select(p => $"{p.Code}: {p.Message}").ToList();
+    }
+
     /// <summary>The open (in review) Pre-bills of these arrangements: how a re-run of the volume seed knows what it already made.</summary>
     public async Task<IReadOnlyList<DemoPrebill>> OpenPrebillsAsync(IReadOnlyCollection<Guid> arrangementIds, CancellationToken ct) =>
         await Db.Prebills.AsNoTracking().Where(p => arrangementIds.Contains(p.ArrangementId) && p.State == PrebillState.InReview).OrderBy(p => p.Number)

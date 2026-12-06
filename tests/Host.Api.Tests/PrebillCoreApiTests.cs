@@ -591,6 +591,7 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         }
 
         var admin = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        await PrebillDefaultReviewer.SetAsync(admin, ct); // required before a Pre-bill Batch (ADR-0060 §3)
         var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
         string Profile(string key) => (string)profiles.Single(p => (string?)p!["builtInKey"] == key)!["id"]!;
         await admin.PutAsJsonAsync("/api/access/users/fabio.billing/profiles", new { profileIds = new[] { Profile(BuiltInProfiles.BillingClerk) } }, ct).OkAsync(ct);

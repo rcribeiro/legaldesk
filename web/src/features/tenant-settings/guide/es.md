@@ -93,6 +93,12 @@ En un estudio que usaba SISJURI, ambos vinieron de las preferencias de SISJURI (
 
 **Emitir prefacturas con el tope agotado** (desactivado por defecto): en un acuerdo por hora con tope general ya facturado por completo (o reservado en prefacturas abiertas), activado, la prefactura sale en cero, con la línea **Excedente del tope del contrato** quitando los honorarios, y las horas quedan facturadas; desactivado, el acuerdo queda con la pendiente **Tope del contrato agotado** y las horas siguen por facturar. En un estudio que usaba SISJURI, viene de la preferencia de emitir prefacturas con el tope total excedido.
 
+## Revisión de prefacturas
+
+El **revisor predeterminado de prefacturas** revisa el asunto de una prefactura cuando nadie más puede revisarlo. Al generar, cada asunto va al primero que puede revisar prefacturas, en este orden: el revisor del asunto, el socio responsable y los otros revisores del asunto; el asunto padre (para un asunto hijo); el socio responsable del cliente; y, por último, este revisor predeterminado. Solo se pueden elegir profesionales activos con usuario cuyo perfil tiene **Revisar mis asuntos en prefacturas** o **Revisar cualquier prefactura**.
+
+**Es obligatorio antes de la primera prefactura.** Mientras no esté definido, la generación de prefacturas se rechaza, con un mensaje que trae aquí. Así ningún asunto queda sin alguien que pueda revisarlo. Se puede cambiar, pero no quitar. Si el revisor predeterminado pierde el permiso o deja el estudio, sigue guardado y la pantalla muestra un aviso, pero cuenta como no definido: la generación de prefacturas se rechaza hasta que elijas a otro.
+
 ## Facturas
 
 **Vencimiento estándar** (en reales y en moneda extranjera, 30 días por defecto): para un pagador sin condiciones de pago propias, del acuerdo o del cliente, la factura vence esa cantidad de días corridos después de la emisión, el siguiente día hábil. Un cliente puede tener sus propios días, en reales y en moneda extranjera, en la tarjeta **Condiciones de pago**; la moneda de la factura elige cuál vale. En un estudio que usaba SISJURI, ambos vienen de las preferencias de vencimiento sugerido, del estudio y de cada cliente.

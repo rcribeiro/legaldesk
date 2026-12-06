@@ -38,6 +38,7 @@ import {
   type EditChoices,
   type NavSegment,
   type Prebill,
+  type BatchReadiness,
   type PrebillBatch,
   type PrebillLine,
   type PrebillPage as PrebillListPage,
@@ -607,6 +608,20 @@ export function PrebillPage() {
     navigate(`/prebills/${other.id}`);
   }
 
+  // ADR-0060 §3: the new batch would be refused without a Default Pre-bill Reviewer who may review, so ask before cancelling anything.
+  async function askRegenerate() {
+    const ready = await api.get<BatchReadiness>("/api/prebill-batches/readiness");
+    const code = ready.ok ? ready.data.refusal?.code : undefined;
+    if (code) {
+      setBanner({
+        kind: "error",
+        text: code === "default-reviewer-ineligible" ? m.defaultReviewerIneligible : m.defaultReviewerRequired,
+      });
+      return;
+    }
+    setDialog("regenerate");
+  }
+
   async function regenerate(outcome: "ok" | "changed" | "error") {
     setDialog(null);
     if (outcome !== "ok" || !prebill) {
@@ -629,7 +644,14 @@ export function PrebillPage() {
     if (!res.ok) {
       const text = format(m.regenerateFailed, {
         number: String(prebill.number),
-        reason: res.status === 409 ? m.inBatch : m.actionError,
+        reason:
+          res.status === 409
+            ? m.inBatch
+            : res.problems.some((p) => p.code === "default-reviewer-required")
+              ? m.defaultReviewerRequired
+              : res.problems.some((p) => p.code === "default-reviewer-ineligible")
+                ? m.defaultReviewerIneligible
+                : m.actionError,
       });
       setBanner({ kind: "error", text });
       setRetry(text);
@@ -923,7 +945,7 @@ export function PrebillPage() {
             {m.valuesChangedHelp}
           </p>
           <span title={regenerateReason}>
-            <Button variant="outline" size="sm" disabled={!!regenerateReason} onClick={() => setDialog("regenerate")}>
+            <Button variant="outline" size="sm" disabled={!!regenerateReason} onClick={() => void askRegenerate()}>
               <Icon name="refresh" size="sm" /> {m.regenerate}
             </Button>
           </span>
@@ -1038,6 +1060,7 @@ export function PrebillPage() {
                 section={detail.section}
                 review={detail.section.review}
                 flow={detail.flow}
+                origin={detail.reviewerOrigin}
                 me={me}
                 next={nextInList ? { code: nextInList.code } : null}
                 autoAdvance={autoAdvance}

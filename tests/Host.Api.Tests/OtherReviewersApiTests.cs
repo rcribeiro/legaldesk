@@ -132,7 +132,12 @@ public sealed class OtherReviewersApiTests(DatabaseFixture database)
         async Task<IReadOnlyList<Guid>> MigratedAsync(params (string Id, string Legacy)[] rows)
         {
             var tracked = await legal.Matters.Include(m => m.OtherReviewers).SingleAsync(m => m.Id == m2Id, ct);
-            tracked.ApplyLegacyReviewers(rows.Select(r => (Guid.Parse(r.Id), r.Legacy)).ToList(), "ldesk.cad_caso_revisores", "migration", DateTimeOffset.UtcNow);
+            // The Matter's own clock value: a re-run within the same instant must still bump the version (the Pre-load marks it).
+            if (tracked.ApplyLegacyReviewers(rows.Select(r => (Guid.Parse(r.Id), r.Legacy)).ToList(), "ldesk.cad_caso_revisores", "migration", tracked.UpdatedAt))
+            {
+                legal.Entry(tracked).State = EntityState.Modified;
+            }
+
             await legal.SaveChangesAsync(ct);
             legal.ChangeTracker.Clear();
             return (await tenant.ServiceProvider.GetRequiredService<IMatterDirectory>().ReviewersAsync([m2Id], ct))[m2Id].OtherReviewerIds;
@@ -149,6 +154,11 @@ public sealed class OtherReviewersApiTests(DatabaseFixture database)
         Assert.Equal(before, await VersionAsync());
         await MigratedAsync((elisa, "rev-e"), (bruno, "rev-b"));
         Assert.Equal(before + 1, await VersionAsync());
+        // A pure reorder (same people, other legacy order) bumps it too, and a rerun of the same order doesn't.
+        Assert.Equal([Guid.Parse(bruno), Guid.Parse(elisa), Guid.Parse(carla)], await MigratedAsync((bruno, "rev-b"), (elisa, "rev-e")));
+        Assert.Equal(before + 2, await VersionAsync());
+        await MigratedAsync((bruno, "rev-b"), (elisa, "rev-e"));
+        Assert.Equal(before + 2, await VersionAsync());
     }
 
     [Fact]

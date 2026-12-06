@@ -75,8 +75,10 @@ public enum MatterReviewRole
 /// The Professionals on a Matter's review route (ADR-0053 §3), with the Matter's code and Client for read models that list
 /// "the Matters I review". The Other Reviewers never repeat the Responsible Partner or the Matter Reviewer.
 /// </summary>
+/// <param name="ParentMatterId">The Matter's parent, when it is a child Matter (a Pre-bill flow falls back to the parent's route, ADR-0060).</param>
 public sealed record MatterReviewers(
-    Guid MatterId, string Code, Guid ClientId, Guid? ResponsiblePartnerId, Guid? ReviewerProfessionalId, IReadOnlyList<Guid> OtherReviewerIds)
+    Guid MatterId, string Code, Guid ClientId, Guid? ResponsiblePartnerId, Guid? ReviewerProfessionalId, IReadOnlyList<Guid> OtherReviewerIds,
+    Guid? ParentMatterId = null)
 {
     /// <summary>The role <paramref name="professionalId"/> holds on this Matter's route, the strongest first; null when none.</summary>
     public MatterReviewRole? RoleOf(Guid professionalId) =>

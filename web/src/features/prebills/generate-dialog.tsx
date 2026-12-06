@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
@@ -6,11 +6,12 @@ import { useAccess } from "@/auth/access";
 import { DateInput } from "@/components/ui/date-input";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { DisabledReason } from "@/components/ui/disabled-reason";
 import { Field } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
-import { previousMonth, type PrebillBatch, type StartBatch } from "./api";
+import { previousMonth, type BatchReadiness, type PrebillBatch, type StartBatch } from "./api";
 import { prebillMessages } from "./messages";
 import { pickers } from "./pickers";
 import { SearchPicker, type Picked } from "./search-picker";
@@ -59,6 +60,22 @@ export function GenerateDialog({
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
+  // ADR-0060 §3: no batch without a Default Pre-bill Reviewer who may review; asked up front so Gerar says why it is unavailable.
+  const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void api.get<BatchReadiness>("/api/prebill-batches/readiness").then((r) => {
+      if (live && r.ok && r.data.refusal) setRefusal(refusalText(r.data.refusal.code));
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the dialog opens
+  }, [api]);
+
+  function refusalText(code: string) {
+    return code === "default-reviewer-ineligible" ? m.defaultReviewerIneligible : m.defaultReviewerRequired;
+  }
 
   function choose(next: Criterion) {
     setCriterion(next);
@@ -117,6 +134,8 @@ export function GenerateDialog({
       .finally(() => setBusy(false));
     if (!r.ok) {
       if (r.status === 409) setFailure(m.inBatch);
+      else if (r.problems.some((p) => p.code.startsWith("default-reviewer-")))
+        setFailure(refusalText(r.problems.find((p) => p.code.startsWith("default-reviewer-"))?.code ?? ""));
       else if (r.status === 422) setErrors(problemsToErrors(r.problems));
       else setFailure(m.actionError);
       return;
@@ -149,9 +168,11 @@ export function GenerateDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {m.back}
           </Button>
-          <Button type="submit" form="prebills-generate" disabled={busy}>
-            <Icon name="play_arrow" size="sm" /> {m.start}
-          </Button>
+          <DisabledReason reason={refusal}>
+            <Button type="submit" form="prebills-generate" disabled={busy} data-testid="prebills-generate-start">
+              <Icon name="play_arrow" size="sm" /> {m.start}
+            </Button>
+          </DisabledReason>
         </>
       }
     >

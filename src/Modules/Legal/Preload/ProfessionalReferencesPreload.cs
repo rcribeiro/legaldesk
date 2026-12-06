@@ -256,7 +256,10 @@ internal sealed class ProfessionalReferencesPreload(LegalDbContext db, IProfessi
         {
             foreach (var matter in await db.Matters.Include(m => m.OtherReviewers).Where(m => chunk.Contains(m.Id)).ToListAsync(ct))
             {
-                matter.ApplyLegacyReviewers([], ReviewerSource, "migration", now);
+                if (matter.ApplyLegacyReviewers([], ReviewerSource, "migration", now))
+                {
+                    db.Entry(matter).State = EntityState.Modified; // the version goes up even if the clock hasn't moved
+                }
             }
 
             await SaveAsync(LegalDataIssues.Matter, chunk, [], ReviewerCodes, ct);
@@ -324,7 +327,10 @@ internal sealed class ProfessionalReferencesPreload(LegalDbContext db, IProfessi
             }
 
             report.Totals.AddOrUpdate("reviewers", kept.Count, (_, n) => n + kept.Count);
-            matter?.ApplyLegacyReviewers(kept, ReviewerSource, "migration", now);
+            if (matter?.ApplyLegacyReviewers(kept, ReviewerSource, "migration", now) == true)
+            {
+                db.Entry(matter).State = EntityState.Modified; // the version goes up even if the clock hasn't moved
+            }
         }
 
         if (!context.DryRun)

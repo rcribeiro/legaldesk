@@ -31,7 +31,7 @@ Separately, the Other Reviewers had no stored order: `matter_reviewer` had no po
 
    Each section records where its flow came from (**Reviewer Origin**: Matter, parent Matter, arrangement, Client, firm default, none), shown on the section. Delegation, second review, next and previous keep working on the copied flow, and where *Cancelar e gerar de novo* copies the canceled Pre-bill's flows, their origin goes with them.
 
-3. **Warn, never block a section** (Q3). Generation never skips an arrangement because a section reached nobody. The firm default reviewer is, however, **required before the first Pre-bill Batch**: while it is unset, requesting a batch (or a single Pre-bill) is refused with `default-reviewer-required`, and the Tenant Settings screen says why it is needed. Each batch's result lists the sections that reached nobody.
+3. **Warn, never block a section** (Q3). Generation never skips an arrangement because a section reached nobody. The firm default reviewer is, however, **required before the first Pre-bill Batch**: while it is unset, requesting a batch (or a single Pre-bill) is refused with `default-reviewer-required`, and the Tenant Settings screen says why it is needed. It can be replaced but not cleared, and a saved default who is no longer an active Professional with a User who may review counts as unset: batches are refused with `default-reviewer-ineligible` (decision 2026-12-05 under the owner's delegation), checked before *Gerar* and before *Cancelar e gerar de novo* cancels anything. Each batch's result counts, per Pre-bill, the sections that reached nobody and links to them.
 
 4. **Saving.** The arrangement's reviewer list and the firm default accept only active Professionals with a User who may review (422 `reviewer-not-permitted`). A Matter save is never refused over Profiles; the Matter shows "Quem revisará a pré-fatura" with warnings, and its pickers mark people who may not review.
 
@@ -39,7 +39,7 @@ Separately, the Other Reviewers had no stored order: `matter_reviewer` had no po
 
 6. **Pre-load** (Q5). The arrangement's reviewer list is seeded from LegalDesk 12's rule billing partner (`CAD_REGRA_FATURAMENTO.ID_PROFISSIONAL_RESP`) when that person's migrated User may review; otherwise it stays empty. The Migration Report counts seeded and skipped arrangements, with codes and legacy ids only (ADR-0025).
 
-7. **Performance.** Resolution stays set-based: per Pre-bill, two queries per 500 Matters for routes, the same per 500 parents when there are child Matters, one for the arrangement's list, one for the Client, none for the Tenant Setting (cached), one per 500 Professionals and one read of who may review. About 105 indexed queries for 25,000 sections. Budgets are asserted by `[QueryBudget]` tests.
+7. **Performance.** Resolution stays set-based: per Pre-bill, two queries per 500 Matters for routes, the same per 500 parents when there are child Matters, one for the arrangement's list, one for the Client (only when some section's routes give nobody), none for the Tenant Setting (cached), one per 500 Professionals and one read of who may review. About 105 indexed queries for 25,000 sections. Budgets are asserted by `[QueryBudget]` tests.
 
 ## Consequences
 

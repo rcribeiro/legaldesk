@@ -226,10 +226,11 @@ public sealed class Matter : IVersioned
     /// <summary>
     /// Pre-load only: the migrated Other Reviewers become <paramref name="migrated"/>, in that order (the legacy order, by
     /// Professional, with the legacy key); rows added on the platform are kept, after them, in their own order. When a re-run adds,
-    /// removes or reorders anyone, the Matter itself is touched (<see cref="UpdatedAt"/>), so its version goes up and a User holding
-    /// the old version gets a conflict instead of saving the previous order back.
+    /// removes or reorders anyone, it returns true and the Matter itself is touched (<see cref="UpdatedAt"/>); the caller marks the
+    /// Matter's entry modified so its version goes up even when the clock hasn't moved, and a User
+    /// holding the old version gets a conflict instead of saving the previous order back.
     /// </summary>
-    internal void ApplyLegacyReviewers(IReadOnlyList<(Guid ProfessionalId, string LegacyId)> migrated, string source, string user, DateTimeOffset now)
+    internal bool ApplyLegacyReviewers(IReadOnlyList<(Guid ProfessionalId, string LegacyId)> migrated, string source, string user, DateTimeOffset now)
     {
         migrated = migrated.Where(m => m.ProfessionalId != ResponsiblePartnerId && m.ProfessionalId != ReviewerProfessionalId)
             .DistinctBy(m => m.ProfessionalId).ToList();
@@ -268,6 +269,8 @@ public sealed class Matter : IVersioned
             UpdatedAt = now;
             UpdatedBy = user;
         }
+
+        return changed;
     }
 
     /// <summary>Pre-load only: the legacy status, blocks and parent, as they are (ADR-0017).</summary>

@@ -150,7 +150,8 @@ test("a lawyer has no pre-bills and can't be made a reviewer; a reviewing partne
   await lawyer.close();
 
   await signIn(page, "carla.partner");
-  await page.goto(`/prebills/${prebillId}`);
+  // Carla reviews its section now (the demo's Default Pre-bill Reviewer, ADR-0060), so "Todos os casos" keeps her on the Pre-bill.
+  await page.goto(`/prebills/${prebillId}?view=all`);
   await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
   await expect(page.getByTestId("prebill-cancel-reason")).toHaveText("Seu perfil não permite cancelar pré-faturas");
   await page.getByTestId("prebill-more").click();

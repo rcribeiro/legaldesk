@@ -171,6 +171,7 @@ public sealed class PrebillInstructionsApiTests(DatabaseFixture database)
         }
 
         var admin = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        await PrebillDefaultReviewer.SetAsync(admin, ct); // required before a Pre-bill Batch (ADR-0060 §3)
         async Task<Dictionary<string, string[]>> BuiltInAsync() =>
             (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!
                 .Where(p => (string?)p!["builtInKey"] is not null && !(bool)p!["locked"]!)
@@ -240,6 +241,7 @@ public sealed class PrebillInstructionsApiTests(DatabaseFixture database)
         }
 
         var api = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        await PrebillDefaultReviewer.SetAsync(api, ct); // required before a Pre-bill Batch (ADR-0060 §3)
         var profiles = (await api.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
         string Profile(string key) => (string)profiles.Single(p => (string?)p!["builtInKey"] == key)!["id"]!;
         await api.PutAsJsonAsync("/api/access/users/fabio.billing/profiles", new { profileIds = new[] { Profile(BuiltInProfiles.BillingClerk) } }, ct).OkAsync(ct);
