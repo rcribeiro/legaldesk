@@ -95,6 +95,7 @@ public static class BillingModule
         services.AddScoped<Application.Invoices.DraftInvoiceExports>();
         services.AddListExportSource<Api.DraftInvoiceExportSource>();
         services.AddScoped<Application.Invoices.InvoiceService>(); // invoices.md §3.4.5 (plan step 4b-2)
+        services.AddScoped<Application.Invoices.InvoiceCancelService>(); // invoices.md §3.7.5 (plan step 7)
         services.TryAddSingleton(new Application.Invoices.InvoiceLimits());
         services.AddListExportSource<Api.InvoiceExportSource>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.PaymentTermsPreload>(); // invoices.md §6.2
@@ -185,6 +186,7 @@ public static class BillingModule
         DraftInvoiceEndpoints.Map(endpoints);
         InvoiceEndpoints.Map(endpoints);
         IntegrityEndpoints.Map(endpoints);
+        InvoiceCancelEndpoints.Map(endpoints);
         return endpoints;
     }
 }

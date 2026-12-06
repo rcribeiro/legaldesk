@@ -95,6 +95,15 @@ public static class Permissions
     /// </summary>
     public const string InvoicesIssueUnapproved = "invoices.issue-unapproved";
 
+    /// <summary><i>Reemitir</i> an Invoice: a new number and the Payor's current data, the same amounts (invoices.md §3.7.1, §3.7.5).</summary>
+    public const string InvoicesReissue = "invoices.reissue";
+
+    /// <summary>
+    /// <i>Cancelar e corrigir</i> and <i>Cancelar e liberar lançamentos</i>: a Pre-bill's Invoices (invoices.md §3.7.2-§3.7.3, §3.7.5). The
+    /// Faturista holds it too (owner decision 2026-12-03, O4).
+    /// </summary>
+    public const string InvoicesCancel = "invoices.cancel";
+
     /// <summary>Record the Client's approval of a Draft Invoice, and undo it (invoices.md §3.1).</summary>
     public const string DraftInvoicesApprove = "draft-invoices.approve";
 
@@ -293,6 +302,8 @@ public static class Permissions
         new(DraftInvoicesCancel, PermissionArea.Billing),
         new(InvoicesIssue, PermissionArea.Billing),
         new(InvoicesIssueUnapproved, PermissionArea.Billing),
+        new(InvoicesReissue, PermissionArea.Billing),
+        new(InvoicesCancel, PermissionArea.Billing),
         new(InvoiceSeriesManage, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),

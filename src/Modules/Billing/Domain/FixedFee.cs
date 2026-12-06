@@ -287,6 +287,21 @@ public sealed class FixedFeeInstalment : IVersioned
         }
     }
 
+    /// <summary>
+    /// Its Invoices were cancelled (invoices.md §3.7.5): <i>Billed</i> by that Pre-bill → back on it (<i>Cancelar e corrigir</i>), from where
+    /// <see cref="Release"/> takes it to <i>Pending</i> (<i>Cancelar e liberar</i>). <see cref="BilledPrebillId"/> is cleared: on a Pre-bill
+    /// already makes it the platform's (<see cref="OwnedByPlatform"/>), and a released one is the legacy's to write again.
+    /// </summary>
+    internal void Unbill(Guid prebillId, string user, DateTimeOffset now)
+    {
+        if (Status == InstalmentStatus.Billed && BilledPrebillId == prebillId)
+        {
+            Status = InstalmentStatus.OnPrebill;
+            BilledPrebillId = null;
+            Touch(user, now);
+        }
+    }
+
     /// <param name="restore">The Pre-bill wrote a corrected value (its line has the trace): the value the instalment held before it is
     /// given back, a migrated one included; null leaves the stored value as it is.</param>
     public void Release(string user, DateTimeOffset now, (decimal? Before, bool Wrote)? restore = null)

@@ -588,7 +588,7 @@ public sealed class BillingArrangement : IVersioned
         {
             CarriedBalance += entry.Amount;
         }
-        else if (entry.Kind != CapLedgerKind.Consume) // a Consume records a reservation already counted (invoices.md §3.4 step 6)
+        else if (entry.Kind is not (CapLedgerKind.Consume or CapLedgerKind.Unconsume)) // they record a reservation already counted (invoices.md §3.4 step 6, §3.7.5)
         {
             CapReserved += entry.Amount;
         }

@@ -31,7 +31,7 @@ internal sealed class DraftInvoiceService(
     /// <summary>Sees every Draft Invoice: <c>invoices.view</c>, or a Draft Invoice Permission ("view follows edit").</summary>
     public static bool MaySeeAll(Actor actor) =>
         actor.Can(P.InvoicesView) || actor.Can(P.DraftInvoicesIssue) || actor.Can(P.DraftInvoicesApprove) || actor.Can(P.DraftInvoicesCancel)
-        || actor.Can(P.InvoicesIssue);
+        || actor.Can(P.InvoicesIssue) || actor.Can(P.InvoicesReissue) || actor.Can(P.InvoicesCancel);
 
     // ---- The Pre-bill's way to its Draft Invoices -------------------------------------------------------------------------------------
 
@@ -39,7 +39,7 @@ internal sealed class DraftInvoiceService(
     public async Task<PrebillIssueView?> PrebillAsync(Guid prebillId, Actor actor, CancellationToken ct)
     {
         var prebill = await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId)
-            .Select(p => new { p.State, p.ForwardedBy, p.ForwardedAt, p.AdjustInstruction, p.AdjustedBy, p.AdjustedAt, p.Version }).FirstOrDefaultAsync(ct);
+            .Select(p => new { p.State, p.ForwardedBy, p.ForwardedAt, p.AdjustInstruction, p.AdjustedBy, p.AdjustedAt, p.Version, p.ItemStatusGeneration }).FirstOrDefaultAsync(ct);
         if (prebill is null)
         {
             return null;
@@ -54,9 +54,10 @@ internal sealed class DraftInvoiceService(
         var drafts = await db.DraftInvoices.AsNoTracking().Where(d => d.PrebillId == prebillId).OrderBy(d => d.Number)
             .Select(d => new { d.Id, d.Number, d.Prefix, d.State, d.PayorName, d.PayorPosition, d.Currency, d.Net, d.DueDate, d.IssueDate })
             .Take(500).ToListAsync(ct);
-        // Its Invoices (§3.4.4), by the (prebill_id, number) index; one per Payor, ≤ 500. Only a Faturada Pre-bill has any (until the
-        // cancels of plan step 7), so the other states skip the query.
-        var invoices = prebill.State != PrebillState.Invoiced ? [] : await db.Invoices.AsNoTracking().Where(i => i.PrebillId == prebillId).OrderBy(i => i.Number)
+        // Its Invoices (§3.4.4), by the (prebill_id, number) index; one per Payor and issue, ≤ 500 shown. Only a Pre-bill that was invoiced
+        // has any: Faturada, or one whose Invoices were cancelled since (§3.7.5), which an issue of Invoices always leaves with an
+        // item-status generation; the others skip the query.
+        var invoices = prebill.State != PrebillState.Invoiced && prebill.ItemStatusGeneration == 0 ? [] : await db.Invoices.AsNoTracking().Where(i => i.PrebillId == prebillId).OrderBy(i => i.Number)
             .Select(i => new { i.Id, i.Number, i.Prefix, i.SeriesKind, i.State, i.PayorName, i.PayorPosition, i.Currency, i.Net, i.DueDate, i.IssueDate })
             .Take(500).ToListAsync(ct);
         return new PrebillIssueView(prebillId, prebill.State, prebill.Version, prebill.ForwardedBy, prebill.ForwardedAt, prebill.AdjustInstruction, prebill.AdjustedBy,
@@ -138,6 +139,12 @@ internal sealed class DraftInvoiceService(
             if (prebill.State != PrebillState.Adjusting)
             {
                 return ("invalid-state", "Only a prebill returned for changes goes back to review.");
+            }
+
+            if (prebill.ItemsMarking)
+            {
+                // Its entries are still going back on it after Cancelar e corrigir (§3.7.5 (ix)): review edits would meet Billed entries.
+                return (DraftInvoiceIssuer.ItemsStillMarking, "This prebill's entries are still being updated; try again in a few minutes.");
             }
 
             var rolled = PrebillStates.RollUp(totals?.OpenSections ?? 1, totals?.RestrictedSections ?? 0);

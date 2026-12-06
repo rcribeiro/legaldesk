@@ -977,7 +977,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("CAP_LEDGER", null, t =>
                         {
-                            t.HasCheckConstraint("CK_CAP_LEDGER_KIND", "KIND IN ('Reserve', 'Release', 'Carry', 'Draw', 'Consume')");
+                            t.HasCheckConstraint("CK_CAP_LEDGER_KIND", "KIND IN ('Reserve', 'Release', 'Carry', 'Draw', 'Consume', 'Unconsume')");
                         });
                 });
 
@@ -1836,6 +1836,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(2000)")
                         .HasColumnName("CANCEL_REASON");
 
+                    b.Property<string>("CancelWay")
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("CANCEL_WAY");
+
                     b.Property<DateTimeOffset?>("CanceledAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("CANCELED_AT");
@@ -1952,6 +1957,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("PREFIX");
 
+                    b.Property<Guid?>("ReplacesId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("REPLACES_ID");
+
                     b.Property<Guid>("SeriesId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("SERIES_ID");
@@ -1984,11 +1993,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasDatabaseName("IX_INVOICE_LEGACY_KEY")
                         .HasFilter("\"LEGACY_KEY\" IS NOT NULL");
 
+                    b.HasIndex("ReplacesId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_INVOICE_REPLACES_ID")
+                        .HasFilter("\"REPLACES_ID\" IS NOT NULL");
+
                     b.HasIndex("DueDate", "Id")
                         .HasDatabaseName("IX_INVOICE_DUE_DATE_ID");
 
                     b.HasIndex("IssuanceId", "PayorPosition")
-                        .IsUnique()
                         .HasDatabaseName("IX_INVOICE_ISSUANCE_ID_PAYOR_POSITION");
 
                     b.HasIndex("IssueDate", "Id")
@@ -2026,6 +2039,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.ToTable("INVOICE", null, t =>
                         {
                             t.HasCheckConstraint("CK_INVOICE_ADDRESSEE", "ADDRESSEE IS JSON");
+
+                            t.HasCheckConstraint("CK_INVOICE_CANCEL_WAY", "CANCEL_WAY IN ('Reissued', 'Corrected', 'Released')");
 
                             t.HasCheckConstraint("CK_INVOICE_KIND_OF_SERIES", "SERIES_KIND IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
 
@@ -2085,7 +2100,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         {
                             t.HasCheckConstraint("CK_INVOICE_EVENT_DOCUMENT", "DOCUMENT IN ('Invoice', 'Draft')");
 
-                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "KIND IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled', 'Invoiced', 'ApprovalSkipped')");
+                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "KIND IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled', 'Invoiced', 'ApprovalSkipped', 'Reissued')");
                         });
                 });
 
@@ -3371,7 +3386,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("PREBILL_EVENT", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp', 'Edited', 'Forwarded', 'Recalled', 'ReturnedToReview', 'Issuing', 'DraftsIssued', 'IssueFailed', 'DraftsCanceled', 'SecondReviewRequested', 'InvoicesIssued', 'ApprovalSkipped')");
+                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp', 'Edited', 'Forwarded', 'Recalled', 'ReturnedToReview', 'Issuing', 'DraftsIssued', 'IssueFailed', 'DraftsCanceled', 'SecondReviewRequested', 'InvoicesIssued', 'ApprovalSkipped', 'InvoiceReissued', 'InvoicesCanceled')");
                         });
                 });
 
@@ -5653,6 +5668,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_INVOICE_PREBILL_PREBILL_ID");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_INVOICE_INVOICE_REPLACES_ID");
 
                     b.HasOne("LegalDesk.Modules.Billing.Domain.InvoiceNumberingSeries", null)
                         .WithMany()

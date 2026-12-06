@@ -493,7 +493,7 @@ internal sealed partial class PrebillService(
         Guid? OriginalBilledAsId, DateOnly? OriginalDay, Guid? OriginalActivityTypeId, int? OriginalProductiveMinutes);
 
     /// <summary>Whether an instalment line's text says this Pre-bill corrected it, and the corrected value the instalment held before.</summary>
-    private static (decimal? Before, bool Wrote)? CorrectionWritten(string? detail)
+    internal static (decimal? Before, bool Wrote)? CorrectionWritten(string? detail)
     {
         // Only a line emission wrote as an object carries a trace; any other text (older or hand-written detail) restores nothing.
         if (string.IsNullOrEmpty(detail) || !detail.TrimStart().StartsWith('{'))
@@ -703,6 +703,14 @@ internal sealed partial class PrebillService(
             if (prebill.Version != version || !PrebillStates.IsCancellable(prebill.State))
             {
                 return Outcome<PrebillView>.Conflict();
+            }
+
+            if (prebill.ItemsMarking)
+            {
+                // Its entries are still going back on it after Cancelar e corrigir (invoices.md §3.7.5 (ix)): unlinking them now would
+                // race the generation that is moving them.
+                return new(default, [new FieldProblem("", Invoices.DraftInvoiceIssuer.ItemsStillMarking,
+                    "This prebill's entries are still being updated; try again in a few minutes.")], Stale: true);
             }
 
             await PrebillLocks.SectionsAsync(db, id, await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id).Select(s => s.Position).ToListAsync(ct), ct);

@@ -47,6 +47,8 @@ export const PERMISSIONS = [
   "draft-invoices.cancel",
   "invoices.issue",
   "invoices.issue-unapproved",
+  "invoices.reissue",
+  "invoices.cancel",
   "invoice-series.manage",
   "time-entries.record",
   "time-entries.view-all",

@@ -199,14 +199,28 @@ internal sealed class InvoiceService(
             i.PrebillId, i.PrebillNumber, i.Version)).ToList();
     }
 
-    /// <summary>The Invoice page's header (§3.4.5): ≤ 6 queries.</summary>
+    /// <summary>
+    /// The Invoice page's header (§3.4.5): ≤ 6 queries. The Invoice it replaces and the one replacing it, and its Pre-bill's state and
+    /// item-status progress (what the page's actions need, §3.7.5), come in the header's own query by key and by the <c>replaces_id</c> index.
+    /// </summary>
     public async Task<InvoiceView?> GetAsync(Guid id, Actor actor, CancellationToken ct)
     {
-        var invoice = await (await VisibleAsync(actor, ct)).FirstOrDefaultAsync(i => i.Id == id, ct);
-        if (invoice is null)
+        var header = await (await VisibleAsync(actor, ct)).Where(i => i.Id == id).Select(i => new
+        {
+            Invoice = i,
+            Replaces = db.Invoices.Where(r => r.Id == i.ReplacesId).Select(r => new InvoiceLink(r.Id, r.Prefix, r.Number)).FirstOrDefault(),
+            ReplacedBy = db.Invoices.Where(r => r.ReplacesId == i.Id).OrderByDescending(r => r.CreatedAt).Select(r => new InvoiceLink(r.Id, r.Prefix, r.Number)).FirstOrDefault(),
+            Prebill = db.Prebills.Where(p => p.Id == i.PrebillId).Select(p => new { p.State, p.ItemStatusGeneration, p.ItemStatusDone, p.Version }).FirstOrDefault(),
+            // What a cancel acts on and sends back (§3.7.5): the Pre-bill's issued Invoices, one per Payor (≤ 500).
+            Live = db.Invoices.Where(r => r.PrebillId == i.PrebillId && r.State == InvoiceState.Issued).OrderBy(r => r.Number).Take(500)
+                .Select(r => new InvoiceLink(r.Id, r.Prefix, r.Number)).ToList(),
+        }).FirstOrDefaultAsync(ct);
+        if (header is null)
         {
             return null;
         }
+
+        var invoice = header.Invoice;
 
         var amounts = actor.Can(PrebillService.ViewAmounts);
         var row = (await DescribeAsync([invoice], amounts, attorneys: true, ct))[0];
@@ -215,7 +229,16 @@ internal sealed class InvoiceService(
         var matterCount = await db.IssuanceAmounts.AsNoTracking()
             .Where(a => a.IssuanceId == invoice.IssuanceId && a.PayorPosition == invoice.PayorPosition).Select(a => a.MatterPosition).Distinct().CountAsync(ct);
         return new InvoiceView(row, invoice.PayorId, invoice.PersonId, amounts ? invoice.PayorRate : null, Addressee(invoice.Addressee), invoice.CanceledBy,
-            invoice.CanceledAt, invoice.CancelReason, rates, matterCount, invoice.CreatedBy, invoice.CreatedAt);
+            invoice.CanceledAt, invoice.CancelReason, rates, matterCount, invoice.CreatedBy, invoice.CreatedAt)
+        {
+            CancelWay = invoice.CancelWay,
+            Replaces = header.Replaces,
+            ReplacedBy = header.ReplacedBy,
+            PrebillState = header.Prebill?.State,
+            PrebillVersion = header.Prebill?.Version,
+            ItemsMarking = header.Prebill is { } p && p.ItemStatusDone < p.ItemStatusGeneration,
+            PrebillInvoices = header.Live,
+        };
     }
 
     /// <summary>The Invoice's Matters with this Payor's amounts and discount lines (the Issuance), 50 rows a page by (Matter position, kind).</summary>
@@ -331,6 +354,31 @@ public sealed record InvoiceRow(
 
 public sealed record InvoiceView(
     InvoiceRow Invoice, Guid PayorId, Guid PersonId, decimal? PayorRate, JsonNode? Addressee, string? CanceledBy, DateTimeOffset? CanceledAt, string? CancelReason,
-    IReadOnlyList<IssuanceRateView> Rates, int Matters, string CreatedBy, DateTimeOffset CreatedAt);
+    IReadOnlyList<IssuanceRateView> Rates, int Matters, string CreatedBy, DateTimeOffset CreatedAt)
+{
+    /// <summary>How it was cancelled (<c>Reissued</c>, <c>Corrected</c>, <c>Released</c>); null while <i>Emitida</i> (§3.7.5).</summary>
+    public InvoiceCancelWay? CancelWay { get; init; }
+
+    /// <summary><i>Substitui a fatura</i>: the Invoice this one replaces.</summary>
+    public InvoiceLink? Replaces { get; init; }
+
+    /// <summary><i>Substituída por</i>: the Invoice that replaces this one.</summary>
+    public InvoiceLink? ReplacedBy { get; init; }
+
+    /// <summary>Its Pre-bill's state: the cancels apply to a <i>Faturada</i> one only.</summary>
+    public PrebillState? PrebillState { get; init; }
+
+    /// <summary>Its Pre-bill's version, sent with a cancel.</summary>
+    public int? PrebillVersion { get; init; }
+
+    /// <summary>Its Pre-bill's entries are still being updated by the last act (§3.4.1): every act waits (<c>items-still-marking</c>).</summary>
+    public bool ItemsMarking { get; init; }
+
+    /// <summary>Its Pre-bill's issued Invoices: what a cancel cancels, named in its dialog and sent back with it.</summary>
+    public IReadOnlyList<InvoiceLink> PrebillInvoices { get; init; } = [];
+}
+
+/// <summary>Another Invoice named on an Invoice's page.</summary>
+public sealed record InvoiceLink(Guid Id, string? Prefix, long Number);
 
 public sealed record InvoiceMatterPage(IReadOnlyList<DraftMatterRow> Items, string? Next);

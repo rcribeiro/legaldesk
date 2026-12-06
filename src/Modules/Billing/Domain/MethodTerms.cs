@@ -183,6 +183,16 @@ public sealed class BillingPeriod
         }
     }
 
+    /// <summary>Its Pre-bill's Invoices were cancelled to correct it (invoices.md §3.7.5): <i>Billed</i> → back on that Pre-bill.</summary>
+    internal void Unbill(DateTimeOffset now)
+    {
+        if (State == BillingPeriodState.Billed)
+        {
+            State = BillingPeriodState.OnPrebill;
+            UpdatedAt = now;
+        }
+    }
+
     internal void Reopen(DateTimeOffset now)
     {
         State = BillingPeriodState.Open;
@@ -231,6 +241,12 @@ public enum CapLedgerKind
     /// decided (a)). Informational: it moves neither the reserved amount nor the remaining, which already count it.
     /// </summary>
     Consume,
+
+    /// <summary>
+    /// <i>Cancelar e corrigir</i> turned the Pre-bill's consumption back into a reservation (invoices.md §3.7.2, §3.7.5): minus what its
+    /// <see cref="Consume"/> and earlier Unconsume rows add up to. Informational like Consume: the reservation was never released.
+    /// </summary>
+    Unconsume,
 }
 
 /// <summary>

@@ -115,6 +115,7 @@ internal static class InvoiceModel
             t.HasAllowedValues<InvoiceState>(context, "state");
             // CK_INVOICE_SERIES_KIND is invoice_series.kind's (Oracle names constraints per schema).
             t.HasAllowedValues<SeriesKind>(context, "series_kind", "CK_INVOICE_KIND_OF_SERIES");
+            t.HasAllowedValues<InvoiceCancelWay>(context, "cancel_way");
         });
         invoice.Property(i => i.Id).ValueGeneratedNever();
         invoice.Property(i => i.Number).HasPortableName(context, "invoice_number"); // NUMBER is reserved on Oracle
@@ -133,12 +134,17 @@ internal static class InvoiceModel
         invoice.Property(i => i.LegacyKey).HasMaxLength(100);
         invoice.Property(i => i.CanceledBy).HasMaxLength(200);
         invoice.Property(i => i.CancelReason).HasMaxLength(Invoice.TextMaxLength);
+        invoice.Property(i => i.CancelWay).HasConversion<string>().HasMaxLength(20);
         invoice.Property(i => i.CreatedBy).HasMaxLength(200);
         invoice.Property(i => i.Version).IsConcurrencyToken();
         invoice.HasOne<Prebill>().WithMany().HasForeignKey(i => i.PrebillId).OnDelete(DeleteBehavior.Restrict);
         invoice.HasOne<Issuance>().WithMany().HasForeignKey(i => i.IssuanceId).OnDelete(DeleteBehavior.Restrict);
         invoice.HasOne<InvoiceNumberingSeries>().WithMany().HasForeignKey(i => i.SeriesId).OnDelete(DeleteBehavior.Restrict);
         invoice.HasOne<BillingArrangement>().WithMany().HasForeignKey(i => i.ArrangementId).OnDelete(DeleteBehavior.Restrict);
+        // The Invoice it replaces (§3.7.5): replaced at most once (by Reemitir, or by the issue after Cancelar e corrigir), so unique;
+        // "Substituída por" is one probe of it. NULLs never collide (Oracle leaves all-null keys out of the index).
+        invoice.HasOne<Invoice>().WithMany().HasForeignKey(i => i.ReplacesId).OnDelete(DeleteBehavior.Restrict);
+        invoice.HasIndex(i => i.ReplacesId).IsUnique();
         // Gapless and unique per series (§3.3): the integrity check, never expected to fire.
         invoice.HasIndex(i => new { i.SeriesId, i.Number }).IsUnique();
         // Continuous per billing office (§3.3, D3): never one number twice in an office, whatever series took it (SISJURI -20051,
@@ -155,8 +161,10 @@ internal static class InvoiceModel
         invoice.HasIndex(i => new { i.Number, i.Id }); // the list sorted by number (§3.4.5), keyset
         invoice.HasIndex(i => new { i.PrebillId, i.Number });
         invoice.HasIndex(i => i.CanceledAt); // the integrity check's window of cancellations (billing-integrity-check.md §4)
-        // One Invoice per Payor of an Issuance: never fires (the header lock and state hold any second issue), a structural guard.
-        invoice.HasIndex(i => new { i.IssuanceId, i.PayorPosition }).IsUnique();
+        // Read by Issuance (the resume's report, the Issuance's Invoices, Cancelada rows included), and the foreign key's index. Not unique:
+        // Reemitir keeps the Issuance (§3.7.5 (i)); one live Invoice per Payor is UX_INVOICE_LIVE_PAYOR's, since an Issuance belongs to one
+        // Pre-bill and an Invoice copies both ids.
+        invoice.HasIndex(i => new { i.IssuanceId, i.PayorPosition });
         invoice.HasIndex(i => i.LegacyKey).IsUnique(); // the history Pre-load (plan step 9); a platform Invoice has none (NULLs never collide on either database)
         // One live Invoice per Pre-bill and Payor (§8, plan step 4d): unique over the platform's Emitida rows only. Partial on PostgreSQL;
         // on Oracle (no partial indexes) the InvoicesFromDrafts migration creates it function-based, both keys null on every other row.
