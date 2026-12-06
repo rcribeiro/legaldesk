@@ -99,7 +99,7 @@ public sealed class PrebillTotalsRow
     public decimal Expenses { get; private set; }
     public decimal Total { get; private set; }
 
-    /// <summary>Lines and minutes now (the header keeps them as generated: only state changes lock it, §3.8.8).</summary>
+    /// <summary>Lines and minutes now: the only copy (the header has none, so edits never lock it, §3.8.8).</summary>
     public int LineCount { get; private set; }
 
     public int Minutes { get; private set; }
@@ -137,18 +137,23 @@ public sealed class PrebillTotalsRow
     /// <summary>Sections <i>Concluída com restrições</i>: the roll-up is <i>Revisada com restrições</i> when there is one.</summary>
     public int RestrictedSections { get; private set; }
 
-    internal static PrebillTotalsRow Of(Prebill prebill) => new()
+    internal static PrebillTotalsRow Of(Guid prebillId, IReadOnlyCollection<PrebillMatter> sections, int lines, int minutes)
     {
-        PrebillId = prebill.Id,
-        FeesGross = prebill.FeesGross,
-        Discounts = prebill.Discounts,
-        FeesNet = prebill.FeesNet,
-        Expenses = prebill.Expenses,
-        Total = prebill.Total,
-        LineCount = prebill.LineCount,
-        Minutes = prebill.Minutes,
-        OpenSections = prebill.MatterCount,
-    };
+        var net = sections.Sum(s => s.FeesNet);
+        var expenses = sections.Sum(s => s.Expenses);
+        return new()
+        {
+            PrebillId = prebillId,
+            FeesGross = sections.Sum(s => s.FeesGross),
+            Discounts = sections.Sum(s => s.Discounts),
+            FeesNet = net,
+            Expenses = expenses,
+            Total = net + expenses,
+            LineCount = lines,
+            Minutes = minutes,
+            OpenSections = sections.Count,
+        };
+    }
 }
 
 /// <summary>

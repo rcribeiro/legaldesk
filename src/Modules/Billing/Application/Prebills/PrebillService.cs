@@ -166,26 +166,29 @@ internal sealed partial class PrebillService(
             query = query.Where(p => p.GeneratedAt <= c.At && (p.GeneratedAt < c.At || (p.GeneratedAt == c.At && p.Id.CompareTo(c.Id) < 0)));
         }
 
-        var rows = await query.OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id).Take(pageSize + 1)
-            .Select(p => new
+        // The page by keyset on the header's (…, generated_at, id) indexes, then each row's live amounts, lines and minutes from its
+        // totals row by key (PrebillLiveTotals: edits change only prebill_totals, prebill-review §3.1).
+        var rows = await PrebillLiveTotals.Join(db, query.OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id).Take(pageSize + 1))
+            .OrderByDescending(x => x.Prebill.GeneratedAt).ThenByDescending(x => x.Prebill.Id)
+            .Select(x => new
             {
-                p.Id,
-                p.Number,
-                p.ArrangementId,
-                p.ClientId,
-                p.State,
-                p.FeesFrom,
-                p.FeesTo,
-                p.Currency,
-                p.MatterCount,
-                p.LineCount,
-                p.Minutes,
-                p.FeesNet,
-                p.Total,
-                p.BatchId,
-                p.GeneratedAt,
-                p.GeneratedBy,
-                p.Version,
+                x.Prebill.Id,
+                x.Prebill.Number,
+                x.Prebill.ArrangementId,
+                x.Prebill.ClientId,
+                x.Prebill.State,
+                x.Prebill.FeesFrom,
+                x.Prebill.FeesTo,
+                x.Prebill.Currency,
+                x.Prebill.MatterCount,
+                LineCount = x.Totals == null ? 0 : x.Totals.LineCount,
+                Minutes = x.Totals == null ? 0 : x.Totals.Minutes,
+                FeesNet = x.Totals == null ? 0m : x.Totals.FeesNet,
+                Total = x.Totals == null ? 0m : x.Totals.Total,
+                x.Prebill.BatchId,
+                x.Prebill.GeneratedAt,
+                x.Prebill.GeneratedBy,
+                x.Prebill.Version,
             })
             .ToListAsync(ct);
         var page = rows.Take(pageSize).ToList();
@@ -224,16 +227,17 @@ internal sealed partial class PrebillService(
     public async Task<PrebillView?> GetAsync(Guid id, Actor actor, CancellationToken ct, Guid? reviewer = null)
     {
         // The header with its arrangement's name in one query (the arrangement is a required foreign key).
-        var read = await (from p in db.Prebills.AsNoTracking()
-                          join a in db.Arrangements.AsNoTracking() on p.ArrangementId equals a.Id
-                          where p.Id == id
-                          select new { Prebill = p, Arrangement = new ArrangementRef(a.Id, a.Code, a.Name, a.Active) }).FirstOrDefaultAsync(ct);
+        // The header with its arrangement's name and its live totals row (PrebillLiveTotals, by key) in one query: the amounts, lines
+        // and minutes are read only from prebill_totals, which every edit changes (prebill-review §3.1, §3.8.2); the header has none.
+        var read = await (from x in PrebillLiveTotals.Join(db, db.Prebills.AsNoTracking().Where(p => p.Id == id))
+                          join a in db.Arrangements.AsNoTracking() on x.Prebill.ArrangementId equals a.Id
+                          select new { x.Prebill, Arrangement = new ArrangementRef(a.Id, a.Code, a.Name, a.Active), x.Totals }).FirstOrDefaultAsync(ct);
         if (read is null)
         {
             return null;
         }
 
-        var (prebill, arrangement) = (read.Prebill, read.Arrangement);
+        var (prebill, arrangement, live) = (read.Prebill, read.Arrangement, read.Totals);
         var amounts = actor.Can(ViewAmounts);
         // By net only for a User who sees amounts: the order alone would tell the others which Payor owes most.
         var totals = db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == id);
@@ -271,8 +275,8 @@ internal sealed partial class PrebillService(
         return new PrebillView(
             prebill.Id, prebill.Number, prebill.State, Client(prebill.ClientId, clientNames), arrangement, prebill.FeesFrom, prebill.FeesTo, prebill.ItemKinds.Split(','),
             prebill.Currency, prebill.BillingAttorneyId, prebill.BillingOfficeId,
-            amounts ? new PrebillTotals(prebill.FeesGross, prebill.Discounts, prebill.FeesNet, prebill.Expenses, prebill.Total) : null,
-            prebill.MatterCount, prebill.LineCount, prebill.Minutes, payorCount, prebill.ValuesChanged, amounts ? prebill.ValuesChangedBy : null,
+            amounts ? PrebillLiveTotals.Amounts(live) : null,
+            prebill.MatterCount, live?.LineCount ?? 0, live?.Minutes ?? 0, payorCount, prebill.ValuesChanged, amounts ? prebill.ValuesChangedBy : null,
             snapshot, prebill.EngineVersion, top.Select(t => PayorView(t, names, amounts)).ToList(),
             issues, prebill.BatchId, prebill.GeneratedBy, prebill.GeneratedAt, prebill.CanceledBy, prebill.CanceledAt, prebill.CancelReason, prebill.Version, sectionStates)
         {

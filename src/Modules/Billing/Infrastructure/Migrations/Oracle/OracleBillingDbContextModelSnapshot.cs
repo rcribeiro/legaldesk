@@ -2733,35 +2733,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(3)")
                         .HasColumnName("CURRENCY");
 
-                    b.Property<decimal>("Discounts")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("DECIMAL(18,2)")
-                        .HasColumnName("DISCOUNTS");
-
                     b.Property<string>("EngineVersion")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("NVARCHAR2(20)")
                         .HasColumnName("ENGINE_VERSION");
 
-                    b.Property<decimal>("Expenses")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("DECIMAL(18,2)")
-                        .HasColumnName("EXPENSES");
-
                     b.Property<string>("FeesFrom")
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("FEES_FROM");
-
-                    b.Property<decimal>("FeesGross")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("DECIMAL(18,2)")
-                        .HasColumnName("FEES_GROSS");
-
-                    b.Property<decimal>("FeesNet")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("DECIMAL(18,2)")
-                        .HasColumnName("FEES_NET");
 
                     b.Property<string>("FeesTo")
                         .IsRequired()
@@ -2801,10 +2781,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("ITEM_STATUS_GENERATION");
 
-                    b.Property<int>("LineCount")
-                        .HasColumnType("NUMBER(10)")
-                        .HasColumnName("LINE_COUNT");
-
                     b.Property<bool>("LineFacts")
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("LINE_FACTS");
@@ -2816,10 +2792,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<int>("MatterCount")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("MATTER_COUNT");
-
-                    b.Property<int>("Minutes")
-                        .HasColumnType("NUMBER(10)")
-                        .HasColumnName("MINUTES");
 
                     b.Property<long>("Number")
                         .HasColumnType("NUMBER(19)")
@@ -2835,11 +2807,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasMaxLength(30)
                         .HasColumnType("NVARCHAR2(30)")
                         .HasColumnName("STATE");
-
-                    b.Property<decimal>("Total")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("DECIMAL(18,2)")
-                        .HasColumnName("TOTAL");
 
                     b.Property<bool>("ValuesChanged")
                         .HasColumnType("NUMBER(1)")

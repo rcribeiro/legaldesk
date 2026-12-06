@@ -348,7 +348,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             // Section 700 is a real Matter, so the Client filter (through the Matter directory) has one to find.
             var real = Guid.Parse((string)matter["id"]!);
             var sections = Enumerable.Range(1, Many).Select(n => PrebillMatter.Create(prebill.Id, n == 700 ? real : Guid.NewGuid(), n, 1000m + n, 0m, 0m, 1, 60, now)).ToList();
-            prebill.Totals(sections, Many, Many * 60);
+            db.PrebillTotals.Add(prebill.Totals(sections, Many, Many * 60));
             db.Prebills.Add(prebill);
             db.PrebillMatters.AddRange(sections);
             await db.SaveChangesAsync(ct);
@@ -830,7 +830,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             var prebill = Prebill.Generate(990002, Guid.Parse((string)arrangement["id"]!), Guid.Parse((string)client["id"]!), null, new DateOnly(2026, 10, 31), "Fees", "BRL",
                 null, null, "{}", "prebill-math/2", null, null, "ana.admin", now);
             var section = PrebillMatter.Create(prebill.Id, matterId, 1, Lines * 400m, 0m, 0m, Lines, Lines * 60, now);
-            prebill.Totals([section], Lines, Lines * 60);
+            db.PrebillTotals.Add(prebill.Totals([section], Lines, Lines * 60));
             db.Prebills.Add(prebill);
             db.PrebillMatters.Add(section);
             await db.SaveChangesAsync(ct);
@@ -886,7 +886,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             var prebill = Prebill.Generate(990003, Guid.Parse((string)arrangement["id"]!), Guid.Parse((string)client["id"]!), null, new DateOnly(2026, 10, 31), "Fees", "BRL",
                 null, null, "{}", "prebill-math/2", null, null, "ana.admin", now);
             var sections = sizes.Select(s => PrebillMatter.Create(prebill.Id, matterId, s.Key, s.Value * 400m, 0m, 0m, s.Value, s.Value * 60, now)).ToList();
-            prebill.Totals(sections, sizes.Values.Sum(), sizes.Values.Sum() * 60);
+            db.PrebillTotals.Add(prebill.Totals(sections, sizes.Values.Sum(), sizes.Values.Sum() * 60));
             db.Prebills.Add(prebill);
             db.PrebillMatters.AddRange(sections);
             foreach (var (position, lines) in ids)
@@ -1058,7 +1058,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             amounts.Add(new PrebillDraftPayorAmount(payorIds[p], p + 1, sections[0].MatterId, "Fees", 3000m + p, 300m));
         }
 
-        prebill.Totals(sections, Sections * LinesPerSection, Sections * LinesPerSection * 60);
+        db.PrebillTotals.Add(prebill.Totals(sections, Sections * LinesPerSection, Sections * LinesPerSection * 60));
         db.Prebills.Add(prebill);
         db.PrebillMatters.AddRange(sections);
         db.PrebillPayorTotals.AddRange(PrebillPayorTotal.Of(prebill.Id, amounts, PrebillSnapshot.Payors(snapshot), now));

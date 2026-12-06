@@ -47,8 +47,10 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
             var groups = await db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == prebill).ToListAsync(ct);
             Assert.Equal((lines.Count, lines.Sum(l => l.Minutes ?? 0), lines.Sum(l => l.Value)), (groups.Sum(g => g.Lines), groups.Sum(g => g.Minutes), groups.Sum(g => g.ValueSum)));
             var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, ct);
-            Assert.Equal((header.FeesGross, header.Discounts, header.FeesNet, header.LineCount, 0L), (totals.FeesGross, totals.Discounts, totals.FeesNet, totals.LineCount, totals.RespreadGeneration));
-            Assert.Equal(header.FeesGross, groups.Sum(g => g.Amount));
+            var sections = await db.PrebillMatters.AsNoTracking().Where(m => m.PrebillId == prebill).ToListAsync(ct);
+            Assert.Equal((sections.Sum(m => m.FeesGross), sections.Sum(m => m.Discounts), sections.Sum(m => m.FeesNet), sections.Sum(m => m.Lines), 0L),
+                (totals.FeesGross, totals.Discounts, totals.FeesNet, totals.LineCount, totals.RespreadGeneration));
+            Assert.Equal(totals.FeesGross, groups.Sum(g => g.Amount));
 
             // The Professionals tab reads the per-Professional totals generation stored: they are the lines' aggregate, their totals the
             // groups' (each rate's value rounded once), and every line kept its entry's Worked Time.

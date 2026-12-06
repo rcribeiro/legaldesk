@@ -1,3 +1,4 @@
+using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Demo;
@@ -40,7 +41,8 @@ public sealed class DemoVolumeTests(DatabaseFixture database)
         {
             var billing = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
             var time = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
-            var prebills = await billing.Prebills.AsNoTracking().Where(p => p.State == PrebillState.InReview).ToListAsync(ct);
+            var prebills = await PrebillLiveTotals.Join(billing, billing.Prebills.AsNoTracking().Where(p => p.State == PrebillState.InReview))
+                .Select(x => new { x.Prebill.Id, x.Prebill.MatterCount, x.Prebill.Currency, x.Totals!.LineCount, x.Totals.Total }).ToListAsync(ct);
             Assert.Equal(6, prebills.Count);
             var profile = DemoVolume.Profiles["small"];
             var volume = prebills.Single(p => p.MatterCount == profile.Matters);

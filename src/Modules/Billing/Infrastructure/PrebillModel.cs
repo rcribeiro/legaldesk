@@ -25,11 +25,6 @@ internal static class PrebillModel
         prebill.Property(p => p.Currency).HasMaxLength(3);
         prebill.JsonColumn(p => p.Snapshot, context, "snapshot");
         prebill.JsonColumn(p => p.MathTerms, context, "math_terms");
-        Money(prebill.Property(p => p.FeesGross));
-        Money(prebill.Property(p => p.Discounts));
-        Money(prebill.Property(p => p.FeesNet));
-        Money(prebill.Property(p => p.Expenses));
-        Money(prebill.Property(p => p.Total));
         Money(prebill.Property(p => p.ValuesChangedBy));
         prebill.Property(p => p.EngineVersion).HasMaxLength(20);
         prebill.Property(p => p.GeneratedBy).HasMaxLength(200);
@@ -104,6 +99,8 @@ internal static class PrebillModel
         professional.Property(t => t.Lines).HasPortableName(context, "line_count");
         professional.Property(t => t.ValueSum).HasPrecision(38, 10); // exact: never rounded
 
+        // A Pre-bill's amounts, lines and minutes: only here (the header's copies were dropped 2026-12-05, prebill-review §3.1); read them
+        // through PrebillLiveTotals.
         var totals = modelBuilder.Entity<PrebillTotalsRow>();
         totals.ToTable(context.PortableTable("prebill_totals"));
         totals.HasKey(t => t.PrebillId);

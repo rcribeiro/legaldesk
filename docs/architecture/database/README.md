@@ -150,7 +150,7 @@ Modules with no tables of their own yet: Automation, Audit, Receivables & Payabl
 | [practice_area](legal.md#practice_area) | Legal | 14 | 0 |
 | [practice_group](legal.md#practice_group) | Legal | 14 | 0 |
 | [practice_subarea](legal.md#practice_subarea) | Legal | 15 | 1 |
-| [prebill](billing.md#prebill) | Billing | 40 | 3 |
+| [prebill](billing.md#prebill) | Billing | 33 | 3 |
 | [prebill_arrangement_claim](billing.md#prebill_arrangement_claim) | Billing | 4 | 2 |
 | [prebill_batch](billing.md#prebill_batch) | Billing | 16 | 0 |
 | [prebill_batch_unit](billing.md#prebill_batch_unit) | Billing | 16 | 2 |

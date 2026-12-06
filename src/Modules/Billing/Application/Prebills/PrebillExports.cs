@@ -92,16 +92,18 @@ internal sealed class PrebillExports(
     {
         await using var scope = scopes.CreateTenantScope(tenant.Slug ?? throw new InvalidOperationException("No Tenant is set."));
         var reader = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
-        var ordered = Filtered(reader, q).OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id);
+        // Each Pre-bill with its live totals row, by key (PrebillLiveTotals, prebill-review §3.1): the header has no amounts, lines or minutes.
+        var ordered = PrebillLiveTotals.Join(reader, Filtered(reader, q)).OrderByDescending(x => x.Prebill.GeneratedAt).ThenByDescending(x => x.Prebill.Id);
         var rows = ListSnapshot.ReadAsync(reader.Database, ordered.AsAsyncEnumerable, ct);
-        await foreach (var row in ListPages.DescribeAsync<Prebill, PrebillExportRow>(rows, DescribePrebillsAsync, cancellationToken: ct))
+        await foreach (var row in ListPages.DescribeAsync<PrebillWithTotals, PrebillExportRow>(rows, DescribePrebillsAsync, cancellationToken: ct))
         {
             yield return row;
         }
     }
 
-    private async Task<IReadOnlyList<PrebillExportRow>> DescribePrebillsAsync(IReadOnlyList<Prebill> page, CancellationToken ct)
+    private async Task<IReadOnlyList<PrebillExportRow>> DescribePrebillsAsync(IReadOnlyList<PrebillWithTotals> rows, CancellationToken ct)
     {
+        var page = rows.Select(r => r.Prebill).ToList();
         var names = await clients.GetAsync(page.Select(p => p.ClientId).Distinct().ToList(), ct);
         var arrangementIds = page.Select(p => p.ArrangementId).Distinct().ToList();
         var arrangements = new Dictionary<Guid, (string Code, string Name)>();
@@ -113,14 +115,16 @@ internal sealed class PrebillExports(
             }
         }
 
-        return page.Select(p =>
+        return rows.Select(r =>
         {
+            var (p, t) = (r.Prebill, r.Totals);
+            var a = PrebillLiveTotals.Amounts(t);
             var client = names.GetValueOrDefault(p.ClientId);
             var arrangement = arrangements.GetValueOrDefault(p.ArrangementId);
             return new PrebillExportRow(
-                p.Number, p.State, client?.Code, client?.Name, arrangement.Code, arrangement.Name, p.FeesFrom, p.FeesTo, p.Currency, p.MatterCount, p.LineCount,
-                p.Minutes, p.FeesGross, p.Discounts, p.FeesNet, p.Total, p.ValuesChanged, p.ValuesChangedBy, p.GeneratedBy, p.GeneratedAt, p.CanceledBy,
-                p.CanceledAt, p.CancelReason);
+                p.Number, p.State, client?.Code, client?.Name, arrangement.Code, arrangement.Name, p.FeesFrom, p.FeesTo, p.Currency, p.MatterCount,
+                t?.LineCount ?? 0, t?.Minutes ?? 0, a.FeesGross, a.Discounts, a.FeesNet, a.Total, p.ValuesChanged, p.ValuesChangedBy,
+                p.GeneratedBy, p.GeneratedAt, p.CanceledBy, p.CanceledAt, p.CancelReason);
         }).ToList();
     }
 

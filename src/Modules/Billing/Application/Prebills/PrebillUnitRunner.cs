@@ -228,7 +228,7 @@ internal sealed class PrebillUnitRunner(
             var own = perMatter.GetValueOrDefault(s.MatterId);
             return PrebillMatter.Create(prebill.Id, s.MatterId, s.Position, s.FeesGross, s.Discounts, s.Expenses, own.Lines, own.Minutes, now);
         }).ToList();
-        prebill.Totals(sections, perMatter.Values.Sum(m => m.Lines), perMatter.Values.Sum(m => m.Minutes));
+        var totals = prebill.Totals(sections, perMatter.Values.Sum(m => m.Lines), perMatter.Values.Sum(m => m.Minutes));
         // Who reviews each section (prebill-review §3.2): the Matters' routes as they are now, copied.
         await reviewerFlows.AssignAsync(prebill.Id, sections, clock.Today, ct);
         db.Prebills.Add(prebill);
@@ -240,7 +240,7 @@ internal sealed class PrebillUnitRunner(
         db.PrebillPayorTotals.AddRange(PrebillPayorTotal.Of(prebill.Id, draft.PayorAmounts, PrebillSnapshot.Payors(draft.Snapshot), now, draft.PayorCurrencies));
         // The Exchange Rates it used, frozen (billing-methods-m3b.md §3.4): a handful of rows, with the header.
         db.PrebillExchangeRates.AddRange(draft.ExchangeRates.Select(r => PrebillExchangeRate.Create(prebill.Id, r, now)));
-        db.PrebillTotals.Add(PrebillTotalsRow.Of(prebill));
+        db.PrebillTotals.Add(totals);
         // The first batch of rounding groups goes with the header (most Pre-bills have a handful); the rest below, in batches.
         var firstGroups = (draft.Groups ?? []).Take(GroupBatch).ToList();
         var firstAmounts = PrebillGroups.Amounts(draft.Groups ?? []);
@@ -339,7 +339,7 @@ internal sealed class PrebillUnitRunner(
             await items.LinkStagedAsync(linked.Count, transaction.GetDbTransaction(), ct);
         }
 
-        var detail = JsonSerializer.Serialize(new { batch = batch.Number, matters = sections.Count, lines = prebill.LineCount, minutes = prebill.Minutes });
+        var detail = JsonSerializer.Serialize(new { batch = batch.Number, matters = sections.Count, lines = totals.LineCount, minutes = totals.Minutes });
         db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.Generated, batch.RequestedBy, now, prebill.Version, detail: detail));
         return prebill;
     }

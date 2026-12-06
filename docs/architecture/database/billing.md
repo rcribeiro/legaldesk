@@ -199,7 +199,7 @@ erDiagram
     uuid client_id FK
     uuid billing_office_id FK "null"
     uuid batch_unit_id UK "null"
-    etc more_columns "34 more"
+    etc more_columns "27 more"
   }
   prebill_arrangement_claim {
     uuid arrangement_id PK, FK
@@ -1221,13 +1221,6 @@ Checks:
 | `billing_attorney_id` | uuid | yes |  |  |
 | `billing_office_id` | uuid | yes | FK | Legal › [office](legal.md#office).id (on delete restrict) |
 | `snapshot` | jsonb |  |  |  |
-| `fees_gross` | numeric(18,2) |  |  |  |
-| `discounts` | numeric(18,2) |  |  |  |
-| `fees_net` | numeric(18,2) |  |  |  |
-| `expenses` | numeric(18,2) |  |  |  |
-| `total` | numeric(18,2) |  |  |  |
-| `line_count` | integer |  |  |  |
-| `minutes` | integer |  |  |  |
 | `matter_count` | integer |  |  |  |
 | `engine_version` | character varying(20) |  |  |  |
 | `values_changed` | boolean |  |  |  |
